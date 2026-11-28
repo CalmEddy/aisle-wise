@@ -1605,3 +1605,5 @@ details[open] > summary::before { transform: rotate(90deg); }
 .list-share-live .list-confirm { margin: 8px 0; }
 .list-share-live .btn.wide { margin: 6px 0; }
 .lists-create-form { display: flex; flex-direction: column; gap: 4px; }
+
+.import-text { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line, #ccc); resize: vertical; }

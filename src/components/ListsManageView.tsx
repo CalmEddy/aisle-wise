@@ -13,6 +13,8 @@ import type { Purchase } from '../core/purchases';
 import { ListsEditSortToggle } from './DisplayToggles';
 import { ItemRows, type ItemPatch } from './ItemRows';
 import { type ListsApi } from './ListsSheet';
+import { ListonicImportSheet } from './ListonicImportSheet';
+import type { SharedItem } from '../core/share';
 import { ToastBar, type Toast } from './ToastBar';
 import { whereText } from './whereText';
 
@@ -23,9 +25,11 @@ const NEW_LIST = '__new__';
  * (qty / rename / remove) without cart check-off.
  * Selecting a list here does not change the Shop trip list.
  */
-export function ListsManageView({ onShare, lists, catalog, layout, looks, allItems, purchases, setListItems, onListIds, inCartIds, onAnyListIds, quickAddTo, undo, snapshot, display, setDisplay }: {
+export function ListsManageView({ onShare, onImportItems, lists, catalog, layout, looks, allItems, purchases, setListItems, onListIds, inCartIds, onAnyListIds, quickAddTo, undo, snapshot, display, setDisplay }: {
   /** Opens the share sheet for the list being edited. */
   onShare: (listId: string) => void;
+  /** Adds pasted items (e.g. from Listonic) to a list; returns counts. */
+  onImportItems: (listId: string, items: SharedItem[]) => { added: number; skipped: number; snapshot: Snapshot };
   lists: ListsApi;
   catalog: Catalog;
   layout: StoreLayout;
@@ -54,6 +58,7 @@ export function ListsManageView({ onShare, lists, catalog, layout, looks, allIte
   const [renameText, setRenameText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     if (!toast) return;
@@ -227,6 +232,7 @@ export function ListsManageView({ onShare, lists, catalog, layout, looks, allIte
         <div className="lists-manage-actions" role="group" aria-label={`Actions for ${current.name}`}>
           <ListsEditSortToggle display={display} setDisplay={setDisplay} />
           <button type="button" className="btn" onClick={() => onShare(current.id)}><Icon name={current.shared ? 'users' : 'share-2'} /> {current.shared ? 'Shared' : 'Share'}</button>
+          <button type="button" className="btn" onClick={() => setImporting(true)}>Import</button>
           {current.id !== MAIN_LIST && (
             <button type="button" className="btn danger" onClick={() => setConfirmDelete(true)}>Delete</button>
           )}
@@ -300,6 +306,18 @@ export function ListsManageView({ onShare, lists, catalog, layout, looks, allIte
             )}
           </main>
         </>
+      )}
+
+      {importing && (
+        <ListonicImportSheet
+          listName={current.name}
+          onClose={() => setImporting(false)}
+          onImport={(picked) => {
+            const r = onImportItems(current.id, picked);
+            setImporting(false);
+            note(`Added ${r.added} item${r.added === 1 ? '' : 's'} to “${current.name}”${r.skipped ? ` (${r.skipped} already on it)` : ''}.`, r.snapshot);
+          }}
+        />
       )}
 
       {toast && (
