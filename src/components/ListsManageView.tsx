@@ -29,7 +29,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
   /** Opens the share sheet for the list being edited. */
   onShare: (listId: string) => void;
   /** Adds pasted items (e.g. from Listonic) to a list; returns counts. */
-  onImportItems: (listId: string, items: SharedItem[]) => { added: number; skipped: number; snapshot: Snapshot };
+  onImportItems: (listId: string, items: SharedItem[], masterOnly: string[]) => { added: number; skipped: number; master: number; snapshot: Snapshot };
   lists: ListsApi;
   catalog: Catalog;
   layout: StoreLayout;
@@ -312,10 +312,10 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
         <ListonicImportSheet
           listName={current.name}
           onClose={() => setImporting(false)}
-          onImport={(picked) => {
-            const r = onImportItems(current.id, picked);
+          onImport={(picked, history) => {
+            const r = onImportItems(current.id, picked, history);
             setImporting(false);
-            note(`Added ${r.added} item${r.added === 1 ? '' : 's'} to “${current.name}”${r.skipped ? ` (${r.skipped} already on it)` : ''}.`, r.snapshot);
+            note(`Added ${r.added} item${r.added === 1 ? '' : 's'} to “${current.name}”${r.skipped ? ` (${r.skipped} already on it)` : ''}${r.master ? `, and ${r.master} to your master list` : ''}.`, r.snapshot);
           }}
         />
       )}

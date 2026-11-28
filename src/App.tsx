@@ -39,7 +39,7 @@ import { describeArrangement, learnArrangement, relevant, unplacedBack, type Lay
 import { applyAutoBuild, disableAuto, handEditedAuto } from './core/autoBuild';
 import { productFor, resolveSpot } from './core/locate';
 import {
-  applyBothShare, applyListShare, applyStoreShare, decodeShare, shareFromHash, type Share, type SharedItem,
+  addToMasterList, applyBothShare, applyListShare, applyStoreShare, decodeShare, shareFromHash, type Share, type SharedItem,
 } from './core/share';
 import type { Clue, GeoPoint, ItemUnit, Rect, SectionShape, ShelfReach } from './core/types';
 import { MAIN_LIST, type Area, type Category, type ListItem, type Place, type Point, type Product, type Shelf, type ShoppingList, type StoreLayout } from './core/types';
@@ -1440,13 +1440,14 @@ export default function App() {
   }
 
   /** Adds pasted items (Listonic, plain text) to a list, skipping ones already waiting there. */
-  function importItems(targetId: string, picked: SharedItem[]) {
+  function importItems(targetId: string, picked: SharedItem[], masterOnly: string[] = []) {
     const snapshot: Snapshot = { items, products, allItems, lists, activeList: listId };
     const r = applyListShare({ v: 1, kind: 'list', items: picked }, data(), targetId);
-    setCategories(() => r.categories);
-    setProducts(() => r.products);
-    setAllItems(() => r.items);
-    return { added: r.added, skipped: r.skipped, snapshot };
+    const m = addToMasterList(masterOnly, r);
+    setCategories(() => m.categories);
+    setProducts(() => m.products);
+    setAllItems(() => m.items);
+    return { added: r.added, skipped: r.skipped, master: m.added, snapshot };
   }
 
   function importStore(replaceId?: string) {
