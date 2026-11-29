@@ -85,6 +85,25 @@ The **Items** tab holds the master list of grocery items (about 290 to start).
 Switches under the map turn **colours on the map**, **icons on the map** and
 **colours in the list** on or off (remembered per phone).
 
+## Getting started (first visit)
+
+A first-time user sees a short welcome with two ways in, **Make a shopping
+list** and **I'm shopping now**, plus **Practice with the sample store**. Then
+a tour of four coach cards on the Shop screen: add three things (tap a starter
+chip or type), see the list in walking order (and what **≈** means), tick one
+off, and how the map learns. The cards move on by themselves as each thing is
+done; **Skip the tour** ends it. A **Getting started** checklist stays on Shop
+until it's done or hidden: add your own store, add three things, finish a trip,
+and, after a first trip, confirm a few places and share with your household.
+
+- **Share this list** and **Household** stay out of List options until the
+  first trip is done (or the checklist is hidden), so a new user isn't
+  offered accounts before they've used the basics.
+- People who already had data when this arrived never see the tour or the
+  checklist. **Getting started** in List options starts them again.
+- Progress is kept on the phone under `aw.tour`; the steps are in
+  `src/core/tour.ts`.
+
 ## Setting up a new store
 
 Tap **Add a store** (Stores tab → Change store). One screen asks for the name

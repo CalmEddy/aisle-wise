@@ -1897,7 +1897,7 @@ export function ShoppingView(props: Props) {
           </div>
         </div>
       )}
-      {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && (
+      {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && !toast && !placing && (
         <button type="button" className="add-fab" onClick={showAddBar}><Icon name="plus" /> Add an item</button>
       )}
       {!building && role === 'shop' && (
