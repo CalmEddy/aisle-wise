@@ -1624,3 +1624,9 @@ details[open] > summary::before { transform: rotate(90deg); }
 .row .sub.with-pill { display: flex; align-items: center; gap: 4px; }
 .row .sub.with-pill .sub-text { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .row .sub.with-pill .assumed-pill { flex: none; margin-left: 2px; }
+.store-name-input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 16px; min-height: 44px; margin: 4px 0 8px; box-sizing: border-box; }
+.template-adjust { margin: 6px 0; }
+.template-adjust summary { cursor: pointer; font-weight: 600; font-size: 0.85rem; min-height: 40px; display: flex; align-items: center; }
+.orientation-choices { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.orientation-choice { flex: 1; min-width: 0; padding: 6px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--text); font-weight: 700; font-size: 0.8rem; display: flex; flex-direction: column; gap: 6px; }
+.orientation-choice:active, .orientation-choice:focus-visible { border-color: var(--accent); }

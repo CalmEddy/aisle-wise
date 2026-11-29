@@ -9,22 +9,22 @@ const BLANK = { id: 'blank', name: 'Blank', icon: '⬜', description: 'Empty map
 const FEATURED = new Set<string>(FEATURED_TEMPLATE_IDS);
 
 /** What a new store starts as: map gallery first; Blank and Supercenter under More. */
-export function TemplatePicker({ name, onCreate, onBack, onClose }: {
+export function TemplatePicker({ name: initialName, onCreate, onBack, onClose }: {
+  /** What the store is called to start with (editable here). */
   name: string;
-  onCreate: (templateId: string, aisles?: number, opts?: FromTemplateOpts) => void;
+  onCreate: (name: string, templateId: string, aisles?: number, opts?: FromTemplateOpts) => void;
   onBack?: () => void;
   onClose: () => void;
 }) {
   const [templateId, setTemplateId] = useState(DEFAULT_TEMPLATE_ID);
   const [aisles, setAisles] = useState<number>();
-  const [mirror, setMirror] = useState(false);
+  const [name, setName] = useState(initialName);
   const [more, setMore] = useState(false);
   const t = templateById(templateId);
   const count = aisles ?? t?.aisles;
-  const opts = mirror ? { mirror: true } as const : undefined;
   const preview = useMemo(
-    () => storeFromTemplate('Preview', templateId, count || undefined, opts),
-    [templateId, count, mirror],
+    () => storeFromTemplate('Preview', templateId, count || undefined),
+    [templateId, count],
   );
   const featuredPreviews = useMemo(() => {
     const map = new Map<string, ReturnType<typeof storeFromTemplate>>();
@@ -63,8 +63,15 @@ export function TemplatePicker({ name, onCreate, onBack, onClose }: {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet store-sheet template-gallery" role="dialog" aria-label="Start the map" onClick={(e) => e.stopPropagation()}>
-        <h2>What’s {name} like?</h2>
-        <p className="muted small">Tap a map to start. Dashed parts are guesses until you say where things are.</p>
+        <h2>Add your store</h2>
+        <input
+          className="store-name-input"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Store name, e.g. Kroger Main St"
+          aria-label="New store name"
+        />
+        <p className="muted small">Tap the map that looks most like it. Not sure? The typical supermarket is a fine start. Dashed parts are guesses until you say where things are.</p>
         <div className="template-gallery-grid" role="radiogroup" aria-label="Kind of store">
           {featured.map((x) => card(x, featuredPreviews.get(x.id)))}
           {more && extra.map((x) => card(x, undefined))}
@@ -88,13 +95,10 @@ export function TemplatePicker({ name, onCreate, onBack, onClose }: {
         )}
         <p className="small">{(t ?? BLANK).description}</p>
         {t && t.aisles > 0 && (
-          <NumberField label="Aisles" value={count!} min={t.aisleRange[0]} max={t.aisleRange[1]} onChange={setAisles} />
-        )}
-        {templateId !== 'blank' && (
-          <label className="mirror-toggle">
-            <input type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />
-            <span>Mirror the map (aisle 1 on the other side)</span>
-          </label>
+          <details className="template-adjust">
+            <summary>Adjust</summary>
+            <NumberField label="Aisles" value={count!} min={t.aisleRange[0]} max={t.aisleRange[1]} onChange={setAisles} />
+          </details>
         )}
         <div className="sheet-actions">
           {onBack && <button className="btn" onClick={onBack}>Back</button>}
@@ -102,7 +106,7 @@ export function TemplatePicker({ name, onCreate, onBack, onClose }: {
           <button
             className="btn primary"
             onClick={() => {
-              onCreate(templateId, t && t.aisles > 0 ? count : undefined, opts);
+              onCreate(name.trim() || 'New store', templateId, t && t.aisles > 0 ? count : undefined);
               onClose();
             }}
           >

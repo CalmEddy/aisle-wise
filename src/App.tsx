@@ -1574,8 +1574,16 @@ export default function App() {
           door: f,
           sure: [...(gen.sure ?? []), 'entrance'],
           locked: gen.locked.filter((id) => id !== 'g-entrance' && id !== 'g-checkout-point'),
-          setup: undefined,
+          // A store from a template with aisles is asked which way round it is, with two pictures.
+          setup: gen.template && gen.aisleCount && !(gen.sure ?? []).includes('aisleOne') ? 'direction' : undefined,
         });
+      },
+      /** Which way round the store is (Aisle 1 and Produce on the near or far side); undefined: not sure. */
+      setOrientation: (side: 'near' | 'far' | undefined) => {
+        const gen = layout.gen;
+        if (!gen) return;
+        if (!side) { setGen({ skipped: [...(gen.skipped ?? []), 'aisleOne', 'produce'], setup: undefined }); return; }
+        setGen({ aisleOne: side, produce: side, sure: [...new Set([...(gen.sure ?? []), ...(['aisleOne', 'produce'] as const)])], setup: undefined });
       },
       clearSetup,
     },

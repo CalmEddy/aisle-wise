@@ -85,6 +85,22 @@ The **Items** tab holds the master list of grocery items (about 290 to start).
 Switches under the map turn **colours on the map**, **icons on the map** and
 **colours in the list** on or off (remembered per phone).
 
+## Setting up a new store
+
+Tap **Add a store** (Stores tab → Change store). One screen asks for the name
+and which map looks most like the store (**Not sure?** the typical supermarket
+is a fine start; the number of aisles is under **Adjust**). Then:
+
+1. **Tap the door** on the map.
+2. **Pick the picture**: two views of the map from the door, with Aisle 1 and
+   Produce on the right or on the left. (**Not sure** skips it.)
+3. **Start shopping.** Everyday aisle goods (cereal, pasta, snacks, paper
+   goods…) already sit on aisles, and everything the app only assumed is shown
+   as a guess: dashed on the map, and a **≈** on the item. Tap **≈** to confirm
+   an item is where the list says; checking an item off saves its place too.
+   Parts of the map that came from the usual order (not from anything you said)
+   are drawn dashed until you answer.
+
 ## Store layout editor
 
 Open the **Store layout** tab to build your own stores:

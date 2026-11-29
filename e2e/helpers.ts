@@ -77,8 +77,8 @@ export async function enterBuildMode(page: Page) {
  */
 export async function newStore(page: Page, name: string, opts?: { autoBuild?: boolean }) {
   await page.getByRole('button', { name: /Change store/ }).click();
+  await page.getByRole('button', { name: 'Add a store' }).click();
   await page.getByLabel('New store name').fill(name);
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('button', { name: 'More layouts or blank…' }).click();
   await page.getByRole('radio', { name: /Blank/ }).click();
   await page.getByRole('button', { name: 'Create store' }).click();

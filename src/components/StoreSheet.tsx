@@ -22,15 +22,14 @@ export function StoreSheet({ layouts, activeId, here, locating, listTotals, onPi
   listTotals?: StoreListTotal[];
   onPick: (id: string) => void;
   /** A new store: its name, the default map it starts from ('blank': just the door and checkout) and how many aisles. */
-  onNew: (name: string, templateId: string, aisles?: number, opts?: { mirror?: boolean }) => void;
+  onNew: (name: string, templateId: string, aisles?: number) => void;
   onSaveHere: () => void;
   onClose: () => void;
 }) {
-  const [name, setName] = useState('');
   /** Naming a new store: then choosing what it starts as. */
   const [naming, setNaming] = useState<string>();
   if (naming !== undefined) {
-    return <TemplatePicker name={naming} onCreate={(id, aisles, opts) => onNew(naming, id, aisles, opts)} onBack={() => setNaming(undefined)} onClose={onClose} />;
+    return <TemplatePicker name={naming} onCreate={onNew} onBack={() => setNaming(undefined)} onClose={onClose} />;
   }
   const rows = storesByDistance(layouts, here);
   const active = layouts.find((l) => l.id === activeId);
@@ -75,11 +74,8 @@ export function StoreSheet({ layouts, activeId, here, locating, listTotals, onPi
           })}
         </ul>
 
-        <form className="add-row new-store" onSubmit={(e) => { e.preventDefault(); setNaming(name.trim() || 'New store'); }}>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New store, e.g. Kroger Main St" aria-label="New store name" />
-          <button type="submit">Next <Icon name="chevron-right" /></button>
-        </form>
-        <p className="muted small">Next, start from a typical supermarket map (you can change that). It learns where things are as you shop{here ? ', and remembers where it is' : ''}.</p>
+        <button className="btn primary wide" onClick={() => setNaming('')}><Icon name="plus" /> Add a store</button>
+        <p className="muted small">You’ll pick a typical map to start from. It learns where things are as you shop{here ? ', and remembers where it is' : ''}.</p>
 
         {here && active && (activeHere === undefined || activeHere > AT_STORE_METRES) && (
           <button className="btn wide" onClick={() => { onSaveHere(); onClose(); }}><Icon name="map-pin" /> I’m at {active.name} – remember it’s here</button>

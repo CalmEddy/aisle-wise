@@ -300,6 +300,7 @@ test('a new store in the editor starts from a default map too', async ({ page })
   await page.getByRole('button', { name: 'New store' }).click();
   const sheet = page.getByRole('dialog', { name: 'Start the map' });
   await sheet.getByRole('radio', { name: /Hard discount|Discount/ }).click();
+  await sheet.getByText('Adjust', { exact: true }).click();
   await sheet.getByRole('button', { name: 'Less Aisles' }).click();
   await sheet.getByRole('button', { name: 'Create store' }).click();
   const skip = page.getByRole('button', { name: 'Skip for now' });

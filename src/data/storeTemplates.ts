@@ -47,8 +47,8 @@ export interface StoreTemplate {
   sources: string[];
 }
 
-/** Seeds at least this sure put things on the map; below it they don't. */
-export const PIN_CONFIDENCE = 0.7;
+/** Seeds at least this sure put things on the map (drawn as guesses until answered); below it they don't. */
+export const PIN_CONFIDENCE = 0.5;
 
 const dept = (d: Extract<Clue, { kind: 'dept' }>['dept']): Clue => ({ kind: 'dept', dept: d });
 const at = (x: number, pos?: AislePos, temp?: Temp): AisleAt => ({ kind: 'aisleAt', at: x, ...(pos && { pos }), ...(temp && { temp }) });
