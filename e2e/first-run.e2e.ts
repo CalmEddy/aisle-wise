@@ -22,12 +22,24 @@ test('a new store: name and map on one screen, tap the door, pick the picture, s
   await expect(which).toBeVisible();
   await which.getByRole('button', { name: 'Aisle 1 and Produce on the left' }).click();
   await expect(which).toHaveCount(0);
-  const kroger = await page.evaluate(() => (JSON.parse(localStorage.getItem('aw.layouts')!) as any[]).find((l) => l.name === 'Kroger Main St'));
-  expect(kroger.gen).toMatchObject({ aisleOne: 'far', produce: 'far' });
+
+  // 3. Departments as chips on the walls of a little store: Done keeps them as drawn.
+  const depts = page.getByRole('region', { name: 'Departments on the walls' });
+  await expect(depts).toBeVisible();
+  await expect(depts.getByRole('button', { name: 'Produce' })).toBeVisible();
+  const readLayout = () => page.evaluate(() => (JSON.parse(localStorage.getItem('aw.layouts')!) as any[]).find((l) => l.name === 'Kroger Main St'));
+  expect((await readLayout()).gen.setup).toBe('departments');
+  await depts.getByRole('button', { name: 'Done' }).click();
+  await expect(depts).toHaveCount(0);
+  const kroger = await readLayout();
+  expect(kroger.gen).toMatchObject({ aisleOne: 'far', produce: 'far', wallsOffered: true });
+  expect(kroger.gen.wallOrder).toBeTruthy();
   expect(kroger.gen.setup).toBeUndefined();
   expect(kroger.gen.sure).toEqual(expect.arrayContaining(['aisleOne', 'produce']));
+  // What the shopper confirmed is no longer drawn as a guess.
+  expect(kroger.places.find((p: any) => p.id === 'g-dept-produce')?.guess).toBeUndefined();
 
-  // 3. Everyday items already land on aisles, marked as assumed.
+  // 4. Everyday items already land on aisles, marked as assumed.
   await page.getByRole('button', { name: 'Add your first item' }).click();
   await page.keyboard.type('cereal');
   await page.keyboard.press('Enter');

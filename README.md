@@ -94,7 +94,11 @@ is a fine start; the number of aisles is under **Adjust**). Then:
 1. **Tap the door** on the map.
 2. **Pick the picture**: two views of the map from the door, with Aisle 1 and
    Produce on the right or on the left. (**Not sure** skips it.)
-3. **Start shopping.** Everyday aisle goods (cereal, pasta, snacks, paper
+3. **Place the departments.** A little store box with chips for Produce,
+   Bakery, Deli, Meat, Dairy and so on along its walls. Tap **Done** if it looks
+   right, or drag a chip to where it is (or **Skip**). What you confirm stops
+   being drawn as a guess.
+4. **Start shopping.** Everyday aisle goods (cereal, pasta, snacks, paper
    goods…) already sit on aisles, and everything the app only assumed is shown
    as a guess: dashed on the map, and a **≈** on the item. Tap **≈** to confirm
    an item is where the list says; checking an item off saves its place too.

@@ -56,7 +56,7 @@ import { clearFor } from '../core/expand';
 import { selectionOrder } from '../core/renumber';
 import { TripDoneCard } from './TripDoneCard';
 import { DeptWallsSheet } from './DeptWallsSheet';
-import { offerWalls } from '../core/walls';
+import { offerWalls, type WallOrder } from '../core/walls';
 import { DOOR_SPOTS } from '../core/door';
 import { priceCue } from '../core/prices';
 import type { ItemUnit } from '../core/types';
@@ -147,6 +147,8 @@ interface Props {
     setDoor: (f: number | undefined) => Snapshot | undefined;
     /** Which way round the store is, from two pictures: Aisle 1 and Produce on the near (right) or far (left) side. */
     setOrientation: (side: 'near' | 'far' | undefined) => void;
+    /** The departments as arranged on the walls (undefined: skipped). Ends first-time setup. */
+    setDepartments: (walls: WallOrder | undefined) => void;
     /** Clears first-time setup (door / blank guide) on this store. */
     clearSetup: () => void;
     /** Sets how this store labels its shelves ("B12"), or back to aisle numbers. Returns what Undo restores. */
@@ -1851,7 +1853,7 @@ export function ShoppingView(props: Props) {
       {!building && role === 'shop' && (
         <div className="shop-columns">
           <div className="shop-map-slot is-open">
-            {setupKind !== 'direction' && (items.length > 0 || !!setupKind) && (layout.places.length > 0 || !!setupKind) && (
+            {setupKind !== 'direction' && setupKind !== 'departments' && (items.length > 0 || !!setupKind) && (layout.places.length > 0 || !!setupKind) && (
               mapOpen ? (
                 <div className={`map-wrap shop-map${setupKind ? ' setup-map' : ''}`}>
                   {storeMap}
@@ -1884,7 +1886,19 @@ export function ShoppingView(props: Props) {
             {setupKind === 'direction' && (
               <OrientationCard layout={layout} products={catalog.products} onPick={props.where.setOrientation} onSkip={() => props.where.setOrientation(undefined)} />
             )}
-            {setupKind && setupKind !== 'direction' && (
+            {setupKind === 'departments' && (
+              <DeptWallsSheet
+                inline
+                layout={layout}
+                title="Where are the departments?"
+                hint="Looks right? Tap Done. If not, drag each department to where it is in your store. The top is the back of the store."
+                saveLabel="Done"
+                closeLabel="Skip"
+                onSave={props.where.setDepartments}
+                onClose={() => props.where.setDepartments(undefined)}
+              />
+            )}
+            {setupKind && setupKind !== 'direction' && setupKind !== 'departments' && (
               <section className="card setup-card" aria-label="Set up the map">
                 <p>
                   {setupKind === 'entrance'

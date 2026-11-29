@@ -1630,3 +1630,4 @@ details[open] > summary::before { transform: rotate(90deg); }
 .orientation-choices { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 .orientation-choice { flex: 1; min-width: 0; padding: 6px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--text); font-weight: 700; font-size: 0.8rem; display: flex; flex-direction: column; gap: 6px; }
 .orientation-choice:active, .orientation-choice:focus-visible { border-color: var(--accent); }
+.dept-inline h2 { font-size: 1.1rem; margin: 0 0 4px; }
