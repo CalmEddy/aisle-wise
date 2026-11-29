@@ -11,6 +11,7 @@ import { DisplayToggles, MapViewToggle } from './components/DisplayToggles';
 import { Icon, type IconName } from './components/Icon';
 import { storeHere } from './core/stores';
 import { Catalog, normalize } from './core/catalog';
+import { reloadForUpdate } from './sync/version';
 import { categoryLook, defaultCategories, defaultProducts } from './core/categories';
 import { hasOldCategories, migrateCategories } from './core/recategorize';
 import { guessCategory } from './core/guess';
@@ -1918,7 +1919,13 @@ export default function App() {
           onCancel={() => setIncoming(null)}
         />
       )}
-      {notice && <div className="toast top" role="status"><span className="toast-text">{notice}</span></div>}
+      {household.status === 'outdated' && (
+        <div className="toast top" role="alert">
+          <span className="toast-text">This version of Aisle Wise is out of date, so changes aren’t being shared. Your changes on this phone are kept.</span>
+          <button type="button" className="toast-btn" onClick={() => void reloadForUpdate()}>Update</button>
+        </div>
+      )}
+      {household.status !== 'outdated' && notice && <div className="toast top" role="status"><span className="toast-text">{notice}</span></div>}
     </div>
   );
 }

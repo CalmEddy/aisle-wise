@@ -30,9 +30,10 @@ const DEE = '00000000-0000-0000-0000-00000000000d';
 const BASE = readFileSync(new URL('./migrations/20261024000000_households.sql', import.meta.url), 'utf8');
 const HARDENING = readFileSync(new URL('./migrations/20261128000000_hardening.sql', import.meta.url), 'utf8');
 const CATEGORY_DOCS = readFileSync(new URL('./migrations/20261129000000_category_docs.sql', import.meta.url), 'utf8');
-const MIGRATION = BASE + '\n' + HARDENING + '\n' + CATEGORY_DOCS;
+const MIN_VERSION = readFileSync(new URL('./migrations/20261130000000_min_client_version.sql', import.meta.url), 'utf8');
+const MIGRATION = BASE + '\n' + HARDENING + '\n' + CATEGORY_DOCS + '\n' + MIN_VERSION;
 /** How many numbered checks supabase/check.sql reports. */
-const CHECKS = 11;
+const CHECKS = 12;
 const CHECK = readFileSync(new URL('./check.sql', import.meta.url), 'utf8');
 
 let db: PGlite;
@@ -460,5 +461,56 @@ describe('category documents', () => {
     await d.exec(CATEGORY_DOCS);
     const rows = (await d.query<{ status: string }>(CHECK)).rows;
     expect(rows.map((r) => r.status)).toEqual(Array(CHECKS).fill('OK'));
+  });
+});
+
+describe('minimum app version', () => {
+  /** Saves as a signed-in app user whose requests carry this protocol header (undefined: no header, like builds from before the check). */
+  async function save(d: PGlite, hid: string, header: string | undefined, id: string) {
+    const headers = header === undefined ? '{}' : JSON.stringify({ 'x-aisle-wise-protocol': header });
+    await d.exec(`select set_config('request.headers', '${headers}', false);`);
+    try {
+      return await asOn(d, ANA, `insert into docs (household_id, kind, id, data) values ($1, 'product', $2, '{}')`, [hid, id]);
+    } finally {
+      await d.exec(`select set_config('request.headers', '', false);`);
+    }
+  }
+  const setMin = (d: PGlite, n: number) => d.exec(`update public.app_config set value = ${n} where key = 'min_client_protocol'`);
+
+  it('lets everything in until a minimum is set', async () => {
+    const d = await freshDb();
+    const [h] = await asOn<{ id: string }>(d, ANA, `select * from create_household('Home')`);
+    await save(d, h.id, undefined, 'a');
+    await save(d, h.id, '1', 'b');
+  });
+
+  it('refuses saves from builds below the minimum, including ones that send no version', async () => {
+    const d = await freshDb();
+    const [h] = await asOn<{ id: string }>(d, ANA, `select * from create_household('Home')`);
+    await setMin(d, 1);
+    await expect(save(d, h.id, undefined, 'a')).rejects.toMatchObject({ code: 'AW426' });
+    await expect(save(d, h.id, '0', 'b')).rejects.toMatchObject({ code: 'AW426' });
+    await expect(save(d, h.id, 'junk', 'c')).rejects.toMatchObject({ code: 'AW426' });
+    await save(d, h.id, '1', 'd');
+    await save(d, h.id, '2', 'e');
+    // Updates (which is how deletions are saved) are refused too.
+    await d.exec(`select set_config('request.headers', '{}', false);`);
+    await expect(asOn(d, ANA, `update docs set deleted = true where id = 'd'`)).rejects.toMatchObject({ code: 'AW426' });
+    await d.exec(`select set_config('request.headers', '', false);`);
+  });
+
+  it('never refuses SQL run in the editor, and anyone can read the minimum', async () => {
+    const d = await freshDb();
+    const [h] = await asOn<{ id: string }>(d, ANA, `select * from create_household('Home')`);
+    await setMin(d, 5);
+    await d.exec(`insert into docs (household_id, kind, id, data) values ('${h.id}', 'product', 'z', '{}')`);
+    expect((await asOn<{ m: number }>(d, null, `select min_client_protocol() as m`))).toEqual([{ m: 5 }]);
+  });
+
+  it('keeps the settings table out of reach of app users', async () => {
+    const d = await freshDb();
+    await expect(asOn(d, ANA, `select * from app_config`)).rejects.toThrow();
+    await expect(asOn(d, ANA, `update app_config set value = 99`)).rejects.toThrow();
+    expect((await d.query<{ value: number }>(`select value from app_config`)).rows).toEqual([{ value: 0 }]);
   });
 });
