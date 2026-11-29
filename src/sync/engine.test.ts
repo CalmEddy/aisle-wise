@@ -430,6 +430,34 @@ describe('categories (one document each)', () => {
     expect(ids(cal.data)).toContain('c-new');
   });
 
+  it('does not let a phone with an emptied category list delete everyone\'s categories', async () => {
+    const server = new MemoryServer();
+    const many = defaultCategories.slice(0, 30);
+    const ana = new Phone(server, 'ana', withCats(many));
+    await ana.engine.start();
+    const ben = new Phone(server, 'ben');
+    await ben.engine.start();
+    const before = categoryDocs(server).length;
+    expect(before).toBeGreaterThanOrEqual(30);
+    server.pushed.length = 0;
+    await ana.edit((d) => ({ ...d, categories: [] }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.pushed.flat().filter((d) => d.deleted && d.kind === 'category')).toEqual([]);
+    expect(categoryDocs(server)).toHaveLength(before);
+    expect(ids(ben.data)).toHaveLength(before);
+    // The phone gets them back from the server.
+    expect(ids(ana.data)).toHaveLength(before);
+  });
+
+  it('still lets a few categories be deleted at once', async () => {
+    const server = new MemoryServer();
+    const many = defaultCategories.slice(0, 30);
+    const ana = new Phone(server, 'ana', withCats(many));
+    await ana.engine.start();
+    await ana.edit((d) => ({ ...d, categories: d.categories.slice(5) }));
+    expect(categoryDocs(server)).toHaveLength(25);
+  });
+
   it('sends only the category that changed', async () => {
     const server = new MemoryServer();
     const ana = new Phone(server, 'ana', withCats(cats));
