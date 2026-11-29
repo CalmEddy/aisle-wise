@@ -560,9 +560,7 @@ test('things put just past a shelf’s end: the shelf is offered longer at the e
     products: [{ id: 'jam', name: 'Jam', categoryId: 'breakfast_spreads', locations: { s1: 'sh1@0.5,0.5' } }],
   });
   await addItems(page, 'Zorbo, Quibble');
-  await toggleListOptions(page);
-  await page.getByRole('button', { name: 'Whole map' }).click();
-  await toggleListOptions(page);
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Map' }).click();
   const dropPast = async (name: string, gy: number) => {
     const handle = page.getByLabel(new RegExp(`^Drag ${name}`)).first();
     // Trip chrome can push rows below the fold; the drag must start on-screen.
@@ -630,9 +628,7 @@ test('“Where I’m standing” keeps the pin and moves the item to where you a
   const ok = noPageErrors(page);
   await fresh(page);
   await addItems(page, 'milk');
-  await toggleListOptions(page);
-  await page.getByRole('button', { name: 'Whole map' }).click();
-  await toggleListOptions(page);
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Map' }).click();
   await tapMap(page, 6, 20);
   const before = await saved<{ layoutId: string; point: { x: number; y: number } }>(page, 'position.v2');
   expect(before.point).toEqual({ x: 6, y: 20 });
@@ -662,9 +658,7 @@ test('“Where I’m standing”: below aisle 3 past the walkway, the aisle carr
     activeLayout: 's1',
   });
   await addItems(page, 'Pickles');
-  await toggleListOptions(page);
-  await page.getByRole('button', { name: 'Whole map' }).click();
-  await toggleListOptions(page);
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Map' }).click();
   await tapMap(page, 8, 15);
   await tick(page, 'Pickles');
   const sheet = placeSheet(page, 'Pickles');

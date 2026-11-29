@@ -105,6 +105,17 @@ is a fine start; the number of aisles is under **Adjust**). Then:
    Parts of the map that came from the usual order (not from anything you said)
    are drawn dashed until you answer.
 
+## The Shop screen on a phone
+
+- **List / Map** at the top switches between the list with a small map near you
+  and the whole store map.
+- The add box sits under the list. On a long list, a slim **Add an item** bar
+  above the tab bar takes you back to it.
+- Searching for something already on the list offers **+1** (one more) and
+  **Edit** (the same ⋯ details as on the list row).
+- An item the map has no shelf for yet shows **Tap where it is**, which opens
+  the map to place it.
+
 ## Store layout editor
 
 Open the **Store layout** tab to build your own stores:

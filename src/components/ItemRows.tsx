@@ -138,7 +138,7 @@ export function InlinePrice({ item, onPatch }: { item: ListItem; onPatch: (patch
   );
 }
 
-export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, dragging, iconOf, pinned, subOf, badgesOf, tintOf, dropOf, firstIsNearest, big, trustOf, simple, noCheck, onNotHere, onClearWhere, clearable, headingOf, onPatch, showQty = true, showPrice = false, showLocation = true, priceOf }: {
+export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, dragging, iconOf, pinned, subOf, badgesOf, tintOf, dropOf, firstIsNearest, big, trustOf, placeOn, simple, noCheck, onNotHere, onClearWhere, clearable, headingOf, onPatch, showQty = true, showPrice = false, showLocation = true, priceOf }: {
   items: ListItem[];
   onToggle: (i: ListItem) => void;
   onRemove: (i: ListItem) => void;
@@ -156,6 +156,8 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, d
   badgesOf?: (i: ListItem) => string[] | undefined;
   /** Items whose place is only assumed (not said): shown with "Assumed" and a Confirm button. */
   trustOf?: (i: ListItem) => { confirm: () => void } | undefined;
+  /** Items the map has no shelf for yet: a "Tap where it is" button opens the map to place them. */
+  placeOn?: (i: ListItem) => void;
   /** Row tint (category colour). */
   tintOf?: (i: ListItem) => string | undefined;
   /** Drop target key per row. */
@@ -211,6 +213,10 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, d
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); t.confirm(); }}>≈</button>
     );
   };
+  const placeBtn = (item: ListItem) => placeOn && !item.done && (
+    <button type="button" className="place-here-btn" aria-label={`Place ${item.name} on the map`}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); placeOn(item); }}><Icon name="map-pinned" /> Tap where it is</button>
+  );
   const meta = (item: ListItem) => {
     // Stepper owns the count; inline price owns the amount — meta keeps unit (and price when no inline control).
     const line = qtyUnitPriceText(item, { qty: !showQty, price: showPrice && !onPatch });
@@ -225,6 +231,7 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, d
         {line && <span className="qty">{line}</span>}
         {price && <span className="price-cue muted">{line ? ` · ${price}` : price}</span>}
         {note && <span className="item-note">{note}</span>}
+        {where && placeBtn(item)}
         {where && (assumed(item)
           ? <span className="sub with-pill"><span className="sub-text">{where}</span>{assumed(item)}</span>
           : <span className="sub">{where}</span>)}

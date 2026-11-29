@@ -149,8 +149,11 @@ test('sort sits by the search box; the phone map starts small and can grow or hi
   const strip = page.locator('.map-wrap svg.map.strip');
   await expect(strip).toBeVisible();
   const small = (await strip.boundingBox())!.height;
-  // The map's own button grows it to the whole map…
-  await page.getByRole('button', { name: 'Show the whole map' }).click();
+  // The List / Map switch grows it to the whole map…
+  const view = page.getByRole('group', { name: 'View' });
+  await expect(view.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+  await view.getByRole('button', { name: 'Map' }).click();
+  await expect(view.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
   await expect(strip).toHaveCount(0);
   const big = (await page.locator('.map-wrap svg.map').boundingBox())!.height;
   expect(big).toBeGreaterThan(small);

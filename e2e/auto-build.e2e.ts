@@ -37,7 +37,7 @@ test('blank store builds category areas as items are checked off', async ({ page
 
   // Map shows the three areas once opened.
   await toggleListOptions(page);
-  const showMap = page.getByRole('button', { name: 'Whole map' });
+  const showMap = page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Map' });
   if (await showMap.count()) await showMap.click();
   await toggleListOptions(page);
   await expect(page.locator('svg.map .place')).toHaveCount(3);

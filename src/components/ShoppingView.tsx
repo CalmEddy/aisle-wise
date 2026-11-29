@@ -1460,6 +1460,21 @@ export function ShoppingView(props: Props) {
     return () => mq.removeEventListener('change', sync);
   }, []);
   const mapForced = !!whereBarFor || !!setupKind;
+  // The add box, and whether it's on screen: when it isn't (a long list), a slim "Add an item" bar brings it back.
+  const composeRef = useRef<HTMLDivElement>(null);
+  const [composeVisible, setComposeVisible] = useState(true);
+  useEffect(() => {
+    const el = composeRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => setComposeVisible(e.isIntersecting), { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+  });
+  const showAddBar = () => {
+    const el = composeRef.current;
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    window.setTimeout(() => el?.querySelector<HTMLInputElement>('input[aria-label="Item to add"]')?.focus(), 250);
+  };
   const mapView = resolveMapView(props.display);
   const mapOpen = mapForced || wideShop || mapView !== 'off';
   // While shopping the map is a strip showing you and your next stop (🗺 for the whole map); building shows it all.
@@ -1691,6 +1706,7 @@ export function ShoppingView(props: Props) {
               headingOf={showCatHeads ? catsOf : undefined}
               badgesOf={sourceBadges}
               trustOf={!building ? trustOf : undefined}
+              placeOn={!building ? (item) => { setWhereBarFor(item); window.scrollTo({ top: 0, behavior: 'smooth' }); } : undefined}
               subOf={(item) => {
                 const b = byClue.find((x) => x.item.id === item.id);
                 if (!b) return undefined;
@@ -1850,21 +1866,26 @@ export function ShoppingView(props: Props) {
           </div>
         </div>
       )}
+      {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && (
+        <button type="button" className="add-fab" onClick={showAddBar}><Icon name="plus" /> Add an item</button>
+      )}
       {!building && role === 'shop' && (
         <div className="shop-columns">
           <div className="shop-map-slot is-open">
+            {!wideShop && !mapForced && mapOpen && items.length > 0 && layout.places.length > 0 && (
+              <div className="segmented view-switch" role="group" aria-label="View">
+                <button type="button" className={mapView !== 'full' ? 'active' : ''} aria-pressed={mapView !== 'full'}
+                  onClick={() => props.setDisplay((d) => ({ ...d, mapView: 'strip' }))}><Icon name="list-checks" /> List</button>
+                <button type="button" className={mapView === 'full' ? 'active' : ''} aria-pressed={mapView === 'full'}
+                  onClick={() => props.setDisplay((d) => ({ ...d, mapView: 'full' }))}><Icon name="map" /> Map</button>
+              </div>
+            )}
             {setupKind !== 'direction' && setupKind !== 'departments' && (items.length > 0 || !!setupKind) && (layout.places.length > 0 || !!setupKind) && (
               mapOpen ? (
                 <div className={`map-wrap shop-map${setupKind ? ' setup-map' : ''}`}>
                   {storeMap}
                   {!mapForced && !wideShop && (
                     <div className="map-ctl" role="group" aria-label="Map size">
-                      <button
-                        type="button"
-                        className="map-tool"
-                        onClick={() => props.setDisplay((d) => ({ ...d, mapView: mapView === 'full' ? 'strip' : 'full' }))}
-                        aria-label={mapView === 'full' ? 'Show less of the map' : 'Show the whole map'}
-                      ><Icon name={mapView === 'full' ? 'minimize-2' : 'maximize-2'} /></button>
                       <button
                         type="button"
                         className="map-tool"
@@ -1915,7 +1936,7 @@ export function ShoppingView(props: Props) {
           </div>
           <div className="shop-list-col">
             {listMain}
-            <div className="shop-compose" aria-label="Add items">
+            <div className="shop-compose" aria-label="Add items" ref={composeRef}>
               <AddItemsSheet
                 inline
                 listName={props.lists.all.find((l) => l.id === props.lists.current)?.name ?? 'Shopping list'}
@@ -1932,6 +1953,8 @@ export function ShoppingView(props: Props) {
                 iconOf={(id) => (id ? props.looks.get(id)?.icon : undefined)}
                 onAdd={addNames}
                 onUndo={props.undo}
+                qtyOf={(pid) => items.find((i) => !i.done && productFor(i, catalog)?.id === pid)?.qty ?? 1}
+                onEdit={(pid) => { const it = items.find((i) => !i.done && productFor(i, catalog)?.id === pid); if (it) setMenuFor(it); }}
                 tools={<ListSortToggle display={props.display} setDisplay={props.setDisplay} />}
               />
             </div>
