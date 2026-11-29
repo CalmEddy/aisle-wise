@@ -13,6 +13,7 @@ import { contains, exactKey, exactSpotAt, footprint, placeAt, stripFocus } from 
 import { endKey, pastEnd, type Extension } from '../core/extend';
 import { hereOptions, type HereOption } from '../core/here';
 import { TemplatePicker } from './TemplatePicker';
+import { OrientationCard } from './OrientationCard';
 import { groupIntoStops, locateItem, locateProduct, productFor, resolveSpot } from '../core/locate';
 import { groupVisits, planGroupedRoute } from '../core/route';
 import type { Clue, Dept, ListItem, Orientation, Place, Placement, Point, Product, Rect, Shelf, ShelfReach, Stop, StoreLayout, Temp, Wall } from '../core/types';
@@ -55,7 +56,7 @@ import { clearFor } from '../core/expand';
 import { selectionOrder } from '../core/renumber';
 import { TripDoneCard } from './TripDoneCard';
 import { DeptWallsSheet } from './DeptWallsSheet';
-import { offerWalls } from '../core/walls';
+import { offerWalls, type WallOrder } from '../core/walls';
 import { DOOR_SPOTS } from '../core/door';
 import { priceCue } from '../core/prices';
 import type { ItemUnit } from '../core/types';
@@ -144,6 +145,10 @@ interface Props {
     door?: { guess: number };
     /** The door's spot along the front (0 left – 1 right), or undefined for not sure. Returns what Undo restores. */
     setDoor: (f: number | undefined) => Snapshot | undefined;
+    /** Which way round the store is, from two pictures: Aisle 1 and Produce on the near (right) or far (left) side. */
+    setOrientation: (side: 'near' | 'far' | undefined) => void;
+    /** The departments as arranged on the walls (undefined: skipped). Ends first-time setup. */
+    setDepartments: (walls: WallOrder | undefined) => void;
     /** Clears first-time setup (door / blank guide) on this store. */
     clearSetup: () => void;
     /** Sets how this store labels its shelves ("B12"), or back to aisle numbers. Returns what Undo restores. */
@@ -1848,7 +1853,7 @@ export function ShoppingView(props: Props) {
       {!building && role === 'shop' && (
         <div className="shop-columns">
           <div className="shop-map-slot is-open">
-            {(items.length > 0 || !!setupKind) && (layout.places.length > 0 || !!setupKind) && (
+            {setupKind !== 'direction' && setupKind !== 'departments' && (items.length > 0 || !!setupKind) && (layout.places.length > 0 || !!setupKind) && (
               mapOpen ? (
                 <div className={`map-wrap shop-map${setupKind ? ' setup-map' : ''}`}>
                   {storeMap}
@@ -1878,7 +1883,22 @@ export function ShoppingView(props: Props) {
                 </button>
               )
             )}
-            {setupKind && (
+            {setupKind === 'direction' && (
+              <OrientationCard layout={layout} products={catalog.products} onPick={props.where.setOrientation} onSkip={() => props.where.setOrientation(undefined)} />
+            )}
+            {setupKind === 'departments' && (
+              <DeptWallsSheet
+                inline
+                layout={layout}
+                title="Where are the departments?"
+                hint="Looks right? Tap Done. If not, drag each department to where it is in your store. The top is the back of the store."
+                saveLabel="Done"
+                closeLabel="Skip"
+                onSave={props.where.setDepartments}
+                onClose={() => props.where.setDepartments(undefined)}
+              />
+            )}
+            {setupKind && setupKind !== 'direction' && setupKind !== 'departments' && (
               <section className="card setup-card" aria-label="Set up the map">
                 <p>
                   {setupKind === 'entrance'
@@ -2250,8 +2270,8 @@ export function ShoppingView(props: Props) {
         />
       )}
       {newStoreOpen && (
-        <TemplatePicker name="the new store" onClose={() => setNewStoreOpen(false)} onCreate={(id, aisles, opts) => {
-          props.build.startBlankStore(id, aisles, opts);
+        <TemplatePicker name="" onClose={() => setNewStoreOpen(false)} onCreate={(_name, id, aisles) => {
+          props.build.startBlankStore(id, aisles);
           setEditingId(undefined);
           setNote({
             kind: 'message',

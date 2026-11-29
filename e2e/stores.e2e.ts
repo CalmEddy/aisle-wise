@@ -6,8 +6,8 @@ test.use({ geolocation: { latitude: 39.1, longitude: -84.5 }, permissions: ['geo
 test('a new store where you stand is picked again when you come back', async ({ page, context }) => {
   await fresh(page);
   await page.getByRole('button', { name: /Change store/ }).click();
+  await page.getByRole('button', { name: 'Add a store' }).click();
   await page.getByLabel('New store name').fill('Kroger Main St');
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('button', { name: 'Create typical store' }).click();
   const skipSetup = page.getByRole('button', { name: 'Skip for now' });
   if (await skipSetup.count()) await skipSetup.click();
@@ -34,8 +34,8 @@ test('store picker shows list price totals and marks the cheapest store', async 
   await fresh(page);
   // Second store so comparison has somewhere else to go.
   await page.getByRole('button', { name: /Change store/ }).click();
+  await page.getByRole('button', { name: 'Add a store' }).click();
   await page.getByLabel('New store name').fill('Aldi');
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('button', { name: 'More layouts or blank…' }).click();
   await page.getByRole('radio', { name: /Blank/ }).click();
   await page.getByRole('button', { name: 'Create store' }).click();
@@ -65,11 +65,12 @@ test('store picker shows list price totals and marks the cheapest store', async 
 test('a new store starts from a default map: pick the kind, see a preview, set the aisles', async ({ page }) => {
   await fresh(page);
   await page.getByRole('button', { name: /Change store/ }).click();
+  await page.getByRole('button', { name: 'Add a store' }).click();
   await page.getByLabel('New store name').fill('Corner');
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Start the map' });
   await expect(sheet.getByRole('radio', { name: /Typical supermarket/ })).toHaveAttribute('aria-checked', 'true');
   await sheet.getByRole('radio', { name: /Urban/ }).click();
+  await sheet.getByText('Adjust', { exact: true }).click();
   await expect(sheet.locator('input[type=number]')).toHaveValue('6');
   await sheet.getByRole('button', { name: 'More Aisles' }).click();
   await sheet.getByRole('button', { name: 'More Aisles' }).click();

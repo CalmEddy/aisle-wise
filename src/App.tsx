@@ -1146,6 +1146,11 @@ export default function App() {
     setPos({ layoutId: fresh.id, point: fresh.entrance });
   }
 
+  /** The step after the pictures: the departments on the walls, when the map has some to place. */
+  function nextAfterDirection(): 'departments' | undefined {
+    return layout.places.filter((p) => /^g-dept-/.test(p.id)).length >= 2 && !layout.gen?.wallOrder ? 'departments' : undefined;
+  }
+
   /** Clears first-time setup on the active store (door / blank guide). */
   function clearSetup() {
     setLayouts((prev) => prev.map((l) => {
@@ -1574,8 +1579,24 @@ export default function App() {
           door: f,
           sure: [...(gen.sure ?? []), 'entrance'],
           locked: gen.locked.filter((id) => id !== 'g-entrance' && id !== 'g-checkout-point'),
-          setup: undefined,
+          // A store from a template with aisles is asked which way round it is, with two pictures.
+          setup: gen.template && gen.aisleCount && !(gen.sure ?? []).includes('aisleOne') ? 'direction' : nextAfterDirection(),
         });
+      },
+      /** Which way round the store is (Aisle 1 and Produce on the near or far side); undefined: not sure. */
+      setOrientation: (side: 'near' | 'far' | undefined) => {
+        const gen = layout.gen;
+        if (!gen) return;
+        if (!side) { setGen({ skipped: [...(gen.skipped ?? []), 'aisleOne', 'produce'], setup: nextAfterDirection() }); return; }
+        setGen({ aisleOne: side, produce: side, sure: [...new Set([...(gen.sure ?? []), ...(['aisleOne', 'produce'] as const)])], setup: nextAfterDirection() });
+      },
+      /** The departments step's result: the walls as arranged (undefined: skipped). Ends first-time setup. */
+      setDepartments: (wallOrder: import('./core/walls').WallOrder | undefined) => {
+        const gen = layout.gen;
+        if (!gen) return;
+        // The walls follow this order now, even parts that were moved by hand.
+        const locked = gen.locked.filter((id) => !/^g-(dept|wall)-/.test(id));
+        setGen({ ...(wallOrder && { wallOrder, locked }), wallsOffered: true, setup: undefined });
       },
       clearSetup,
     },

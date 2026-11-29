@@ -19,10 +19,16 @@ function placeAt(walls: WallOrder, key: string, wall: Wall | undefined, index: n
  * and right walls. Drag a department to where it is (or tap it, then tap
  * where it goes); the ones not seen here yet wait in the tray below.
  */
-export function DeptWallsSheet({ layout, onSave, onClose }: {
+export function DeptWallsSheet({ layout, onSave, onClose, inline, title = 'What’s along the walls?', hint, saveLabel = 'Save', closeLabel = 'Cancel' }: {
   layout: StoreLayout;
   onSave: (walls: WallOrder) => void;
   onClose: () => void;
+  /** As a step of first-time setup (a card on the page) rather than a sheet over it. */
+  inline?: boolean;
+  title?: string;
+  hint?: string;
+  saveLabel?: string;
+  closeLabel?: string;
 }) {
   const [walls, setWalls] = useState<WallOrder>(() => currentWalls(layout));
   const [picked, setPicked] = useState<string>();
@@ -89,11 +95,10 @@ export function DeptWallsSheet({ layout, onSave, onClose }: {
     </div>
   );
 
-  return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet dept-walls-sheet" role="dialog" aria-label="Departments on the walls" onClick={(e) => e.stopPropagation()}>
-        <h2>What’s along the walls?</h2>
-        <p className="muted small">Drag each department to where it is, or tap one and then tap where it goes. The top is the back of the store.</p>
+  const body = (
+    <>
+        <h2>{title}</h2>
+        <p className="muted small">{hint ?? 'Drag each department to where it is, or tap one and then tap where it goes. The top is the back of the store.'}</p>
         <div className="dept-store">
           {wallBox('back')}
           <div className="dept-sides">
@@ -113,14 +118,21 @@ export function DeptWallsSheet({ layout, onSave, onClose }: {
         </div>
         <div className="sheet-actions">
           <span style={{ flex: 1 }} />
-          <button className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary" onClick={() => onSave(walls)}>Save</button>
+          <button className="btn" onClick={onClose}>{closeLabel}</button>
+          <button className="btn primary" onClick={() => onSave(walls)}>{saveLabel}</button>
         </div>
         {drag && (
           <div className="dept-ghost chip" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
             {sectionTitle(drag.key).icon} {sectionTitle(drag.key).name}
           </div>
         )}
+    </>
+  );
+  if (inline) return <section className="card setup-card dept-inline" aria-label="Departments on the walls">{body}</section>;
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="sheet dept-walls-sheet" role="dialog" aria-label="Departments on the walls" onClick={(e) => e.stopPropagation()}>
+        {body}
       </div>
     </div>
   );

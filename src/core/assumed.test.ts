@@ -49,3 +49,16 @@ describe('how much to trust where an item shows', () => {
     expect(told.approx).toBe(true);
   });
 });
+
+describe('a new typical store has working aisles from the start', () => {
+  it('everyday aisle goods (cereal, pasta, snacks, paper goods) land on an aisle, drawn as guesses', async () => {
+    const { storeFromTemplate } = await import('./templates');
+    const l = storeFromTemplate('K', 'conventional');
+    const aisleShelves = l.places.filter((p) => p.id.startsWith('g-shelf-'));
+    const stocked = (cat: string) => aisleShelves.filter((p) => p.categories.some((c) => c === cat || c.startsWith(cat)));
+    for (const cat of ['breakfast_cereal', 'pasta_rice_grains', 'snacks', 'paper_goods']) {
+      expect(stocked(cat).length, cat).toBeGreaterThan(0);
+      expect(stocked(cat).every((p) => p.guess), `${cat} drawn as a guess`).toBe(true);
+    }
+  });
+});
