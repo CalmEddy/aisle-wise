@@ -15,7 +15,7 @@ import { useVoiceMic } from './useVoiceMic';
  * Default docks as a sheet. `inline` embeds it on the Setup → Lists screen.
  * "Got it" (in the cart) is Shop-only — pass `allowCart={false}` when editing lists.
  */
-export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCart, purchases, hereLabel, whereText, iconOf, onAdd, onUndo, onClose, allowCart = true, inline = false, tools }: {
+export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCart, purchases, hereLabel, whereText, iconOf, onAdd, onUndo, qtyOf, onEdit, onClose, allowCart = true, inline = false, tools }: {
   listName: string;
   catalog: Catalog;
   /** Master-list items already waiting on this target list. */
@@ -33,6 +33,10 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
   /** Adds names to the list or cart. Returns what happened (for Undo). */
   onAdd: (names: string[], mode: 'list' | 'cart') => QuickAddResult | undefined;
   onUndo: (snapshot: QuickAddResult['snapshot']) => void;
+  /** How many of a product are on the list now (for "Add one more"). */
+  qtyOf?: (productId: string) => number;
+  /** Opens the item's details (the same ⋯ sheet as on the list). */
+  onEdit?: (productId: string) => void;
   onClose?: () => void;
   /** Shop can put items straight in the cart; Setup → Lists cannot. */
   allowCart?: boolean;
@@ -129,6 +133,12 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
           <button type="button" className="s-btn" aria-label={waiting ? 'Update on list' : 'Add to list'} onClick={() => addFromBox(withAmount(p.name, amt), 'list')}>
             {waiting ? 'Update' : <><Icon name="plus" />Add</>}
           </button>
+        )}
+        {waiting && !(amt.qty || amt.note) && qtyOf && (
+          <button type="button" className="s-btn" aria-label={`Add one more ${p.name}`} onClick={() => addFromBox(withAmount(p.name, { qty: qtyOf(p.id) + 1 }), 'list')}>+1</button>
+        )}
+        {waiting && !(amt.qty || amt.note) && onEdit && (
+          <button type="button" className="s-btn" aria-label={`Edit ${p.name}`} onClick={() => { onEdit(p.id); setText(''); }}>Edit</button>
         )}
         {allowCart && (
           <button type="button" className="s-btn cart" aria-label="Got it: put in cart" onClick={() => addFromBox(withAmount(p.name, amt), 'cart')}>

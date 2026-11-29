@@ -1631,3 +1631,16 @@ details[open] > summary::before { transform: rotate(90deg); }
 .orientation-choice { flex: 1; min-width: 0; padding: 6px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--text); font-weight: 700; font-size: 0.8rem; display: flex; flex-direction: column; gap: 6px; }
 .orientation-choice:active, .orientation-choice:focus-visible { border-color: var(--accent); }
 .dept-inline h2 { font-size: 1.1rem; margin: 0 0 4px; }
+.view-switch { margin: 0 0 8px; }
+.view-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+@media (min-width: 640px) { .view-switch { display: none; } }
+
+/* Phone: when the add box has scrolled out of sight, a slim bar above the tab bar brings it back. */
+.add-fab {
+  position: fixed; left: 16px; right: 16px; bottom: calc(var(--tabbar-h, 65px) + env(safe-area-inset-bottom, 0px) + 10px); z-index: 17;
+  max-width: 528px; margin: 0 auto; min-height: 48px; border-radius: 999px; border: 0;
+  background: var(--accent); color: #fff; font-weight: 700; font-size: 1rem;
+  display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 28%);
+}
+@media (min-width: 640px) { .add-fab { display: none; } }
+.place-here-btn { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 4px 10px; min-height: 32px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-size: 0.8rem; font-weight: 700; }
