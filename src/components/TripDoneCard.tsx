@@ -37,17 +37,22 @@ export function TripDoneCard({ inCart, minutes, elsewhere, toPlace, onReview, qu
         {minutes !== undefined && minutes >= 1 ? ` · shopped in ${minutes} min` : ''}
       </p>
       {elsewhere.length > 0 && <p className="small">Get elsewhere: {elsewhere.join(', ')}</p>}
-      {toPlace.length > 0 && (
-        <button className="btn wide" onClick={onReview}>
-          <Icon name="map-pin" /> Say where {toPlace.length === 1 ? toPlace[0] : `${toPlace.length} things`} {toPlace.length === 1 ? 'was' : 'were'} – it helps next time
-        </button>
+      <button className="btn primary wide" onClick={onClear}>Finish trip · clear cart</button>
+      {elsewhere.length > 0 && <p className="muted small">Things to get elsewhere stay on your list for next time.</p>}
+      {(toPlace.length > 0 || question || door || extend || walls) && (
+        <div className="trip-optional" role="group" aria-label="Optional: help the map">
+          <p className="muted small"><Icon name="sparkles" /> Optional: help the map for next time</p>
+          {toPlace.length > 0 && (
+            <button className="btn wide" onClick={onReview}>
+              <Icon name="map-pin" /> Say where {toPlace.length === 1 ? toPlace[0] : `${toPlace.length} things`} {toPlace.length === 1 ? 'was' : 'were'}
+            </button>
+          )}
+          {question && <LayoutQuestionCard compact question={question} onAnswer={onAnswer} />}
+          {door}
+          {extend}
+          {walls && <button className="btn wide" onClick={walls}><Icon name="map" /> Fine-tune departments on the map</button>}
+        </div>
       )}
-      {question && <LayoutQuestionCard compact question={question} onAnswer={onAnswer} />}
-      {door}
-      {extend}
-      {walls && <button className="btn wide" onClick={walls}><Icon name="map" /> Fine-tune departments on the map</button>}
-      <button className="btn primary wide" onClick={onClear}>Clear cart · start next trip</button>
-      {elsewhere.length > 0 && <p className="muted small">Things to get elsewhere stay on your list.</p>}
       {otherLists.length > 0 && onShopList && (
         <div className="trip-other-lists">
           <p className="muted small">Still to buy on another list:</p>

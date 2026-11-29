@@ -46,6 +46,7 @@ import { noShelfText, typicalWhere, whereText } from './whereText';
 import { AisleEditor } from './AisleEditor';
 import { WhereList } from './WhereList';
 import { PlacementCard } from './PlacementCard';
+import { FixPartCard } from './FixPartCard';
 import { LabelStyleSheet } from './LabelStyleSheet';
 import { parseLabel, sequenceLabels, type LabelStyle } from '../core/labels';
 import { blockSubject, isBlock, pendingPlacements } from '../core/placement';
@@ -260,6 +261,9 @@ export function ShoppingView(props: Props) {
   // Build mode: the shelf or area being edited.
   const [editingId, setEditingId] = useState<string>();
   const editing = building ? layout.places.find((p) => p.id === editingId) : undefined;
+  // "Fix this part": a part tapped on the Stores map picture (no map editor needed).
+  const [fixId, setFixId] = useState<string>();
+  const fixing = role === 'stores' && !building ? layout.places.find((p) => p.id === fixId) : undefined;
   // Build mode: the aisle label being edited.
   const [editingAisleId, setEditingAisleId] = useState<string>();
   const editingAisle = building ? layout.aisles?.find((a) => a.id === editingAisleId) : undefined;
@@ -1505,7 +1509,8 @@ export function ShoppingView(props: Props) {
             highlightId={here?.id}
             pendingId={whereBarFor ? placeMap?.pendingId : undefined}
             pendingAt={whereBarFor ? placeMap?.pendingAt : undefined}
-            selectedId={editing?.id}
+            selectedId={editing?.id ?? fixing?.id}
+            onPlaceTap={mapPreview ? (place) => setFixId((id) => (id === place.id ? undefined : place.id)) : undefined}
             selectedAisleId={editingAisle?.id}
             selectedAisleIds={chosenAisles}
             onAisleTap={building && tool === 'walk' ? (id) => { aisleTapped.current = id; } : undefined}
@@ -1813,7 +1818,8 @@ export function ShoppingView(props: Props) {
               badgesOf={sourceBadges}
               trustOf={!building ? trustOf : undefined}
             />
-            <button className="link" onClick={newTrip}>Clear cart and start a new trip</button>
+            {items.some((i) => !i.done) && <p className="muted small">{items.filter((i) => !i.done).length} not bought yet stay on your list for next time.</p>}
+            <button className="link" onClick={newTrip}>{items.some((i) => !i.done) ? 'Finish trip now · clear cart' : 'Finish trip · clear cart'}</button>
           </details>
         )}
       </main>
@@ -1855,9 +1861,34 @@ export function ShoppingView(props: Props) {
           )}
           <p className="muted small">
             {layout.places.length > 0
-              ? <>{layout.places.length} shelves and areas. The map also learns as you shop; use Edit map to draw or fix it by hand.</>
+              ? <>Tap any shelf or area to fix it. The map also learns as you shop; use Edit map to draw it by hand.</>
               : <>This map is empty. It fills in as you check items off, or draw it yourself with Edit map.</>}
           </p>
+          {fixing && (
+            <FixPartCard
+              place={fixing}
+              assumed={!!fixing.guess}
+              onRotate={() => props.build.updatePlace(fixing.id, fixing.kind === 'shelf'
+                ? { orientation: fixing.orientation === 'vertical' ? 'horizontal' : 'vertical' } as Partial<Place>
+                : { w: fixing.h, h: fixing.w } as Partial<Place>)}
+              onMove={(dx, dy) => props.build.updatePlace(fixing.id, { x: fixing.x + dx, y: fixing.y + dy })}
+              onDelete={() => {
+                const snapshot = props.build.snapshot();
+                props.build.deletePlace(fixing.id);
+                setFixId(undefined);
+                setToast({ snapshot, added: [], mode: 'list', note: `Deleted “${fixing.label || 'part'}”` });
+              }}
+              onClose={() => setFixId(undefined)}
+            >
+              <PlacePanel
+                place={fixing}
+                onChange={(patch) => props.build.updatePlace(fixing.id, patch as Partial<Place>)}
+                usedElsewhere={(catId) => layout.places.find((p) => p.id !== fixing.id && p.categories.includes(catId))?.label}
+                categories={catalog.categories}
+                looks={props.looks}
+              />
+            </FixPartCard>
+          )}
           <div className="stores-setup-actions">
             <button type="button" className="btn primary" onClick={() => props.setDisplay((d) => ({ ...d, buildMode: true }))}
               aria-label="Edit map"><Icon name="map" /> Edit map</button>
