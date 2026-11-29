@@ -1637,8 +1637,8 @@ details[open] > summary::before { transform: rotate(90deg); }
 
 /* Phone: when the add box has scrolled out of sight, a slim bar above the tab bar brings it back. */
 .add-fab {
-  position: fixed; left: 16px; right: 16px; bottom: calc(var(--tabbar-h, 65px) + env(safe-area-inset-bottom, 0px) + 10px); z-index: 17;
-  max-width: 528px; margin: 0 auto; min-height: 48px; border-radius: 999px; border: 0;
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h, 65px) + env(safe-area-inset-bottom, 0px) + 10px); z-index: 17;
+  min-height: 48px; padding: 0 22px; border-radius: 999px; border: 0;
   background: var(--accent); color: #fff; font-weight: 700; font-size: 1rem;
   display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 28%);
 }
