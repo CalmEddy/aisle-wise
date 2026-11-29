@@ -385,6 +385,35 @@ describe('choosing which lists are shared', () => {
   });
 });
 
+describe('products and mass deletion', () => {
+  const prods = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, name: `Item ${i}` }));
+  const liveProducts = (server: MemoryServer) => [...server.docs.values()].filter((d) => d.kind === 'product' && !d.deleted);
+
+  it('does not let a phone with an emptied product list delete everyone\'s products', async () => {
+    const server = new MemoryServer();
+    const ana = new Phone(server, 'ana', { products: prods });
+    await ana.engine.start();
+    const ben = new Phone(server, 'ben');
+    await ben.engine.start();
+    expect(liveProducts(server)).toHaveLength(30);
+    server.pushed.length = 0;
+    await ana.edit((d) => ({ ...d, products: [] }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.pushed.flat().filter((d) => d.deleted && d.kind === 'product')).toEqual([]);
+    expect(liveProducts(server)).toHaveLength(30);
+    expect(ben.data.products).toHaveLength(30);
+    expect(ana.data.products).toHaveLength(30);
+  });
+
+  it('still lets a few products be deleted at once', async () => {
+    const server = new MemoryServer();
+    const ana = new Phone(server, 'ana', { products: prods });
+    await ana.engine.start();
+    await ana.edit((d) => ({ ...d, products: d.products.slice(5) }));
+    expect(liveProducts(server)).toHaveLength(25);
+  });
+});
+
 describe('categories (one document each)', () => {
   const cats = defaultCategories.slice(0, 6);
   const named = (d: SyncData, id: string) => d.categories.find((c) => c.id === id)?.name;

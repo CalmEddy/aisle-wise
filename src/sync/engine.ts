@@ -58,8 +58,10 @@ export interface Remote {
 
 export type SyncStatus = 'connecting' | 'synced' | 'saving' | 'offline';
 
-/** Deleting this many categories at once (and over half of them) is treated as a mistake, not an edit. */
-export const MASS_CATEGORY_DELETE = 10;
+/** Deleting this many categories or products at once (and over half of them) is treated as a mistake, not an edit. */
+export const MASS_DELETE_MIN = 10;
+/** The kinds protected from mass deletion. */
+export const MASS_DELETE_GUARDED: Kind[] = ['category', 'product'];
 
 const key = (kind: Kind, id: string) => `${kind}:${id}`;
 
@@ -357,20 +359,27 @@ export class SyncEngine {
       if (current.has(k) || json === '' || (k.startsWith('list:') && unshared.has(k.slice(5)))) continue;
       gone.push(k);
     }
-    // Guard: a phone whose category list was emptied or reset by mistake must not delete everyone's categories.
-    // Too many at once is treated as a mistake: nothing is sent, and the phone forgets them so the
-    // server's copies come back on the next sync. (Delete them in smaller batches if you mean it.)
-    const goneCategories = gone.filter((k) => k.startsWith('category:'));
-    const liveCategories = [...this.shadow].filter(([k, json]) => k.startsWith('category:') && json !== '').length;
-    const mass = goneCategories.length >= MASS_CATEGORY_DELETE && goneCategories.length * 2 > liveCategories;
-    if (mass) for (const k of goneCategories) this.shadow.delete(k);
+    // Guard: a phone whose categories or products were emptied or reset by mistake must not delete
+    // everyone's. Too many at once is treated as a mistake: nothing is sent, and the phone forgets
+    // them so the server's copies come back on the next sync. (Delete in smaller batches if you mean it.)
+    const held = new Set<string>();
+    for (const kind of MASS_DELETE_GUARDED) {
+      const prefix = `${kind}:`;
+      const goneOfKind = gone.filter((k) => k.startsWith(prefix));
+      const live = [...this.shadow].filter(([k, json]) => k.startsWith(prefix) && json !== '').length;
+      if (goneOfKind.length < MASS_DELETE_MIN || goneOfKind.length * 2 <= live) continue;
+      for (const k of goneOfKind) {
+        this.shadow.delete(k);
+        held.add(k);
+      }
+    }
     for (const k of gone) {
-      if (mass && k.startsWith('category:')) continue;
+      if (held.has(k)) continue;
       const [kind, ...rest] = k.split(':');
       out.push({ kind: kind as Kind, id: rest.join(':'), data: null, deleted: true, device: this.device });
       sent.set(k, '');
     }
-    if (mass) {
+    if (held.size) {
       this.saveShadow();
       if (!this.stopped) setTimeout(() => void this.resync(), 0); // after this flush has finished
     }
