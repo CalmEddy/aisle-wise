@@ -88,7 +88,7 @@ describe('sharing a store', () => {
   it('adds the store with its item locations', () => {
     const result = applyStoreShare(share, fresh());
     const added = result.layouts.find((l) => l.id === result.layoutId)!;
-    expect(added.name).toBe('Demo Market (shared)');
+    expect(added.name).toBe('Sample store (shared)');
     expect(result.products.find((p) => p.name === 'Milk')!.locations?.[result.layoutId]).toBe('a3');
     expect(result.products.find((p) => p.name === 'Pretzels')!.notAt).toEqual([result.layoutId]);
   });
@@ -160,7 +160,7 @@ describe('sharing a list and a store together', () => {
       catalog,
     );
     const result = applyBothShare(share, fresh());
-    expect(result.layouts.find((l) => l.id === result.layoutId)!.name).toBe('Demo Market (shared)');
+    expect(result.layouts.find((l) => l.id === result.layoutId)!.name).toBe('Sample store (shared)');
     expect(result.products.find((p) => p.name === 'Milk')!.locations?.[result.layoutId]).toBe('a3');
     expect(result.added).toBe(2);
     expect(result.items.map((i) => i.name).sort()).toEqual(['Apples', 'Milk']);

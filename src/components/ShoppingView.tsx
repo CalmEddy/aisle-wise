@@ -1580,7 +1580,7 @@ export function ShoppingView(props: Props) {
               className="btn primary"
               onClick={() => document.querySelector<HTMLInputElement>('input[aria-label="Item to add"]')?.focus()}
             >Add your first item</button>
-            <button className="link" onClick={onEditLayout}>Set up your store map</button>
+            {layout.places.length === 0 && <button className="link" onClick={onEditLayout}>Set up your store map</button>}
           </div>
         )}
 

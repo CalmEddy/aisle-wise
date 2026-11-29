@@ -1607,3 +1607,10 @@ details[open] > summary::before { transform: rotate(90deg); }
 .lists-create-form { display: flex; flex-direction: column; gap: 4px; }
 
 .import-text { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line, #ccc); resize: vertical; }
+
+/* The chosen map tool's name, beside the icon rail (the icons alone don't say what they do). */
+.build-toolbar.rail .rail-tool-name {
+  position: absolute; left: 100%; top: 6px; margin-left: 6px; padding: 4px 10px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line); font-size: 0.8rem; font-weight: 700; white-space: nowrap;
+  pointer-events: none;
+}
