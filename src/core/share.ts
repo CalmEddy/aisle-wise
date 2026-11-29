@@ -247,6 +247,19 @@ export function applyListShare(share: ListShare, data: Data, targetListId = MAIN
 }
 
 /**
+ * Adds names to the master list (the catalog) without putting them on any
+ * shopping list, so autocomplete and aisle placement know them. Names the
+ * app already has are left alone.
+ */
+export function addToMasterList(names: string[], data: Data): Data & { added: number } {
+  const categories = [...data.categories];
+  const products = [...data.products];
+  const before = products.length;
+  for (const name of names) productForShared({ name }, products, categories);
+  return { ...data, products, categories, added: products.length - before };
+}
+
+/**
  * Adds a shared store. `replaceId` updates that local store instead of
  * adding a new one. Item places and "not sold here" settings come along.
  */
