@@ -565,6 +565,7 @@ test('things put just past a shelf’s end: the shelf is offered longer at the e
     const handle = page.getByLabel(new RegExp(`^Drag ${name}`)).first();
     // Trip chrome can push rows below the fold; the drag must start on-screen.
     await handle.scrollIntoViewIfNeeded();
+    await handle.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const from = (await handle.boundingBox())!;
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();
