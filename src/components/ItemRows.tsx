@@ -138,7 +138,7 @@ export function InlinePrice({ item, onPatch }: { item: ListItem; onPatch: (patch
   );
 }
 
-export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, dragging, iconOf, pinned, subOf, badgesOf, tintOf, dropOf, firstIsNearest, big, simple, noCheck, onNotHere, onClearWhere, clearable, headingOf, onPatch, showQty = true, showPrice = false, showLocation = true, priceOf }: {
+export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, dragging, iconOf, pinned, subOf, badgesOf, tintOf, dropOf, firstIsNearest, big, trustOf, simple, noCheck, onNotHere, onClearWhere, clearable, headingOf, onPatch, showQty = true, showPrice = false, showLocation = true, priceOf }: {
   items: ListItem[];
   onToggle: (i: ListItem) => void;
   onRemove: (i: ListItem) => void;
@@ -154,6 +154,8 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, d
   subOf?: (i: ListItem) => string | undefined;
   /** Small source-list badges (multi-list shop trip). */
   badgesOf?: (i: ListItem) => string[] | undefined;
+  /** Items whose place is only assumed (not said): shown with "Assumed" and a Confirm button. */
+  trustOf?: (i: ListItem) => { confirm: () => void } | undefined;
   /** Row tint (category colour). */
   tintOf?: (i: ListItem) => string | undefined;
   /** Drop target key per row. */
@@ -200,6 +202,15 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, d
       </span>
     );
   };
+  const assumed = (item: ListItem) => {
+    const t = trustOf?.(item);
+    if (!t || item.done) return null;
+    return (
+      <button type="button" className="assumed-pill" aria-label={`Confirm where ${item.name} is (guessed from similar items)`}
+        title="≈ Guessed from similar items, not said by you. Tap to confirm it's here."
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); t.confirm(); }}>≈</button>
+    );
+  };
   const meta = (item: ListItem) => {
     // Stepper owns the count; inline price owns the amount — meta keeps unit (and price when no inline control).
     const line = qtyUnitPriceText(item, { qty: !showQty, price: showPrice && !onPatch });
@@ -214,7 +225,9 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, d
         {line && <span className="qty">{line}</span>}
         {price && <span className="price-cue muted">{line ? ` · ${price}` : price}</span>}
         {note && <span className="item-note">{note}</span>}
-        {where && <span className="sub">{where}</span>}
+        {where && (assumed(item)
+          ? <span className="sub with-pill"><span className="sub-text">{where}</span>{assumed(item)}</span>
+          : <span className="sub">{where}</span>)}
       </span>
     );
   };

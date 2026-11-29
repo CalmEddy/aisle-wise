@@ -22,6 +22,8 @@ export interface MapDot {
   x: number;
   y: number;
   next?: boolean;
+  /** Drawn dashed: where it is has been assumed, not said. */
+  approx?: boolean;
 }
 
 interface Props {
@@ -245,7 +247,7 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
       <Marker point={layout.entrance} label="IN" className="map-entrance" />
       <Marker point={layout.checkout} label="$" className="map-checkout" />
 
-      {dots.map((d, i) => <circle key={`d${i}`} className={d.next ? 'map-dot next' : 'map-dot'} cx={d.x} cy={d.y} r={0.42} />)}
+      {dots.map((d, i) => <circle key={`d${i}`} className={`map-dot${d.next ? ' next' : ''}${d.approx ? ' approx' : ''}`} cx={d.x} cy={d.y} r={0.42} />)}
 
       {pins.map((p, i) => (
         <g key={`p${i}-${p.x}-${p.y}`} className="map-pin">

@@ -442,11 +442,18 @@ export function generateParts(model: StoreModel, arrangement: Arrangement & { pl
   const placed: { sec: SectionModel; wall: Wall; along: number }[] = [];
   const onAWall = (key: string) => (['left', 'back', 'right'] as MainWall[]).some((w) => arrangement.wallOrder?.[w]?.includes(key));
   const corners: Dept[] = [];
+  /** Sections put on a wall by the usual order, not by anything the shopper said (drawn dashed). */
+  const assumedWall = new Set<string>();
   for (const sec of model.sections) {
     let wall = sec.wall;
     let along = sec.along;
     if (!wall) {
       const d = sec.dept;
+      // The produce / back-wall answers (asked as visual questions) count as said for the departments they place.
+      const answered = !!placements[`sec:${sec.key}`] || onAWall(sec.key)
+        || ((d === 'produce' || d === 'frozen') && arrangement.produce !== undefined)
+        || (!!d && BACK_WALL.includes(d) && arrangement.backWall !== undefined);
+      if (!answered) assumedWall.add(sec.key);
       if (d === 'produce') { wall = produceFar ? 'left' : 'right'; along ??= 0.15; }
       else if (d === 'frozen') wall = produceFar ? 'right' : 'left';
       else if (d && right.includes(d)) { wall = 'right'; along ??= 0.45 + (0.5 * (right.indexOf(d) + 0.5)) / right.length; }
@@ -563,6 +570,7 @@ export function generateParts(model: StoreModel, arrangement: Arrangement & { pl
     const base = {
       kind: 'shelf' as const, id: info ? `g-dept-${sec.dept}` : `g-wall-${sec.key}`, label, length: len,
       categories: info ? [...info.categories] : [...sec.categories], ...extra,
+      ...(assumedWall.has(sec.key) && { guess: true }),
     };
     if (wall === 'back') return { ...base, orientation: 'horizontal', x: backRun.from + start, y: 1, back: -1 };
     return { ...base, orientation: 'vertical', x: wall === 'left' ? xLeftWall : xRightWall, y, back: wall === 'left' ? -1 : 1 };
@@ -601,8 +609,8 @@ export function generateParts(model: StoreModel, arrangement: Arrangement & { pl
   }
   // Front corners, and the checkouts beside the door (to its left if there's room, else its right).
   const doorX = Math.max(1, Math.min(width - 2, Math.round((arrangement.door ?? 0.5) * (width - 1))));
-  for (const d of FRONT_RIGHT) if (corners.includes(d)) places.push(area(d, { x: width - 6, y: front, w: 4, h: 2 }));
-  for (const d of FRONT_LEFT) if (corners.includes(d)) places.push(area(d, { x: 2, y: front, w: 4, h: 2 }));
+  for (const d of FRONT_RIGHT) if (corners.includes(d)) places.push({ ...area(d, { x: width - 6, y: front, w: 4, h: 2 }), guess: true });
+  for (const d of FRONT_LEFT) if (corners.includes(d)) places.push({ ...area(d, { x: 2, y: front, w: 4, h: 2 }), guess: true });
   // The front wall: runs of shelving along the bottom row, left and right of the door (a gap of 3 for the door).
   const frontRuns = { left: { from: 1, len: doorX - 2 }, right: { from: doorX + 2, len: width - 2 - (doorX + 2) + 1 } };
   for (const side of ['left', 'right'] as const) {
@@ -622,6 +630,7 @@ export function generateParts(model: StoreModel, arrangement: Arrangement & { pl
         label: info ? info.name : temp === 'frozen' ? 'Freezer' : temp === 'chilled' ? 'Refrigerated' : 'Front shelves',
         orientation: 'horizontal', x: run.from + start, y: height - 1, length: Math.max(1, end - start), back: 1,
         categories: info ? [...info.categories] : [...sec.categories], ...(temp && { temp }),
+        ...(assumedWall.has(sec.key) && { guess: true }),
       });
     });
   }

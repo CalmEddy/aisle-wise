@@ -1614,3 +1614,13 @@ details[open] > summary::before { transform: rotate(90deg); }
   background: var(--surface); border: 1px solid var(--line); font-size: 0.8rem; font-weight: 700; white-space: nowrap;
   pointer-events: none;
 }
+
+/* Places that are assumed (inferred, not said): dashed on the map, "Assumed" on the row. */
+.map-dot.approx { fill: transparent; stroke: var(--accent); stroke-width: 0.16; stroke-dasharray: 0.3 0.2; opacity: 0.9; }
+.assumed-pill {
+  margin-left: 6px; padding: 0; min-width: 26px; min-height: 26px; border-radius: 999px; border: 1px dashed var(--muted);
+  background: transparent; color: var(--accent); font-size: 0.72rem; font-weight: 700; white-space: nowrap; vertical-align: middle;
+}
+.row .sub.with-pill { display: flex; align-items: center; gap: 4px; }
+.row .sub.with-pill .sub-text { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.row .sub.with-pill .assumed-pill { flex: none; margin-left: 2px; }

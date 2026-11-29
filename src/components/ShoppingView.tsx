@@ -40,6 +40,7 @@ import { type Drag, ItemRows, type ItemPatch } from './ItemRows';
 import { type Toast, ToastBar } from './ToastBar';
 import { ItemMenu } from './ItemMenu';
 import { type BuildNote, BuildPanel, BuildBanner } from './BuildPanel';
+import { locationTrust } from '../core/trust';
 import { noShelfText, typicalWhere, whereText } from './whereText';
 import { AisleEditor } from './AisleEditor';
 import { WhereList } from './WhereList';
@@ -862,7 +863,16 @@ export function ShoppingView(props: Props) {
   }, [items, layout, floor, catalog, position]);
 
   // A dot on the map for each spot on the list (the next stop's stand out).
-  const mapDots: MapDot[] = visits.flatMap((v, i) => v.stops.map((st) => ({ ...st.mark, next: i === 0 })));
+  const mapDots: MapDot[] = visits.flatMap((v, i) => v.stops.map((st) => ({
+    ...st.mark, next: i === 0,
+    // Dashed unless somebody told us where at least one of its items is.
+    approx: st.items.every((it) => locationTrust(locate(it), layout).status !== 'told') || undefined,
+  })));
+  /** Assumed (not said) locations: marked on the row, with a one-tap Confirm. */
+  const trustOf = (item: ListItem) => {
+    const t = locationTrust(locate(item), layout);
+    return t.status === 'inferred' && t.confirmKey ? { confirm: () => setLocation(item, t.confirmKey!) } : undefined;
+  };
 
   // Items pinpointed on the map with a red pulsing circle.
   const [pinned, setPinned] = useState<Set<string>>(new Set());
@@ -1610,6 +1620,7 @@ export function ShoppingView(props: Props) {
               pinned={pinned}
               headingOf={showCatHeads ? catsOf : undefined}
               badgesOf={sourceBadges}
+              trustOf={!building ? trustOf : undefined}
               subOf={(item) => withCat(nearestFirst.find((e) => e.item.id === item.id)?.stop.label, item)}
               tintOf={(item) => { const e = nearestFirst.find((x) => x.item.id === item.id); return e && sectionColor(e.stop); }}
               dropOf={(item) => nearestFirst.find((e) => e.item.id === item.id)?.stop.key}
@@ -1642,6 +1653,7 @@ export function ShoppingView(props: Props) {
               pinned={pinned}
               headingOf={showCatHeads ? catsOf : undefined}
               badgesOf={sourceBadges}
+              trustOf={!building ? trustOf : undefined}
               subOf={(item) => flatSorted.find((e) => e.item.id === item.id)?.sub}
             />
           </section>
@@ -1673,6 +1685,7 @@ export function ShoppingView(props: Props) {
               iconOf={iconOf}
               headingOf={showCatHeads ? catsOf : undefined}
               badgesOf={sourceBadges}
+              trustOf={!building ? trustOf : undefined}
               subOf={(item) => {
                 const b = byClue.find((x) => x.item.id === item.id);
                 if (!b) return undefined;
@@ -1777,6 +1790,7 @@ export function ShoppingView(props: Props) {
               showLocation={showLocation}
               priceOf={showPrice ? rowPriceCue : undefined}
               badgesOf={sourceBadges}
+              trustOf={!building ? trustOf : undefined}
             />
             <button className="link" onClick={newTrip}>Clear cart and start a new trip</button>
           </details>
