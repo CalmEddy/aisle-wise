@@ -3,7 +3,7 @@ import { defaultCategories } from '../core/categories';
 import { demoLayout } from '../core/demoLayout';
 import { setListShared } from '../core/lists';
 import type { ListItem, ShoppingList } from '../core/types';
-import { SyncEngine, stable, type Doc, type Kind, type Remote, type SyncData } from './engine';
+import { OutdatedAppError, SyncEngine, stable, type Doc, type Kind, type Remote, type SyncData } from './engine';
 
 /** A pretend server shared by several phones. Like Supabase, it reorders JSON keys and echoes changes to everyone. */
 class MemoryServer {
@@ -12,17 +12,21 @@ class MemoryServer {
   down = false;
   /** Kinds an older database setup won't store. */
   refuse = new Set<Kind>();
+  /** Phones below this protocol are refused, like the database's minimum version. */
+  minProtocol = 0;
   /** Everything phones have sent, batch by batch. */
   pushed: Doc[][] = [];
 
-  remote(): Remote {
+  remote(protocol = 1): Remote {
     return {
+      isCurrent: async () => protocol >= this.minProtocol,
       fetchAll: async () => {
         if (this.down) throw new Error('offline');
         return [...this.docs.values()].map((d) => structuredClone(d));
       },
       push: async (docs) => {
         if (this.down) throw new Error('offline');
+        if (protocol < this.minProtocol) throw new OutdatedAppError();
         this.pushed.push(docs.map((d) => structuredClone(d)));
         const refused = new Set<Kind>();
         for (const d of docs) {
@@ -60,9 +64,9 @@ class Phone {
   data: SyncData;
   engine: SyncEngine;
   sets = 0;
-  constructor(server: MemoryServer, name: string, data: Partial<SyncData> = {}, shadow?: Record<string, string>) {
+  constructor(server: MemoryServer, name: string, data: Partial<SyncData> = {}, shadow?: Record<string, string>, protocol = 1) {
     this.data = { items: [], lists: [sharedMain], products: [], categories: defaultCategories, layouts: [demoLayout], purchases: [], ...data };
-    this.engine = new SyncEngine(server.remote(), name, () => this.data, (d) => { this.data = d; this.sets++; }, { delay: 0, shadow, saveShadow: (s) => (this.savedShadow = s) });
+    this.engine = new SyncEngine(server.remote(protocol), name, () => this.data, (d) => { this.data = d; this.sets++; }, { delay: 0, shadow, saveShadow: (s) => (this.savedShadow = s) });
   }
   savedShadow: Record<string, string> = {};
   async edit(fn: (d: SyncData) => SyncData) {
@@ -382,6 +386,74 @@ describe('choosing which lists are shared', () => {
     await ben.engine.start();
     expect(ben.data.lists.find((l) => l.id === 'party')?.shared).toBe(true);
     expect(ben.names()).toEqual(['Chips']);
+  });
+});
+
+describe('stores and mass deletion', () => {
+  const store = (id: string) => ({ ...demoLayout, id, name: id });
+  const liveLayouts = (server: MemoryServer) => [...server.docs.values()].filter((d) => d.kind === 'layout' && !d.deleted);
+
+  it('does not let a phone delete all the household\'s stores at once', async () => {
+    const server = new MemoryServer();
+    const ana = new Phone(server, 'ana', { layouts: [store('a'), store('b'), store('c')] });
+    await ana.engine.start();
+    const ben = new Phone(server, 'ben');
+    await ben.engine.start();
+    expect(liveLayouts(server)).toHaveLength(4); // Ben's starter store too
+    server.pushed.length = 0;
+    await ana.edit((d) => ({ ...d, layouts: [] }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.pushed.flat().filter((d) => d.deleted && d.kind === 'layout')).toEqual([]);
+    expect(liveLayouts(server)).toHaveLength(4);
+    expect(ana.data.layouts).toHaveLength(4);
+  });
+
+  it('still lets one store be deleted', async () => {
+    const server = new MemoryServer();
+    const ana = new Phone(server, 'ana', { layouts: [store('a'), store('b'), store('c')] });
+    await ana.engine.start();
+    await ana.edit((d) => ({ ...d, layouts: d.layouts.filter((l) => l.id !== 'b') }));
+    expect(liveLayouts(server).map((d) => d.id)).not.toContain('b');
+    expect(liveLayouts(server).map((d) => d.id)).toContain('a');
+  });
+});
+
+describe('out-of-date builds', () => {
+  it('stops syncing when the server needs a newer build, and keeps local changes', async () => {
+    const server = new MemoryServer();
+    const ana = new Phone(server, 'ana', { products: [{ id: 'p1', name: 'Milk' }] });
+    await ana.engine.start();
+    server.minProtocol = 2;
+    await ana.edit((d) => ({ ...d, products: [...d.products, { id: 'p2', name: 'Eggs' }] }));
+    expect(ana.engine.status).toBe('outdated');
+    expect(ana.data.products).toHaveLength(2); // kept on this phone
+    expect([...server.docs.keys()]).not.toContain('product:p2');
+    // Nothing is sent or applied afterwards.
+    server.pushed.length = 0;
+    await ana.edit((d) => ({ ...d, products: [] }));
+    expect(server.pushed).toEqual([]);
+  });
+
+  it('does not start syncing at all on a build that is already too old', async () => {
+    const server = new MemoryServer();
+    const ben = new Phone(server, 'ben', { products: [{ id: 'p1', name: 'Milk' }] }, undefined, 1);
+    server.minProtocol = 2;
+    await ben.engine.start();
+    expect(ben.engine.status).toBe('outdated');
+    expect(server.docs.size).toBe(0);
+  });
+
+  it('works normally on a current build, and picks up where it left off after updating', async () => {
+    const server = new MemoryServer();
+    const old = new Phone(server, 'ana', { products: [{ id: 'p1', name: 'Milk' }] }, undefined, 1);
+    server.minProtocol = 2;
+    await old.engine.start();
+    expect(old.engine.status).toBe('outdated');
+    // The same phone after it updates (same data, newer protocol).
+    const updated = new Phone(server, 'ana', { products: old.data.products }, old.savedShadow, 2);
+    await updated.engine.start();
+    expect(updated.engine.status).toBe('synced');
+    expect([...server.docs.keys()]).toContain('product:p1');
   });
 });
 

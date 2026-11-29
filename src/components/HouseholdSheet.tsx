@@ -20,6 +20,7 @@ export const STATUS_TEXT = {
   synced: 'Up to date',
   saving: 'Saving…',
   offline: 'Offline – will catch up',
+  outdated: 'Update needed',
 } as const;
 
 /** A row showing whether the household is in sync; tap to open the household sheet. */

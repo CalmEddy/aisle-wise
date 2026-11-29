@@ -200,10 +200,22 @@ For a new Supabase project:
 1. **Create the tables.** In your Supabase project, open **SQL Editor**,
    paste the contents of each file in `supabase/migrations/`, in order
    (`20261024…households`, then `20261127…purchases`, then
-   `20261128…hardening`, then `20261129…category_docs`), and run them. They're safe to run again, except
+   `20261128…hardening`, then `20261129…category_docs`, then `20261130…min_client_version`), and run them. They're safe to run again, except
    that re-running the first one puts its older, looser rules back; if you
    do, run the later files again. To confirm it worked, run
    `supabase/check.sql`: every row should say OK.
+
+   **Shutting out old app versions.** Every request carries the app's sync
+   protocol (`APP_PROTOCOL` in `src/sync/version.ts`). The last migration adds
+   a minimum, which starts at 0 (nothing is refused). After deploying a build
+   you need everyone on, raise it in the SQL Editor:
+   `update public.app_config set value = 1 where key = 'min_client_protocol';`
+   Older builds (including ones from before this check, which send no version)
+   are then refused when they try to save; they show "Update needed" and a
+   button that reloads the app. Their own changes stay on the phone and are
+   sent once it updates. Set it back to 0 to let them in again. Raise
+   `APP_PROTOCOL` (and then the minimum) whenever an older build could damage
+   shared data.
 2. **Set up email for sign-up confirmation.** In **Authentication → Sign In
    / Providers → Email**, keep **Confirm email** on. Supabase's built-in
    sender is limited to a few emails an hour and only to your team, so under

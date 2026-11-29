@@ -54,14 +54,25 @@ export interface Remote {
   push(docs: Doc[]): Promise<void | { refused: Kind[] }>;
   /** Calls `onChange` for every change, including this phone's own. `onReconnect` after a dropped connection. */
   subscribe(onChange: (doc: Doc) => void, onReconnect: () => void): () => void;
+  /** Whether this build is new enough for the server. Not asked when it can't be answered (offline, older setup). */
+  isCurrent?(): Promise<boolean>;
 }
 
-export type SyncStatus = 'connecting' | 'synced' | 'saving' | 'offline';
+/** 'outdated': the server needs a newer build of the app; nothing is sent or applied until it's reloaded. */
+export type SyncStatus = 'connecting' | 'synced' | 'saving' | 'offline' | 'outdated';
 
-/** Deleting this many categories or products at once (and over half of them) is treated as a mistake, not an edit. */
-export const MASS_DELETE_MIN = 10;
-/** The kinds protected from mass deletion. */
-export const MASS_DELETE_GUARDED: Kind[] = ['category', 'product'];
+/**
+ * Deleting this many documents of a kind at once (and over half of those synced) is treated as a
+ * mistake, not an edit. Stores are few, so losing two at once is already a lot.
+ */
+export const MASS_DELETE_MIN: Partial<Record<Kind, number>> = { category: 10, product: 10, layout: 2 };
+
+/** Thrown by a remote when the database refuses saves from a build that is too old. */
+export class OutdatedAppError extends Error {
+  constructor() {
+    super('This version of the app is out of date.');
+  }
+}
 
 const key = (kind: Kind, id: string) => `${kind}:${id}`;
 
@@ -359,15 +370,15 @@ export class SyncEngine {
       if (current.has(k) || json === '' || (k.startsWith('list:') && unshared.has(k.slice(5)))) continue;
       gone.push(k);
     }
-    // Guard: a phone whose categories or products were emptied or reset by mistake must not delete
+    // Guard: a phone whose categories, products or stores were emptied or reset by mistake must not delete
     // everyone's. Too many at once is treated as a mistake: nothing is sent, and the phone forgets
     // them so the server's copies come back on the next sync. (Delete in smaller batches if you mean it.)
     const held = new Set<string>();
-    for (const kind of MASS_DELETE_GUARDED) {
+    for (const [kind, min] of Object.entries(MASS_DELETE_MIN) as [Kind, number][]) {
       const prefix = `${kind}:`;
       const goneOfKind = gone.filter((k) => k.startsWith(prefix));
       const live = [...this.shadow].filter(([k, json]) => k.startsWith(prefix) && json !== '').length;
-      if (goneOfKind.length < MASS_DELETE_MIN || goneOfKind.length * 2 <= live) continue;
+      if (goneOfKind.length < min || goneOfKind.length * 2 <= live) continue;
       for (const k of goneOfKind) {
         this.shadow.delete(k);
         held.add(k);
@@ -396,15 +407,23 @@ export class SyncEngine {
       this.opts.onRefused?.([...refused]);
       this.saveShadow();
       this.setStatus('synced');
-    } catch {
-      this.setStatus('offline');
+    } catch (e) {
+      if (e instanceof OutdatedAppError) this.retire();
+      else this.setStatus('offline');
     }
+  }
+
+  /** The server won't take this build's changes: stop syncing (local data and the shadow stay as they are). */
+  private retire() {
+    this.stop();
+    this.setStatus('outdated');
   }
 
   /** Re-reads everything from the server: after starting and after a dropped connection. */
   async resync(): Promise<void> {
     const firstTime = this.shadow.size === 0;
     try {
+      if (this.remote.isCurrent && !(await this.remote.isCurrent())) return this.retire();
       this.adoptLegacyShadow();
       if (!firstTime) await this.flush();
       const all = await this.remote.fetchAll();

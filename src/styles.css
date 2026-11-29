@@ -423,7 +423,7 @@ button { cursor: pointer; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
 .status-synced .dot { background: var(--accent); }
 .status-saving .dot, .status-connecting .dot { background: #e0b84a; }
-.status-offline .dot { background: var(--danger); }
+.status-offline .dot, .status-outdated .dot { background: var(--danger); }
 .status-off .dot { background: transparent; border: 1.5px solid var(--muted); }
 .status-text { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
 .card.inset { background: var(--bg); margin: 10px 0; }
@@ -1568,7 +1568,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 .household-row { margin-bottom: 8px; position: relative; }
 .household-row .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .household-row.status-synced .dot { background: var(--c-cart); }
-.household-row.status-offline .dot, .household-row.status-connecting .dot { background: var(--c-warn); }
+.household-row.status-offline .dot, .household-row.status-outdated .dot, .household-row.status-connecting .dot { background: var(--c-warn); }
 .household-row-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .household-row-text .small { margin: 0; }
 
