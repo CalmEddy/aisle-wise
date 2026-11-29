@@ -56,6 +56,7 @@ export function BuildToolbar({ tool, setTool, more, setMore, rail }: {
           <Icon name={more ? 'chevron-left' : 'ellipsis'} />
         </button>
       </div>
+      {rail && <span className="rail-tool-name" aria-hidden="true">{current.label}</span>}
       {!rail && <p className="muted small tool-hint"><b>{current.label}:</b> {current.hint}</p>}
     </div>
   );

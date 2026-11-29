@@ -18,7 +18,7 @@ const row = (id: string, label: string, x: number, categories: string[]) => shel
  */
 export const demoLayout: StoreLayout = {
   id: 'demo',
-  name: 'Demo Market',
+  name: 'Sample store',
   width: 60,
   height: 40,
   entrance: { x: 10, y: 38 },

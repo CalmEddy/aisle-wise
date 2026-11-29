@@ -77,7 +77,7 @@ export function StoreSheet({ layouts, activeId, here, locating, listTotals, onPi
 
         <form className="add-row new-store" onSubmit={(e) => { e.preventDefault(); setNaming(name.trim() || 'New store'); }}>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New store, e.g. Kroger Main St" aria-label="New store name" />
-          <button type="submit"><Icon name="plus" /> Here</button>
+          <button type="submit">Next <Icon name="chevron-right" /></button>
         </form>
         <p className="muted small">Next, start from a typical supermarket map (you can change that). It learns where things are as you shop{here ? ', and remembers where it is' : ''}.</p>
 
