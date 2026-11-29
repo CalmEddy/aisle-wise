@@ -5,6 +5,8 @@ import { ListShareSheet } from './components/ListShareSheet';
 import { ImportSheet, ShareSheet } from './components/ShareSheets';
 import { ShoppingView } from './components/ShoppingView';
 import { IntroSheet } from './components/IntroSheet';
+import { ChecklistCard, TourCard } from './components/TourCard';
+import { advance, endTour, initialTour, isFirstVisit, showSharing, startTour, type TourState } from './core/tour';
 import { ListsManageView } from './components/ListsManageView';
 import { StoreSheet } from './components/StoreSheet';
 import { DisplayToggles, MapViewToggle } from './components/DisplayToggles';
@@ -102,6 +104,9 @@ export type BuildOutcome =
   | { kind: 'blocked'; itemName: string; snapshot: Snapshot };
 
 export default function App() {
+  // A first visit (nothing saved yet) gets the welcome and the tour; read before anything is saved.
+  const [firstVisit] = useState(() => { try { return isFirstVisit((k) => !!localStorage.getItem(k)); } catch { return false; } });
+  const [tour, setTour] = usePersistentState<TourState>('aw.tour', initialTour(firstVisit));
   const [layouts, setLayouts] = usePersistentState<StoreLayout[]>('aw.layouts', [demoLayout]);
   const [activeId, setActiveId] = usePersistentState('aw.activeLayout', demoLayout.id);
   const [savedView, setView] = usePersistentState<View | 'layout' | 'items'>('aw.view', 'list');
@@ -1621,6 +1626,21 @@ export default function App() {
 
   const listName = lists.find((l) => l.id === listId)?.name ?? 'Shopping list';
   const otherLists = lists.filter((l) => l.id !== listId);
+  // Getting started: the tour moves on by itself as things get done; sharing tools wait for a first trip.
+  const tourContext = { toBuy: items.filter((i) => !i.done).length, inCart: items.filter((i) => i.done).length };
+  useEffect(() => {
+    const next = advance(tour.step, tourContext);
+    if (next !== tour.step) setTour((s) => ({ ...s, step: next }));
+  }, [tour.step, tourContext.toBuy, tourContext.inCart]);
+  const checklistContext = {
+    ownStore: layouts.some((l) => l.id !== demoLayout.id),
+    itemsAdded: Math.max(allItems.length, purchases.length),
+    trips: purchases.length > 0 ? 1 : 0,
+    placesKnown: products.filter((p) => p.locations?.[layout.id] || p.clues?.[layout.id]).length,
+    inHousehold: !!household.household,
+    householdAvailable: household.configured,
+  };
+  const sharingShown = showSharing(tour, purchases.length > 0 ? 1 : 0);
 
   return (
     <div className="app">
@@ -1690,14 +1710,16 @@ export default function App() {
                     offByDefault={['listGroupByCategory', 'listPrice']}
                   />
                   <p className="menu-section">Share &amp; help</p>
+                  {sharingShown && (
                   <button type="button" className="menu-row" onClick={() => { setListOptsOpen(false); openShare({ list: true, map: false }); }}>
                     <Icon name="share-2" /><span>Share this list</span>
                   </button>
-                  {household.configured && (
+                  )}
+                  {sharingShown && household.configured && (
                     <HouseholdRow api={household} onClick={() => { setListOptsOpen(false); setHouseholdOpen(true); }} />
                   )}
-                  <button type="button" className="menu-row" onClick={() => { setListOptsOpen(false); setIntroOpen(true); }}>
-                    <Icon name="circle-help" /><span>How this works</span>
+                  <button type="button" className="menu-row" onClick={() => { setListOptsOpen(false); setTour(startTour); setView('list'); }}>
+                    <Icon name="circle-help" /><span>Getting started</span>
                   </button>
                   <div className="danger-zone">
                     <p className="menu-section">Danger zone</p>
@@ -1790,6 +1812,27 @@ export default function App() {
       </header>
       )}
 
+      {view === 'list' && !layout.gen?.setup && tour.step && (
+        <TourCard
+          step={tour.step}
+          onAdd={(name) => { quickAdd([name], 'list'); }}
+          onNext={() => setTour((s) => (s.step === 'done' ? endTour(s) : { ...s, step: s.step === 'sorted' ? 'gotit' : s.step }))}
+          onSkip={() => setTour(endTour)}
+        />
+      )}
+      {view === 'list' && !layout.gen?.setup && !tour.step && tour.started && !tour.checklistDismissed && (
+        <ChecklistCard
+          context={checklistContext}
+          showAfterTrip={purchases.length > 0}
+          onDismiss={() => setTour((s) => ({ ...s, checklistDismissed: true }))}
+          onAction={(id) => {
+            if (id === 'store') openStores();
+            else if (id === 'items') document.querySelector<HTMLInputElement>('input[aria-label="Item to add"]')?.focus();
+            else if (id === 'household') setHouseholdOpen(true);
+            else if (id === 'confirm') { setView('setup'); setSetupTab('stores'); }
+          }}
+        />
+      )}
       {view === 'list' && (
         <ShoppingView
           key={listId}
@@ -1875,8 +1918,9 @@ export default function App() {
       </nav>
       {introOpen && (
         <IntroSheet
-          onStart={() => { closeIntro(); setView('list'); }}
-          onAtStore={() => { closeIntro(); setView('list'); openStores(); }}
+          onList={() => { closeIntro(); setTour(startTour); setView('list'); }}
+          onShopping={() => { closeIntro(); setTour(startTour); setView('list'); openStores(); }}
+          onPractice={() => { closeIntro(); setTour(startTour); setView('list'); }}
           onClose={closeIntro}
         />
       )}
