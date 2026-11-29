@@ -94,7 +94,7 @@ test('trip done: summary, things to get elsewhere, clear the cart with undo', as
   await expect(card).toContainText('All done');
   await expect(card).toContainText('2 items in your cart');
   await expect(card).toContainText('Get elsewhere: Saffron threads');
-  await card.getByRole('button', { name: 'Clear cart · start next trip' }).click();
+  await card.getByRole('button', { name: 'Finish trip · clear cart' }).click();
   expect((await saved<{ name: string }[]>(page, 'items')).map((i) => i.name)).toEqual(['Saffron threads']);
   await expect(page.locator('.toast')).toContainText('Cart cleared (2 items)');
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
@@ -269,11 +269,11 @@ test('clearing the cart saves a purchase history that Buy again offers (Last tri
   await addItems(page, '2 milk, bread');
   await tick(page, 'Milk');
   await tick(page, 'Bread');
-  await page.locator('.trip-done-card').getByRole('button', { name: 'Clear cart · start next trip' }).click();
+  await page.locator('.trip-done-card').getByRole('button', { name: 'Finish trip · clear cart' }).click();
   // Undoing the cleared cart takes the purchases back out of the history; clearing again records them again.
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
   expect(await saved(page, 'purchases')).toEqual([]);
-  await page.locator('.trip-done-card').getByRole('button', { name: 'Clear cart · start next trip' }).click();
+  await page.locator('.trip-done-card').getByRole('button', { name: 'Finish trip · clear cart' }).click();
   const made = await saved<{ name: string; qty?: number; tripId: string; storeId?: string }[]>(page, 'purchases');
   expect(made.map((p) => p.name).sort()).toEqual(['Bread', 'Milk']);
   expect(new Set(made.map((p) => p.tripId)).size).toBe(1);

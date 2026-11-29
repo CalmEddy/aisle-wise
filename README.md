@@ -116,6 +116,23 @@ is a fine start; the number of aisles is under **Adjust**). Then:
 - An item the map has no shelf for yet shows **Tap where it is**, which opens
   the map to place it.
 
+## Fixing the map without the editor
+
+On the **Stores** tab, tap any shelf or area on the map to open **Fix this
+part**: **Turn it**, move it one square at a time with the arrows, say
+**What's here?** (what's stocked, which side, fridge or freezer), or
+**Delete** it. Delete can be undone from the toast. Anything you change counts
+as your answer, so the part stops being drawn as a guess. **Edit map** is still
+there for drawing a whole map by hand.
+
+## Finishing a trip
+
+When everything is in the cart, **Finish trip · clear cart** comes first. Below
+it, an optional group (**help the map for next time**) holds the questions the
+trip raised: where things were, which side Aisle 1 is, the departments. You can
+ignore it. To finish early, open **In the cart** and tap **Finish trip now**:
+anything not bought stays on your list for next time.
+
 ## Store layout editor
 
 Open the **Store layout** tab to build your own stores:

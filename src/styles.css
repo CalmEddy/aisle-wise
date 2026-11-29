@@ -1574,7 +1574,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 
 /* Stores screen: the map as a plain picture */
 .store-preview { margin-bottom: 8px; }
-.store-preview .map { pointer-events: none; }
+.store-preview .map { pointer-events: auto; }
 
 /* Shop map on a phone: a strip by default, with size and hide controls */
 .map-wrap.shop-map { position: relative; }
@@ -1644,3 +1644,22 @@ details[open] > summary::before { transform: rotate(90deg); }
 }
 @media (min-width: 640px) { .add-fab { display: none; } }
 .place-here-btn { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 4px 10px; min-height: 32px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-size: 0.8rem; font-weight: 700; }
+
+/* Fix this part (Stores map) */
+.fix-part { margin: 8px 0; }
+.fix-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fix-head h3 { margin: 0; font-size: 1rem; }
+.fix-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0; }
+.fix-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.fix-tile .btn { min-height: 44px; width: 100%; }
+.fix-pic { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); min-height: 32px; }
+.fix-pic.danger { color: var(--danger); }
+.fix-pad { display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(2, 40px); gap: 4px; }
+.fix-arrow { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); display: grid; place-items: center; }
+.fix-arrow.arrow-up { grid-column: 2; grid-row: 1; }
+.fix-arrow.arrow-left { grid-column: 1; grid-row: 2; }
+.fix-arrow.arrow-down { grid-column: 2; grid-row: 2; }
+.fix-arrow.arrow-right { grid-column: 3; grid-row: 2; }
+.fix-stock { margin-top: 6px; }
+.trip-optional { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 8px; }
+.trip-optional > p { margin: 0; }
