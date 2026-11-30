@@ -1742,3 +1742,13 @@ details[open] > summary::before { transform: rotate(90deg); }
 .brush-chips { margin-top: 4px; max-height: 40vh; overflow-y: auto; }
 .cat-chip-btn.placed { opacity: 0.7; border-style: dashed; }
 .placed-mark { color: var(--accent); font-weight: 800; }
+
+/* The "saved there, are you here?" question: the saved place is grey, where you are is the accent */
+.cue-marker.old .cue-ring { animation: none; stroke: var(--muted); fill: color-mix(in srgb, var(--muted) 20%, transparent); opacity: 0.8; }
+.cue-marker.old .cue-disc { stroke: var(--muted); }
+.cue-caption.question { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; }
+.cue-choices { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.cue-choices .btn { min-height: 40px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cue-choices .btn:first-child { flex: 1 1 auto; }
+.cue-choices .btn.primary { flex: 0 0 auto; }
+.cue-choices .cue-btn { flex: none; }

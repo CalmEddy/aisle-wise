@@ -94,3 +94,98 @@ test('with the map hidden, the old one-line message is used instead (nothing is 
   await expect(page.locator('.toast')).toContainText(/Milk: saved at/i);
   await expect(page.locator('.toast').getByRole('button', { name: 'Change' })).toBeVisible();
 });
+
+// ---- Put in the cart where you're standing ----
+// (You can stand in an open area, not on a shelf, so these stores have two areas.)
+
+const twoAreas = () => ({
+  layouts: [{ id: 's1', name: 'Mine', width: 20, height: 16, entrance: { x: 1, y: 15 }, checkout: { x: 17, y: 15 },
+    places: [
+      { kind: 'area', id: 'ar1', label: 'Area 1', x: 3, y: 3, w: 5, h: 5, categories: [] },
+      { kind: 'area', id: 'ar2', label: 'Area 2', x: 12, y: 3, w: 5, h: 5, categories: [] },
+    ] }],
+  activeLayout: 's1',
+  display: { noAskStores: ['s1'] },
+});
+
+/** Stand in an area (tap it on the whole map), then put a thing straight in the cart with Got it. */
+async function gotItAt(page: Page, gx: number, gy: number, name: string, opts: { hideMap?: boolean } = {}) {
+  // (Something is already on the list, so the View switch is there.)
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Map' }).click();
+  await tapMap(page, gx, gy);
+  if (opts.hideMap) await page.getByRole('button', { name: 'Hide the map' }).click();
+  await page.getByLabel('Item to add').fill(name);
+  await page.locator('.suggestions .suggestion', { hasText: name }).first().locator('.s-btn.cart').click();
+}
+const where = async (page: Page, name: string) => String((await saved<any[]>(page, 'products')).find((p) => p.name === name).locations.s1);
+
+test('put straight in the cart where you are standing: the map shows where it was saved, not a box', async ({ page }) => {
+  await fresh(page, twoAreas());
+  await addItems(page, 'Bread');
+  await gotItAt(page, 5.5, 5.5, 'Oatmeal');
+  await expect(caption(page)).toContainText(/Oatmeal placed at Area 1/);
+  await expect(page.locator('svg.map .cue-marker')).toBeVisible();
+  await expect(page.locator('.toast')).toHaveCount(0);
+  expect(await where(page, 'Oatmeal')).toMatch(/^ar1@/);
+  // The undo icon takes the add back.
+  await caption(page).getByRole('button', { name: 'Undo placing Oatmeal' }).click();
+  expect((await saved<any[]>(page, 'items')).some((i) => i.name === 'Oatmeal')).toBe(false);
+});
+
+// ---- In the cart away from where it's saved ----
+
+const milkSavedInArea1 = () => ({ ...twoAreas(), products: [{ id: 'milk', name: 'Milk', categoryId: 'dairy_eggs', locations: { s1: 'ar1@0.5,0.5' } }] });
+const question = (page: Page) => page.getByRole('alertdialog', { name: 'Is Milk here?' });
+
+test('in the cart away from where it is saved: both places are marked, and tapping one answers', async ({ page }) => {
+  await fresh(page, milkSavedInArea1());
+  await addItems(page, 'Bread');
+  await gotItAt(page, 14.5, 5.5, 'Milk');
+  await expect(question(page)).toContainText(/Milk is in your cart, but it’s saved at Area 1.*\. Is it here at Area 2.*\?/);
+  await expect(page.locator('svg.map .cue-marker.old')).toBeVisible();
+  await expect(page.locator('svg.map .cue-marker:not(.old)')).toBeVisible();
+  await expect(page.locator('.toast')).toHaveCount(0);
+  // It stays compact, so the map above it is still there to tap (under half the map).
+  const qBox = (await question(page).boundingBox())!;
+  const mapBox = (await page.locator('svg.map').first().boundingBox())!;
+  expect(qBox.height).toBeLessThan(mapBox.height * 0.5);
+  // Tapping the marker where you are (in Area 2) says it's here.
+  await tapMap(page, 14.5, 5.5);
+  await expect(question(page)).toHaveCount(0);
+  expect(await where(page, 'Milk')).toMatch(/^ar2@/);
+});
+
+test('in the cart away from where it is saved: Keep, or tapping the saved place, leaves it where it was', async ({ page }) => {
+  await fresh(page, milkSavedInArea1());
+  await addItems(page, 'Bread');
+  await gotItAt(page, 14.5, 5.5, 'Milk');
+  await question(page).getByRole('button', { name: /^Keep Area 1/ }).click();
+  await expect(question(page)).toHaveCount(0);
+  expect(await where(page, 'Milk')).toMatch(/^ar1@/);
+  // Again, this time answered on the map: a tap on the saved place's marker (Area 1).
+  await page.getByLabel('Item to add').fill('Milk');
+  await page.locator('.suggestions .suggestion', { hasText: 'Milk' }).first().locator('.s-btn.cart').click();
+  await expect(question(page)).toBeVisible();
+  await tapMap(page, 5.5, 5.5);
+  await expect(question(page)).toHaveCount(0);
+  expect(await where(page, 'Milk')).toMatch(/^ar1@/);
+});
+
+test('the "It’s here" button moves it', async ({ page }) => {
+  await fresh(page, milkSavedInArea1());
+  await addItems(page, 'Bread');
+  await gotItAt(page, 14.5, 5.5, 'Milk');
+  await question(page).getByRole('button', { name: 'It’s here' }).click();
+  expect(await where(page, 'Milk')).toMatch(/^ar2@/);
+});
+
+test('with the map hidden, the cart question is the old message (Move here / Keep) and still works', async ({ page }) => {
+  await fresh(page, milkSavedInArea1());
+  await addItems(page, 'Bread');
+  await gotItAt(page, 14.5, 5.5, 'Milk', { hideMap: true });
+  await expect(caption(page)).toHaveCount(0);
+  const q = page.getByRole('alertdialog', { name: 'Move Milk?' });
+  await expect(q).toContainText(/saved at Area 1/);
+  await q.getByRole('button', { name: 'Move here' }).click();
+  expect(await where(page, 'Milk')).toMatch(/^ar2@/);
+});
