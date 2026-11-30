@@ -16,7 +16,8 @@ export const KEPT_MS = 1400;
 /** A tap this close to the marker (map squares) counts as a tap on it. */
 export const KEEP_RADIUS = 3;
 
-export type CueStatus = 'new' | 'moved' | 'kept';
+/** 'old' is the place an item was already saved at, shown next to where you are when they differ. */
+export type CueStatus = 'new' | 'moved' | 'kept' | 'old';
 
 /** What a tap on the map means while a cue is showing. */
 export type CueTap = 'keep' | 'move' | 'none';
@@ -38,4 +39,30 @@ export function cueMessage(c: { status: CueStatus; name: string; label: string }
     case 'moved': return `Moved ${c.name} to ${c.label}. Tap the dot to keep it, or another shelf to move it again.`;
     default: return `${c.name} placed at ${c.label}. Tap the dot to keep it, or another shelf to move it.`;
   }
+}
+
+/** How long a "saved there, are you here?" question stays before it fades (the saved place is kept). */
+export const CONFLICT_MS = 10000;
+
+/** What a tap on the map means while the "saved there, are you here?" question is showing. */
+export type ConflictTap = 'keep' | 'move' | 'none';
+
+type Spot = { placeId?: string; mark: { x: number; y: number } };
+
+/**
+ * An item was put in the cart away from where it's saved. Tapping the saved spot keeps it; tapping where you
+ * are (or its shelf) moves it here. Whichever marker is nearer wins when both are close.
+ */
+export function conflictTap(saved: Spot, here: Spot, tap: { x: number; y: number; placeId?: string }): ConflictTap {
+  const dSaved = Math.hypot(tap.x - saved.mark.x, tap.y - saved.mark.y);
+  const dHere = Math.hypot(tap.x - here.mark.x, tap.y - here.mark.y);
+  if (Math.min(dSaved, dHere) <= KEEP_RADIUS) return dHere < dSaved ? 'move' : 'keep';
+  if (tap.placeId && tap.placeId === here.placeId && tap.placeId !== saved.placeId) return 'move';
+  if (tap.placeId && tap.placeId === saved.placeId) return 'keep';
+  return 'none';
+}
+
+/** The message that goes with the question. */
+export function conflictMessage(c: { name: string; savedLabel: string; hereLabel: string }): string {
+  return `${c.name} is in your cart, but it’s saved at ${c.savedLabel}. Is it here at ${c.hereLabel}? Tap where it is.`;
 }

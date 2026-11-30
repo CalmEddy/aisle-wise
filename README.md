@@ -159,6 +159,13 @@ is a fine start; the number of aisles is under **Adjust**). Then:
   The message has three icon buttons: ✓ keep, ✎ say where it is another way (a
   stand, a wall, where you're standing), ↶ undo. With the map hidden, the old
   one-line message is used instead.
+- **Put in the cart where you're standing** (**Got it** in the Add box while you're in
+  an open area) uses the same marker for where it was saved. If the item is already
+  saved somewhere else, the map shows **both** places, the saved one in grey and where
+  you are in the accent colour, with a small question: **Keep** the saved place, or
+  **It's here**. Tapping a marker (or its area) answers it too. If you don't answer,
+  it fades after about 10 seconds and the saved place stays. Adding to a list just
+  confirms in one line, since the Add box has its own Undo.
 
 ## Fixing the map without the editor
 

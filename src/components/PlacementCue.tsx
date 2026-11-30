@@ -1,4 +1,4 @@
-import { cueMessage, type CueStatus } from '../core/cue';
+import { conflictMessage, cueMessage, type CueStatus } from '../core/cue';
 import { Icon } from './Icon';
 
 /**
@@ -46,6 +46,31 @@ export function CueCaption({ status, name, label, top, onKeep, onChange, onUndo 
       )}
       <button type="button" className="cue-btn" onClick={onChange} aria-label={`Change where ${name} is`} title="Say where it is another way"><Icon name="pencil" /></button>
       <button type="button" className="cue-btn" onClick={onUndo} aria-label={`Undo placing ${name}`} title="Undo"><Icon name="undo-2" /></button>
+    </div>
+  );
+}
+
+/**
+ * The question on the map when an item is put in the cart away from where it's saved: the message and two
+ * choices. (Tapping the grey marker for the saved place, or the one where you are, answers it too.)
+ */
+export function ConflictCaption({ name, savedLabel, hereLabel, top, onKeep, onMove, onUndo }: {
+  name: string;
+  savedLabel: string;
+  hereLabel: string;
+  top?: boolean;
+  onKeep: () => void;
+  onMove: () => void;
+  onUndo: () => void;
+}) {
+  return (
+    <div className={`cue-caption question${top ? ' top' : ''}`} role="alertdialog" aria-label={`Is ${name} here?`}>
+      <span className="cue-text">{conflictMessage({ name, savedLabel, hereLabel })}</span>
+      <div className="cue-choices">
+        <button type="button" className="btn" onClick={onKeep}>Keep {savedLabel}</button>
+        <button type="button" className="btn primary" onClick={onMove}>It’s here</button>
+        <button type="button" className="cue-btn" onClick={onUndo} aria-label={`Undo adding ${name}`} title="Undo"><Icon name="undo-2" /></button>
+      </div>
     </div>
   );
 }

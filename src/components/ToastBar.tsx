@@ -72,8 +72,9 @@ export function ToastBar({ toast, layout, catalog, onUndo, onChange, onMoveHere,
   return (
     <div className="toast" role="status">
       <span className="toast-text">{text}</span>
-      {one && <button className="toast-btn" onClick={() => onChange(one)}>Change place</button>}
-      <button className="toast-btn" onClick={onUndo}>Undo</button>
+      {/* Adding to a list is just confirmed here: the Add box has its own Undo. A cart add (the old message when the map isn't showing) keeps Change place and Undo. */}
+      {mode === 'cart' && one && <button className="toast-btn" onClick={() => onChange(one)}>Change place</button>}
+      {mode === 'cart' && <button className="toast-btn" onClick={onUndo}>Undo</button>}
       <button className="icon" onClick={onClose} aria-label="Dismiss"><Icon name="x" /></button>
     </div>
   );
