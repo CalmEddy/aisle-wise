@@ -61,3 +61,41 @@ describe('tempFor', () => {
     expect(tempFor([])).toBeUndefined();
   });
 });
+
+import { chipSelected, extraChoices, firstCategory, toggleChip } from './chips';
+
+describe('saying what is on a shelf with chips', () => {
+  const chips = chipChoices(defaultCategories, looks);
+  const by = (key: string) => chips.find((c) => c.key === key)!;
+
+  it('a chip is on when all of its categories are stocked; Floral never is', () => {
+    expect(chipSelected(by('dept:produce'), ['produce', 'snacks'])).toBe(true);
+    expect(chipSelected(by('dept:dairy'), ['dairy_eggs'])).toBe(false);
+    expect(chipSelected(by('dept:dairy'), ['dairy_eggs', 'cheese'])).toBe(true);
+    expect(chipSelected(by('dept:floral'), ['produce'])).toBe(false);
+  });
+
+  it('tapping an off chip adds its categories at the end, without repeats, and says if it is cold', () => {
+    expect(toggleChip(['produce'], by('cat:snacks'))).toEqual({ ids: ['produce', 'snacks'] });
+    expect(toggleChip(['cheese'], by('dept:dairy'))).toEqual({ ids: ['cheese', 'dairy_eggs'], temp: 'chilled' });
+    expect(toggleChip([], by('dept:frozen'))).toEqual({ ids: ['frozen'], temp: 'frozen' });
+  });
+
+  it('tapping an on chip takes only its categories away', () => {
+    expect(toggleChip(['produce', 'snacks'], by('cat:snacks'))).toEqual({ ids: ['produce'] });
+    expect(toggleChip(['dairy_eggs', 'cheese', 'snacks'], by('dept:dairy'))).toEqual({ ids: ['snacks'] });
+  });
+
+  it('a subcategory added with More… shows as its own chip, so it can come off', () => {
+    const sub = defaultCategories.find((c) => c.parent === 'frozen')!;
+    const extras = extraChoices(['produce', sub.id], chips, defaultCategories, looks);
+    expect(extras.map((c) => c.categories)).toEqual([[sub.id]]);
+    expect(extraChoices(['produce'], chips, defaultCategories, looks)).toEqual([]);
+  });
+
+  it('the aisle brush takes one category: a chip’s first, or none for Floral', () => {
+    expect(firstCategory(by('dept:dairy'))).toBe('dairy_eggs');
+    expect(firstCategory(by('cat:snacks'))).toBe('snacks');
+    expect(firstCategory(by('dept:floral'))).toBeUndefined();
+  });
+});

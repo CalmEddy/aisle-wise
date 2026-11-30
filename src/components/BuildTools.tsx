@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { CategoryChips } from './CategoryChips';
+import { chipChoices, firstCategory } from '../core/chips';
 import type { Snapshot } from '../App';
 import type { LayoutQuestion } from '../core/learn';
 import { PAIRINGS } from '../core/labels';
@@ -6,7 +9,6 @@ import type { Direction } from '../core/build';
 import { BRUSH_LENGTH, BRUSH_PRESETS, MAX_AISLE, MIN_AISLE, type Brush, type SideKind } from '../core/brush';
 import type { StoreLayout } from '../core/types';
 import { NumberField } from './PlacePanel';
-import { CategoryPicker } from './CategoryPicker';
 import type { Category, GeneratedMap, SectionShape } from '../core/types';
 import { ARROW_ICON, Icon, type IconName } from './Icon';
 
@@ -285,12 +287,14 @@ const SIDE_LABEL: Record<SideKind, string> = { shelf: '▮ Shelf', wall: '▙ Wa
  * that paint and step BRUSH_LENGTH squares. Sides are relative to the way
  * you're walking.
  */
-export function BrushPanel({ brush, setBrush, dir, onStep, onNudge, canBack, onBack, lastResult, categories, iconOf, nextAisle }: {
+export function BrushPanel({ brush, setBrush, dir, onStep, onNudge, canBack, onBack, lastResult, categories, looks, iconOf, nextAisle }: {
   brush: Brush;
   /** Suggested name for a new aisle label ("Aisle 3"). */
   nextAisle: string;
   /** For "stocks" on each side. */
   categories: Category[];
+  /** Icons and colours, for the chips. */
+  looks: ReadonlyMap<string, { color?: string; icon?: string }>;
   iconOf: (id: string) => string | undefined;
   setBrush: (b: Brush) => void;
   /** The way you're facing (the preview shows the next step this way). */
@@ -302,7 +306,13 @@ export function BrushPanel({ brush, setBrush, dir, onStep, onNudge, canBack, onB
   onBack: () => void;
   lastResult?: string;
 }) {
-  const side = (which: 'left' | 'right') => (
+  /** Which side's chips are open ("Stocks: …" button). */
+  const [chipsFor, setChipsFor] = useState<'left' | 'right'>();
+  const side = (which: 'left' | 'right') => {
+    const value = which === 'left' ? brush.leftCategory : brush.rightCategory;
+    const cat = categories.find((c) => c.id === value);
+    const open = chipsFor === which;
+    return (
     <div className="brush-side">
       <span className="muted small">{which === 'left' ? 'Your left' : 'Your right'}</span>
       <div className="segmented mini-seg" role="group" aria-label={`${which} side`}>
@@ -313,19 +323,28 @@ export function BrushPanel({ brush, setBrush, dir, onStep, onNudge, canBack, onB
         ))}
       </div>
       {brush[which] !== 'gap' && (
-        <CategoryPicker
-          value={which === 'left' ? brush.leftCategory : brush.rightCategory}
-          categories={categories}
-          onPick={(id) => setBrush({ ...brush, [which === 'left' ? 'leftCategory' : 'rightCategory']: id })}
-          iconOf={iconOf}
-          noneLabel="Stocks: nothing yet"
-          placeholder="Stocks: nothing yet"
-          label={`Category the ${which} side stocks`}
-          topsOnly
-        />
+        <>
+          <button type="button" className="btn brush-stocks" aria-expanded={open} aria-label={`Category the ${which} side stocks`}
+            onClick={() => setChipsFor(open ? undefined : which)}>
+            <span className="muted small">Stocks:</span> {cat ? <>{iconOf(cat.id)} {cat.name}</> : 'nothing yet'} <Icon name={open ? 'chevron-up' : 'chevron-down'} />
+          </button>
+          {open && (
+            <div className="brush-chips">
+              <CategoryChips
+                categories={categories}
+                looks={looks}
+                selected={value ? chipChoices(categories, looks).find((c) => firstCategory(c) === value)?.key : undefined}
+                hideEmpty
+                onPick={(c) => { setBrush({ ...brush, [which === 'left' ? 'leftCategory' : 'rightCategory']: firstCategory(c) }); setChipsFor(undefined); }}
+              />
+              {value && <button type="button" className="link" onClick={() => { setBrush({ ...brush, [which === 'left' ? 'leftCategory' : 'rightCategory']: undefined }); setChipsFor(undefined); }}>Stock nothing yet</button>}
+            </div>
+          )}
+        </>
       )}
     </div>
-  );
+    );
+  };
   const arrow = (d: Direction) => (
     <button className={`btn arrow ${d}${d === dir ? ' facing' : ''}`} onClick={() => onStep(d)} aria-label={`Paint and step ${BRUSH_LENGTH} ${d}`}><Icon name={ARROW_ICON[d]} size="1.3rem" /></button>
   );
