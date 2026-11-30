@@ -195,7 +195,7 @@ export interface BuildApi {
   snapshot: () => Snapshot;
   /** Adds a shelf or open area where the map was tapped. */
   addPlaceAt: (kind: 'shelf-v' | 'shelf-h' | 'area', at: Point) => { placeId: string; label: string; snapshot: Snapshot; moved: number; grown: boolean };
-  addArea: (rect: Rect, label?: string) => { placeId: string; label: string; snapshot: Snapshot; moved: number; grown: boolean };
+  addArea: (rect: Rect, label?: string, stocks?: { categories?: string[]; temp?: Temp }) => { placeId: string; label: string; snapshot: Snapshot; moved: number; grown: boolean };
   /** Moves the entrance or checkout to a square. */
   markAt: (which: 'entrance' | 'checkout', at: Point) => void;
   /** Aisle brush: paint and step; back up one step. */
@@ -2161,9 +2161,14 @@ export function ShoppingView(props: Props) {
               rect={areaDraft.rect}
               label={areaDraft.label}
               setLabel={areaDraft.setLabel}
+              choice={areaDraft.choice}
+              onPick={areaDraft.pick}
+              categories={catalog.categories}
+              looks={props.looks}
               onAdd={() => {
                 if (!areaDraft.rect) return;
-                const r = props.build.addArea(areaDraft.rect, areaDraft.label);
+                // A chip says what it stocks (and fridge or freezer); a changed name is just a different label.
+                const r = props.build.addArea(areaDraft.rect, areaDraft.label, areaDraft.choice && { categories: areaDraft.choice.categories, temp: areaDraft.choice.temp });
                 setEditingId(r.placeId);
                 const extras = [
                   r.moved ? `Moved ${r.moved} to make room` : '',
