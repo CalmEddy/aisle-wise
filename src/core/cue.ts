@@ -64,5 +64,5 @@ export function conflictTap(saved: Spot, here: Spot, tap: { x: number; y: number
 
 /** The message that goes with the question. */
 export function conflictMessage(c: { name: string; savedLabel: string; hereLabel: string }): string {
-  return `${c.name} is in your cart, but it’s saved at ${c.savedLabel}. Is it here at ${c.hereLabel}? Tap where it is.`;
+  return `${c.name} is in your cart, but it’s saved at ${c.savedLabel}. Is it here at ${c.hereLabel}?`;
 }

@@ -2044,7 +2044,7 @@ export function ShoppingView(props: Props) {
                 <div className={`map-wrap shop-map${setupKind ? ' setup-map' : ''}`}>
                   {storeMap}
                   {cue?.conflict && cueSpot && cueOldSpot && (
-                    <ConflictCaption name={cue.name} savedLabel={cueOldSpot.label} hereLabel={cueSpot.label}
+                    <ConflictCaption name={cue.name} savedLabel={cueOldSpot.placeLabel} hereLabel={cueSpot.placeLabel}
                       top={(cueSpot.mark.y + cueOldSpot.mark.y) / 2 > layout.height * 0.55}
                       onKeep={() => answerConflict(false)} onMove={() => answerConflict(true)} onUndo={undoCue} />
                   )}

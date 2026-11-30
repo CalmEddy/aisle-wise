@@ -64,7 +64,7 @@ describe('the "saved there, are you here?" question', () => {
   });
   it('the message names both places and says what to do', () => {
     expect(conflictMessage({ name: 'Oatmeal', savedLabel: 'Aisle 3', hereLabel: 'Aisle 5' }))
-      .toBe('Oatmeal is in your cart, but it’s saved at Aisle 3. Is it here at Aisle 5? Tap where it is.');
+      .toBe('Oatmeal is in your cart, but it’s saved at Aisle 3. Is it here at Aisle 5?');
   });
   it('takes longer to fade than a plain placement, and then keeps the saved place', () => {
     expect(CONFLICT_MS).toBeGreaterThan(CUE_MS);

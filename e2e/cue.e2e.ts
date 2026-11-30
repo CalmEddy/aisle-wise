@@ -141,12 +141,16 @@ test('in the cart away from where it is saved: both places are marked, and tappi
   await fresh(page, milkSavedInArea1());
   await addItems(page, 'Bread');
   await gotItAt(page, 14.5, 5.5, 'Milk');
-  await expect(question(page)).toContainText(/Milk is in your cart, but it’s saved at Area 1.*Is it here at Area 2.*Tap where it is\./);
+  await expect(question(page)).toContainText(/Milk is in your cart, but it’s saved at Area 1.*\. Is it here at Area 2.*\?/);
   await expect(page.locator('svg.map .cue-marker.old')).toBeVisible();
   await expect(page.locator('svg.map .cue-marker:not(.old)')).toBeVisible();
   await expect(page.locator('.toast')).toHaveCount(0);
-  // Tapping where you are (Area 2) says it's here.
-  await tapMap(page, 15.5, 6.5);
+  // It stays compact, so the map above it is still there to tap (under half the map).
+  const qBox = (await question(page).boundingBox())!;
+  const mapBox = (await page.locator('svg.map').first().boundingBox())!;
+  expect(qBox.height).toBeLessThan(mapBox.height * 0.5);
+  // Tapping the marker where you are (in Area 2) says it's here.
+  await tapMap(page, 14.5, 5.5);
   await expect(question(page)).toHaveCount(0);
   expect(await where(page, 'Milk')).toMatch(/^ar2@/);
 });
@@ -158,11 +162,11 @@ test('in the cart away from where it is saved: Keep, or tapping the saved place,
   await question(page).getByRole('button', { name: /^Keep Area 1/ }).click();
   await expect(question(page)).toHaveCount(0);
   expect(await where(page, 'Milk')).toMatch(/^ar1@/);
-  // Again, this time answered on the map: a tap on the saved place (Area 1).
+  // Again, this time answered on the map: a tap on the saved place's marker (Area 1).
   await page.getByLabel('Item to add').fill('Milk');
   await page.locator('.suggestions .suggestion', { hasText: 'Milk' }).first().locator('.s-btn.cart').click();
   await expect(question(page)).toBeVisible();
-  await tapMap(page, 4.5, 6.5);
+  await tapMap(page, 5.5, 5.5);
   await expect(question(page)).toHaveCount(0);
   expect(await where(page, 'Milk')).toMatch(/^ar1@/);
 });
