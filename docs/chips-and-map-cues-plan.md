@@ -133,7 +133,7 @@ A and D are independent and can ship separately. Each phase gets unit tests for 
 - **Cue on a hidden map.** Opening the map for a cue shouldn't shove the list around; use an overlay
   rather than changing `mapView`.
 - **Learning from guesses.** `learn.ts` counts saved spots as evidence. An auto-placed guess that the
-  user never confirmed currently counts like an answer (see the questions below).
+  user never confirmed currently counts like an answer (accepted: see Decision 1).
 
 ## Decisions (settled)
 1. **"Keep it" saves nothing.** The marker only stops pulsing. Known limitation: an auto-placed guess
