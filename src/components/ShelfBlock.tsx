@@ -1,7 +1,9 @@
+import { CategoryChips } from './CategoryChips';
+import type { ChipChoice } from '../core/chips';
 import { useRef, useState } from 'react';
 import { nextBlockStart, sequenceLabels } from '../core/labels';
 import { blockOrientation, fillBlock } from '../core/rows';
-import type { Orientation, Point, Rect, Shelf, StoreLayout } from '../core/types';
+import type { Category, Orientation, Point, Rect, Shelf, StoreLayout } from '../core/types';
 import { toGrid } from './StoreMap';
 import { Icon } from './Icon';
 
@@ -279,19 +281,29 @@ export function useShelfBlock(layout: StoreLayout, double: boolean, lane: number
 export function useAreaDraft() {
   const draft = useRectDraft();
   const [label, setLabel] = useState('');
+  /** The chip tapped under "What is it?" (what it stocks and whether it's cold come with it). */
+  const [choice, setChoice] = useState<ChipChoice>();
   return {
     ...draft,
     label,
     setLabel,
-    reset: () => { draft.reset(); setLabel(''); },
+    choice,
+    /** Tapping a chip names the area too; the box stays editable for a different name. */
+    pick: (c: ChipChoice) => { setChoice(c); setLabel(c.label); },
+    reset: () => { draft.reset(); setLabel(''); setChoice(undefined); },
   };
 }
 
 /** Options while dragging out an area on the map. */
-export function AreaPanel({ rect, label, setLabel, onAdd, onCancel }: {
+export function AreaPanel({ rect, label, setLabel, choice, onPick, categories, looks, onAdd, onCancel }: {
   rect?: Rect;
   label: string;
   setLabel: (s: string) => void;
+  /** The chip chosen, if any. */
+  choice?: ChipChoice;
+  onPick: (c: ChipChoice) => void;
+  categories: readonly Category[];
+  looks: ReadonlyMap<string, { color?: string; icon?: string }>;
   onAdd: () => void;
   onCancel: () => void;
 }) {
@@ -305,9 +317,11 @@ export function AreaPanel({ rect, label, setLabel, onAdd, onCancel }: {
             : 'Drag across the map to mark a region without shelves (Produce, Bakery…).'}
         </span>
       </div>
+      <p className="small area-what"><b>What is it?</b> Tap one, and it stocks that kind of thing.</p>
+      <CategoryChips categories={categories} looks={looks} selected={choice?.key} onPick={onPick} />
       <div className="block-options">
         <label className="lane-field first-label-field">
-          <span>Label</span>
+          <span>Or type a name</span>
           <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Produce"
             aria-label="Area label" inputMode="text" />
         </label>

@@ -1701,3 +1701,17 @@ details[open] > summary::before { transform: rotate(90deg); }
   max-height: min(50vh, 320px); margin: 0; padding: 0; overflow-y: auto;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 -6px 18px rgb(0 0 0 / 18%);
 }
+
+/* Category chips: "What is it?" */
+.category-chips .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips-head { margin: 8px 0 4px; font-weight: 600; }
+.cat-chip-btn {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px; border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--cat, var(--line)) 55%, var(--line)); background: var(--surface); color: var(--text);
+  font-size: 0.85rem; font-weight: 600;
+}
+.cat-chip-btn.active { background: color-mix(in srgb, var(--cat, var(--accent)) 22%, var(--surface)); border-color: var(--cat, var(--accent)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--cat, var(--accent)) 35%, transparent); }
+.cat-chip-btn.more { border-style: dashed; color: var(--accent); }
+.area-what { margin: 6px 0 0; }
+/* The Add area / Cancel row stays in reach under a long chip list. */
+.block-panel[aria-label="Area"] .sheet-actions { position: sticky; bottom: 0; z-index: 2; margin: 8px -12px -12px; padding: 10px 12px; background: var(--surface); border-top: 1px solid var(--line); }
