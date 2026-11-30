@@ -1704,6 +1704,12 @@ export default function App() {
                 <button className="store-pick quiet" onClick={openStores} aria-label={`Store: ${layout.name}. Change store`}>
                   {layout.name} <Icon name="chevron-down" className="chev" />
                 </button>
+                {shopItems.length > 0 && (
+                  <div className="progress" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={shopItems.length} aria-valuenow={done}>
+                    <span className="progress-text"><strong>{done}</strong> of {shopItems.length}</span>
+                    <span className="progress-bar" aria-hidden="true"><span style={{ width: `${Math.round((done / shopItems.length) * 100)}%` }} /></span>
+                  </div>
+                )}
               </div>
               {listOptsOpen && (
                 <div className="list-opts-menu" role="group" aria-label="List options">
@@ -1815,14 +1821,6 @@ export default function App() {
                       </ul>
                     </div>
                   )}
-                </div>
-              )}
-            </div>
-            <div className="top-right">
-              {shopItems.length > 0 && (
-                <div className="progress" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={shopItems.length} aria-valuenow={done}>
-                  <span className="progress-text"><strong>{done}</strong> of {shopItems.length}</span>
-                  <span className="progress-bar" aria-hidden="true"><span style={{ width: `${Math.round((done / shopItems.length) * 100)}%` }} /></span>
                 </div>
               )}
             </div>
