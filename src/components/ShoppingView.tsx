@@ -47,6 +47,7 @@ import { AisleEditor } from './AisleEditor';
 import { WhereList } from './WhereList';
 import { PlacementCard } from './PlacementCard';
 import { FixPartCard } from './FixPartCard';
+import { productCategoryIds } from '../core/productCategories';
 import { CategoryChips } from './CategoryChips';
 import { chipChoices, placedKeys, type ChipChoice } from '../core/chips';
 import { areaSpots } from '../core/spots';
@@ -2645,6 +2646,7 @@ export function ShoppingView(props: Props) {
           layout={layout}
           catalog={catalog}
           hereKey={hereKey}
+          kindIds={(() => { const product = picking.productId ? catalog.productById.get(picking.productId) : undefined; return product ? productCategoryIds(product) : undefined; })()}
           current={(() => {
             const product = picking.productId ? catalog.productById.get(picking.productId) : undefined;
             const loc = product ? locateProduct(product, layout, catalog) : undefined;
