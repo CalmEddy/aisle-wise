@@ -1974,6 +1974,7 @@ export function ShoppingView(props: Props) {
             <div className="shop-compose" aria-label="Add items" ref={composeRef}>
               <AddItemsSheet
                 inline
+                suggestionsAbove
                 listName={props.lists.all.find((l) => l.id === props.lists.current)?.name ?? 'Shopping list'}
                 catalog={catalog}
                 onList={onList}

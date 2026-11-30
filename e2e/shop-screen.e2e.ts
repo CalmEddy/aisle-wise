@@ -63,3 +63,40 @@ test('an item the map has no shelf for yet has a "Tap where it is" button', asyn
   await place.first().click();
   await expect(page.getByRole('group', { name: /Where.s Cereal/ }).or(page.getByText(/Where was Cereal|Tap where/i)).first()).toBeVisible();
 });
+
+test('on Shop, suggestions pop up above the add box and stay on screen; on Lists they stay below it', async ({ page }) => {
+  await start(page);
+  await add(page, 'bread,eggs,apples,bananas,cereal,pasta,chips,soda,rice,beans'.split(','));
+  const input = page.getByLabel('Item to add');
+  await input.scrollIntoViewIfNeeded();
+  await input.fill('mil');
+  const popup = page.locator('.suggestions.above');
+  await expect(popup).toBeVisible();
+  const p = (await popup.boundingBox())!;
+  const i = (await input.boundingBox())!;
+  expect(p.y + p.height).toBeLessThanOrEqual(i.y);
+  expect(p.y).toBeGreaterThanOrEqual(0);
+  // Nearest match is next to the box (the bottom of the pop-up), the "new item" row is farthest.
+  const rows = page.locator('.suggestions.above .suggestion');
+  const first = (await rows.first().boundingBox())!;
+  const last = (await rows.last().boundingBox())!;
+  expect(first.y).toBeGreaterThan(last.y);
+  await expect(rows.first()).toContainText('Milk');
+  // A short screen (the keyboard open) still shows the pop-up inside it.
+  await page.setViewportSize({ width: 375, height: 430 });
+  await input.scrollIntoViewIfNeeded();
+  const q = (await popup.boundingBox())!;
+  expect(q.y).toBeGreaterThanOrEqual(0);
+  // Pick one: it goes on the list and the pop-up closes.
+  await rows.first().getByRole('button', { name: 'Add to list' }).click();
+  await expect(popup).toHaveCount(0);
+
+  // On the Lists tab the box is near the top, so suggestions stay below it.
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.getByRole('tab', { name: 'Lists' }).click();
+  await page.getByLabel('Item to add').fill('oat');
+  await expect(page.locator('.suggestions.above')).toHaveCount(0);
+  const below = (await page.locator('.suggestions').first().boundingBox())!;
+  const box = (await page.getByLabel('Item to add').boundingBox())!;
+  expect(below.y).toBeGreaterThan(box.y);
+});

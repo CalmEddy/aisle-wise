@@ -114,7 +114,9 @@ checklist back, and has short tips for making a list, shopping and the map.
 - People who already had data never see the tour or the checklist unless they ask
   for them from Help, and keep their sharing tools.
 - While you type in the add box, matching things come first and "Add “…” as a new
-  item" is last; the sort control and hints step aside.
+  item" is last; the sort control and hints step aside. On Shop the suggestions pop
+  up **above** the box (best match nearest it), so the keyboard can't cover them;
+  on the Lists tab, where the box is near the top, they stay below it.
 - Progress is kept on the phone under `aw.tour`; the steps are in
   `src/core/tour.ts`.
 
