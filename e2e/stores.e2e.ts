@@ -39,8 +39,6 @@ test('store picker shows list price totals and marks the cheapest store', async 
   await page.getByRole('button', { name: 'More layouts or blank…' }).click();
   await page.getByRole('radio', { name: /Blank/ }).click();
   await page.getByRole('button', { name: 'Create store' }).click();
-  const skipAldi = page.getByRole('button', { name: 'Skip for now' });
-  if (await skipAldi.count()) await skipAldi.click();
   await expect(page.locator('.store-pick')).toContainText('Aldi');
 
   // Remember Milk cheaper at Demo than Aldi.

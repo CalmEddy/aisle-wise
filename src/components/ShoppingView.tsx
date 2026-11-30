@@ -154,7 +154,7 @@ interface Props {
     setOrientation: (side: 'near' | 'far' | undefined) => void;
     /** The departments as arranged on the walls (undefined: skipped). Ends first-time setup. */
     setDepartments: (walls: WallOrder | undefined) => void;
-    /** Clears first-time setup (door / blank guide) on this store. */
+    /** Clears first-time setup (the door step) on this store. */
     clearSetup: () => void;
     /** Sets how this store labels its shelves ("B12"), or back to aisle numbers. Returns what Undo restores. */
     setLabels: (style: LabelStyle | undefined) => Snapshot;
@@ -250,10 +250,6 @@ export function ShoppingView(props: Props) {
   const [menuFor, setMenuFor] = useState<ListItem | null>(null);
   const [note, setNote] = useState<BuildNote | null>(null);
   const setupKind = layout.gen?.setup;
-  const [blankStep, setBlankStep] = useState<'entrance' | 'shelf' | 'area'>('entrance');
-  useEffect(() => {
-    if (setupKind === 'blank') setBlankStep('entrance');
-  }, [layout.id, setupKind]);
   useEffect(() => {
     if (setupKind) props.setDisplay((d) => (resolveMapView(d) === 'full' ? d : { ...d, mapView: 'full' }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -690,44 +686,6 @@ export function ShoppingView(props: Props) {
         kind: 'next',
         label: String(i + 1),
         onTap: () => props.where.setDoor(f),
-      });
-    }
-  } else if (!building && setupKind === 'blank') {
-    if (blankStep === 'entrance') {
-      for (const [i, f] of DOOR_SPOTS.entries()) {
-        const x = Math.round(f * (layout.width - 1));
-        ghosts.push({
-          rect: { x: x - 1, y: layout.height - 2.4, w: 2.2, h: 2.2 },
-          kind: 'next',
-          label: String(i + 1),
-          onTap: () => {
-            props.build.markAt('entrance', { x, y: layout.height - 1 });
-            setPosition({ x, y: layout.height - 1 });
-            setBlankStep('shelf');
-          },
-        });
-      }
-    } else if (blankStep === 'shelf') {
-      const at = { x: Math.floor(layout.width / 2), y: Math.floor(layout.height / 2) };
-      ghosts.push({
-        rect: { x: at.x - 1, y: at.y - 3, w: 2, h: 6 },
-        kind: 'preview',
-        label: '▮',
-        onTap: () => {
-          props.build.addPlaceAt('shelf-v', at);
-          setBlankStep('area');
-        },
-      });
-    } else {
-      const at = { x: 4, y: Math.floor(layout.height / 2) - 1 };
-      ghosts.push({
-        rect: { x: at.x, y: at.y, w: 3, h: 3 },
-        kind: 'next',
-        label: '▦',
-        onTap: () => {
-          props.build.addPlaceAt('area', at);
-          props.where.clearSetup();
-        },
       });
     }
   } else if (building && tool === 'brush') {
@@ -2020,13 +1978,7 @@ export function ShoppingView(props: Props) {
             {setupKind && setupKind !== 'direction' && setupKind !== 'departments' && (
               <section className="card setup-card" aria-label="Set up the map">
                 <p>
-                  {setupKind === 'entrance'
-                    ? <><Icon name="door-open" /> Tap where the door is on the map</>
-                    : blankStep === 'entrance'
-                      ? <><Icon name="door-open" /> Tap where you came in</>
-                      : blankStep === 'shelf'
-                        ? <><span aria-hidden="true">▮ </span>Tap the ghost shelf to place your first aisle</>
-                        : <><span aria-hidden="true">▦ </span>Tap to place an open area (produce, endcap…)</>}
+                  <Icon name="door-open" /> Tap where the door is on the map
                 </p>
                 <button type="button" className="link" onClick={() => props.where.clearSetup()}>Skip for now</button>
               </section>
@@ -2404,7 +2356,7 @@ export function ShoppingView(props: Props) {
           setNote({
             kind: 'message',
             text: id === 'blank'
-              ? 'Blank store started — tap the door ghosts on the map to begin.'
+              ? 'Blank store started — shop as usual; the map fills in as you check items off.'
               : 'Store started from a default map. Tap the door on the map, then shop: dashed parts are guesses.',
           });
         }} />

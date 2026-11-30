@@ -172,9 +172,9 @@ export interface GeneratedMap extends Arrangement {
   wallsOffered?: boolean;
   /**
    * First-time setup after creating a store: ask for the door on the map
-   * ('entrance'), which way round the store is ('direction', with pictures), where its departments are ('departments', chips on the walls), or guide tapping shelves on a blank map ('blank'). Cleared once done or skipped.
+   * ('entrance'), which way round the store is ('direction', with pictures), where its departments are ('departments', chips on the walls). Cleared once done or skipped.
    */
-  setup?: 'entrance' | 'blank' | 'direction' | 'departments';
+  setup?: 'entrance' | 'direction' | 'departments';
   /** Where the door is along the front, 0 (left) to 1 (right); unset: the middle. */
   door?: number;
   /** Which way each block's shelves run ("block:C", "aisles:7"); unset: up and down (aisle groups: side to side). */

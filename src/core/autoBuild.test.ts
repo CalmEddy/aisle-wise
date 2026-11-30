@@ -41,7 +41,7 @@ const blank = (): StoreLayout => ({
   entrance: { x: 28, y: 23 },
   checkout: { x: 2, y: 23 },
   auto: { enabled: true, ranks: {} },
-  gen: { enabled: false, entrance: 'left', locked: [], setup: 'blank' },
+  gen: { enabled: false, entrance: 'left', locked: [] },
 });
 
 const trip = (names: string[], start = 0): Trip => ({

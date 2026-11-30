@@ -54,8 +54,6 @@ test('an item the map has no shelf for yet has a "Tap where it is" button', asyn
   await page.getByRole('button', { name: 'More layouts or blank…' }).click();
   await page.getByRole('radio', { name: /Blank/ }).click();
   await page.getByRole('button', { name: 'Create store' }).click();
-  const skip = page.getByRole('button', { name: 'Skip for now' });
-  if (await skip.count()) await skip.click();
   await page.getByRole('button', { name: 'Add your first item' }).click();
   await add(page, ['cereal']);
   const place = page.getByRole('button', { name: 'Place Cereal on the map' });

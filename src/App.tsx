@@ -1158,7 +1158,7 @@ export default function App() {
     return layout.places.filter((p) => /^g-dept-/.test(p.id)).length >= 2 && !layout.gen?.wallOrder ? 'departments' : undefined;
   }
 
-  /** Clears first-time setup on the active store (door / blank guide). */
+  /** Clears first-time setup on the active store (the door step). */
   function clearSetup() {
     setLayouts((prev) => prev.map((l) => {
       if (l.id !== layout.id || !l.gen?.setup) return l;

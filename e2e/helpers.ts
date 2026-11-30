@@ -82,9 +82,6 @@ export async function newStore(page: Page, name: string, opts?: { autoBuild?: bo
   await page.getByRole('button', { name: 'More layouts or blank…' }).click();
   await page.getByRole('radio', { name: /Blank/ }).click();
   await page.getByRole('button', { name: 'Create store' }).click();
-  // Skip first-time door/blank setup so later steps start on a clean map.
-  const skip = page.getByRole('button', { name: 'Skip for now' });
-  if (await skip.count()) await skip.click();
   if (opts?.autoBuild) return;
   // Blank stores enable auto-build by default; strip it (and inert gen) so aisle
   // answers regenerate the map the way where.e2e expects.

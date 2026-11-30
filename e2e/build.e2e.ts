@@ -21,8 +21,6 @@ async function blankStore(page: Page) {
   await page.getByRole('button', { name: 'More layouts or blank…' }).click();
   await page.getByRole('radio', { name: /Blank/ }).click();
   await page.getByRole('button', { name: 'Create store' }).click();
-  const skip = page.getByRole('button', { name: 'Skip for now' });
-  if (await skip.count()) await skip.click({ timeout: 2000 }).catch(() => {});
   // Dismiss any toast without waiting the full test timeout if it's covered.
   await page.locator('.toast .icon').click({ timeout: 1000 }).catch(() => {});
   await expect(page.getByRole('region', { name: 'Edit map' })).toBeVisible();

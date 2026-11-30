@@ -61,7 +61,10 @@ guesses apply quietly at the end of a trip.
 A **Blank** store starts empty and builds itself from check-off order
 (`src/core/autoBuild.ts`): category areas are laid along a serpentine walk
 from the lower right toward the lower left, updating live as you tick items,
-and refining across trips. Hand-editing the map turns that off.
+and refining across trips. Hand-editing the map turns that off. A blank store has
+no first-time guide (no door / picture / departments steps): it opens straight
+on Shop, and the map fills in as you check items off. For a guided start, pick one
+of the typical layouts under **Setting up a new store** below.
 
 **Edit map** (the “Edit store map” row in Shop’s **List options** menu) is for drawing shelves by
 hand while you walk. Check items off or tap 🛒 Cart where you stand; the map
