@@ -67,8 +67,6 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
   /** Different things offered (one thing can be both often bought and on the last trip). */
   const historyDistinct = new Set([...history.due, ...history.often, ...history.lastTrip].map((u) => u.productId ?? u.name.toLowerCase())).size;
 
-  const [gotItHintSeen, setGotItHintSeen] = usePersistentState('aw.gotItHintSeen', false);
-
   function add(names: string[], mode: 'list' | 'cart') {
     const clean = names.map((n) => n.trim()).filter(Boolean);
     if (!clean.length) return;
@@ -240,8 +238,8 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
           <button type="submit" className="add-submit" disabled={!typed} aria-label="Add to list">Add</button>
         </form>
       </div>
-      {tools && <div className="add-tools add-tools-row" role="group" aria-label="List tools">{tools}</div>}
-      {(voice.error || voice.listening || typed || !inline) && (
+      {tools && !typed && <div className="add-tools add-tools-row" role="group" aria-label="List tools">{tools}</div>}
+      {(voice.error || voice.listening || !inline) && (
         <p className="muted small add-sheet-hint">
           {voice.error
             ? voice.error
@@ -261,14 +259,8 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
 
       {typed ? (
         <>
-        {allowCart && !gotItHintSeen && (
-          <div className="got-it-hint" role="note">
-            <Icon name="shopping-cart" />
-            <span><b>Got it</b> means it’s in your cart now. We save where you’re standing as its place.</span>
-            <button type="button" className="link" onClick={() => setGotItHintSeen(true)}>OK</button>
-          </div>
-        )}
         <ul className={`suggestions${inline ? ' in-page' : ' in-sheet'}`} aria-label="Suggestions">
+          {suggestions.map((p) => row(p))}
           {isNew && (
             <li className="suggestion new">
               <span className="add-icon-cat" aria-hidden="true">{iconOf(guess) ?? '＋'}</span>
@@ -284,7 +276,6 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
               )}
             </li>
           )}
-          {suggestions.map((p) => row(p))}
         </ul>
         </>
       ) : null}

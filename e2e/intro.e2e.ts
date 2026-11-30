@@ -13,9 +13,9 @@ test('first visit: a short welcome with two ways in; not shown again', async ({ 
   await page.locator('.store-sheet').getByRole('button', { name: 'Close' }).click();
   await page.reload();
   await expect(intro).toHaveCount(0);
-  // "Getting started" lives in Shop's List options menu and restarts the tour.
-  await page.getByRole('button', { name: 'List options' }).click();
-  await page.getByRole('button', { name: 'Getting started' }).click();
+  // Help (?) is at the top of Shop and restarts the tour.
+  await page.getByRole('button', { name: 'Help', exact: true }).click();
+  await page.getByRole('button', { name: 'Tour: shopping' }).click();
   await expect(page.getByRole('region', { name: 'Getting started', exact: true })).toContainText('Add three things you need');
 });
 

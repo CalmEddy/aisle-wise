@@ -87,20 +87,34 @@ Switches under the map turn **colours on the map**, **icons on the map** and
 
 ## Getting started (first visit)
 
-A first-time user sees a short welcome with two ways in, **Make a shopping
-list** and **I'm shopping now**, plus **Practice with the sample store**. Then
-a tour of four coach cards on the Shop screen: add three things (tap a starter
-chip or type), see the list in walking order (and what **≈** means), tick one
-off, and how the map learns. The cards move on by themselves as each thing is
-done; **Skip the tour** ends it. A **Getting started** checklist stays on Shop
-until it's done or hidden: add your own store, add three things, finish a trip,
-and, after a first trip, confirm a few places and share with your household.
+A first-time user sees a short welcome with two ways in, plus **Practice with the
+sample store**:
 
-- **Share this list** and **Household** stay out of List options until the
-  first trip is done (or the checklist is hidden), so a new user isn't
-  offered accounts before they've used the basics.
-- People who already had data when this arrived never see the tour or the
-  checklist. **Getting started** in List options starts them again.
+- **Make a shopping list** opens the **Lists** tab and teaches the list tools:
+  add three things (tap a starter chip, or **Type my own**), say how many
+  (`2 milk`, `flour (big bag)`, several at once with commas, with a **Try it**
+  button), and the handy tools (− / +, remove, voice, Buy again, more lists).
+  **Start shopping** then goes to Shop: see the list in walking order (and what
+  **≈** means) and how to tick things off.
+- **I'm shopping now** picks a store and does the Shop steps.
+
+Every card has a **Next**; the "add three things" and "tick one off" cards also
+move on by themselves when you do them. **Skip the tour** ends it.
+
+A **Getting started** checklist stays on Shop and Lists until it's done: add your
+own store, add three things, finish a trip, and, after a first trip, confirm a
+few places and share with your household. **Hide** folds it into one line
+("Getting started · 3 to go") that opens it again.
+
+**Help (?)** is at the top of every tab. It replays either tour, brings the
+checklist back, and has short tips for making a list, shopping and the map.
+
+- **Share this list** and **Household** stay out of List options for a new user
+  until the first trip is done (or the checklist is folded away).
+- People who already had data never see the tour or the checklist unless they ask
+  for them from Help, and keep their sharing tools.
+- While you type in the add box, matching things come first and "Add “…” as a new
+  item" is last; the sort control and hints step aside.
 - Progress is kept on the phone under `aw.tour`; the steps are in
   `src/core/tour.ts`.
 

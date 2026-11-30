@@ -274,6 +274,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
               return r;
             }}
             onUndo={undo}
+            qtyOf={(pid) => items.find((i) => !i.done && productFor(i, catalog)?.id === pid)?.qty ?? 1}
           />
 
           <main className="lists-manage-items">
