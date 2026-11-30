@@ -88,7 +88,8 @@ test('a new store starts from a default map: pick the kind, see a preview, set t
   await expect(row(page, 'Milk')).toBeVisible();
   await expect(page.locator('svg.map .place.guess')).not.toHaveCount(0);
   await tick(page, 'Milk');
-  // Template dairy home is a clear guess → quiet save (Change opens the bar).
-  await expect(page.locator('.toast')).toContainText(/Milk: saved at/i);
+  // Template dairy home is a clear guess → quiet save, shown on the map as a marker with a small message.
+  await expect(page.locator('.cue-caption')).toContainText(/Milk placed at/i);
+  await expect(page.locator('svg.map .cue-marker')).toBeVisible();
   await expect(page.getByRole('dialog', { name: /Where was / })).toHaveCount(0);
 });

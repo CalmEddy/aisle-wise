@@ -1,0 +1,41 @@
+/**
+ * The placement cue: when an item gets a place, the map shows where (a pulsing
+ * marker and an outlined shelf) instead of a box with Change and Undo.
+ *
+ * - Tap the marker, or its shelf: keep it (the marker settles, then fades).
+ * - Tap another shelf or area: move the item there.
+ * - Tap open floor: nothing for the cue (it's just "where I am").
+ * - It fades on its own after a few seconds. Nothing is saved by keeping it: the place was
+ *   saved when the marker appeared.
+ */
+
+/** How long the marker stays before fading on its own (ms). */
+export const CUE_MS = 5000;
+/** How long it stays after being kept (ms), so the tap visibly lands. */
+export const KEPT_MS = 1400;
+/** A tap this close to the marker (map squares) counts as a tap on it. */
+export const KEEP_RADIUS = 3;
+
+export type CueStatus = 'new' | 'moved' | 'kept';
+
+/** What a tap on the map means while a cue is showing. */
+export type CueTap = 'keep' | 'move' | 'none';
+
+export function cueTap(
+  cue: { placeId?: string; mark: { x: number; y: number } },
+  tap: { x: number; y: number; placeId?: string },
+): CueTap {
+  if (Math.hypot(tap.x - cue.mark.x, tap.y - cue.mark.y) <= KEEP_RADIUS) return 'keep';
+  if (tap.placeId && tap.placeId === cue.placeId) return 'keep';
+  if (tap.placeId) return 'move';
+  return 'none';
+}
+
+/** The small message that goes with the cue. */
+export function cueMessage(c: { status: CueStatus; name: string; label: string }): string {
+  switch (c.status) {
+    case 'kept': return `Kept ${c.name} at ${c.label}.`;
+    case 'moved': return `Moved ${c.name} to ${c.label}. Tap the dot to keep it, or another shelf to move it again.`;
+    default: return `${c.name} placed at ${c.label}. Tap the dot to keep it, or another shelf to move it.`;
+  }
+}
