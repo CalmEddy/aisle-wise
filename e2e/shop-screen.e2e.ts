@@ -100,3 +100,24 @@ test('on Shop, suggestions pop up above the add box and stay on screen; on Lists
   const box = (await page.getByLabel('Item to add').boundingBox())!;
   expect(below.y).toBeGreaterThan(box.y);
 });
+
+test('the header keeps the list name whole beside the options and help buttons, with progress on the store line', async ({ page }) => {
+  for (const width of [360, 375, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await start(page);
+    await add(page, ['milk', 'bread']);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const name = page.locator('.list-pick-hero-name');
+    await expect(name).toHaveText('Shopping list');
+    expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), `list name clipped at ${width}px`).toBe(true);
+    // Progress is on the store line, under the title row.
+    const prog = (await page.getByRole('progressbar', { name: 'Progress' }).boundingBox())!;
+    const title = (await name.boundingBox())!;
+    expect(prog.y).toBeGreaterThan(title.y + title.height - 4);
+    // The three controls fit on one row.
+    for (const label of ['List options', 'Help']) {
+      const b = (await page.getByRole('button', { name: label, exact: true }).first().boundingBox())!;
+      expect(b.x + b.width).toBeLessThanOrEqual(width);
+    }
+  }
+});

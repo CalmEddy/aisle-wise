@@ -1701,3 +1701,7 @@ details[open] > summary::before { transform: rotate(90deg); }
   max-height: min(50vh, 320px); margin: 0; padding: 0; overflow-y: auto;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 -6px 18px rgb(0 0 0 / 18%);
 }
+
+/* Progress sits on the store line, so the list name keeps the room beside the two buttons. */
+.title-sub .progress { flex-direction: row; align-items: center; gap: 8px; margin-left: auto; padding-top: 0; min-width: 0; }
+.title-sub .progress-bar { width: 64px; }
