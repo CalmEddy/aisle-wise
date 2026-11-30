@@ -83,14 +83,17 @@ After an item gets a place, instead of a text box:
 
 - A **marker** appears at the spot's `mark`: a pulsing accent ring with the item's icon, and its
   shelf or area gets an outline (the `changedIds` style). One small label: "Bananas".
-- **Tap the marker to keep it.** The ring settles to a solid dot.
+- **Tap the marker to keep it.** The ring stops pulsing and settles to a solid dot. Nothing is
+  saved by the tap: the place was already saved when the marker appeared.
 - **Tap another shelf or area to move it.** The marker slides there (the existing placing-map
   `tapPlace` does the saving).
-- A small **↶** on the marker undoes it. There is no text box.
-- On a phone the small map re-centres on the marker (`changeFocus`); if the map is hidden, it opens
-  just for the cue.
-- If you ignore it, after a few seconds it fades to the normal dashed ≈ dot. The ≈ pill on the row
-  does the same job later (**Confirm**), so nothing is lost.
+- A small **↶** on the marker undoes it. There is no text box, and no long-press or shake: long-press
+  is reserved for the editing options on list items.
+- **The marker fades away after a few seconds** whether or not it was tapped (about 5 s; a tap makes
+  it settle first, then fade). On a phone the small map re-centres on it (`changeFocus`); if the map
+  is hidden, it opens just for the cue.
+- After it fades, an unconfirmed guess shows as the normal dashed ≈ dot, and the ≈ pill on the row
+  (**Confirm**) still works, so ignoring the cue costs nothing.
 
 ### Which flows use it
 | Today | New |
@@ -132,13 +135,17 @@ A and D are independent and can ship separately. Each phase gets unit tests for 
 - **Learning from guesses.** `learn.ts` counts saved spots as evidence. An auto-placed guess that the
   user never confirmed currently counts like an answer (see the questions below).
 
-## Questions for you
-1. **What does "keep it" do?** Recommended: **UI only**, no new saved data. The marker just stops
-   pulsing. The catch: an auto-placed guess the user never tapped still counts as "told" in the
-   trust model and in map learning. The alternative is a saved "confirmed" flag per item and store
-   (needs a sync protocol bump), which would let the app tell guesses from answers.
-2. **Undo:** a small ↶ on the marker (recommended), or also shake/long-press?
-3. **If ignored,** should the marker fade after a few seconds (recommended) or stay until the next
-   check-off?
-4. **Chip set:** departments plus top-level categories with **More…** (recommended), or
-   departments only?
+## Decisions (settled)
+1. **"Keep it" saves nothing.** The marker only stops pulsing. Known limitation: an auto-placed guess
+   that nobody tapped still counts as "told" in the trust model and in map learning (`learn.ts`).
+   A saved "confirmed" flag would fix that later, but needs a sync protocol bump, so it is out of
+   scope here.
+2. **Undo is a small ↶ icon on the marker.** Long-press stays free for editing options on list items.
+3. **The marker fades away after a few seconds.**
+4. **Chips = departments plus top-level categories, with More… for subcategories.**
+
+## Related, not in this plan
+- **Long-press on a list item for its editing options.** Requested separately. It would be a shortcut
+  to the ⋯ details sheet that rows and search results already open. Nothing in this plan uses
+  long-press, so the two don't collide. Rows already handle swipes (right: got it, left: remove /
+  not sold here), so the long-press needs a movement threshold that cancels it when a swipe starts.
