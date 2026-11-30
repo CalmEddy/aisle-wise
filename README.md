@@ -198,6 +198,13 @@ Open the **Store layout** tab to build your own stores:
   its own chip so it can come off. The order along the shelf is under **Order
   along the shelf** for people who care. The **aisle brush** picks what each side
   stocks the same way (a **Stocks:** button opens the chips).
+- **Add a department without drawing.** In the Area tool, tap a department chip
+  *before* drawing and a few numbered spots appear on the free floor (against the
+  walls, clear of shelves, the door and the checkout). Tap a spot and the area is
+  placed with its label, what it stocks and fridge or freezer; move and resize it
+  after. Chips for kinds already on the map show a ✓, so what's missing stands out.
+  Dragging your own rectangle still works. (The blank-store guide's third step
+  uses the same chips and spots.)
 - Tap a shelf or area to choose **what's on it**: an ordered list of
   categories along the shelf (or across the area). Each category's section
   shows on the map in its colour, with its icon.
