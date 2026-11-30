@@ -835,11 +835,11 @@ export default function App() {
   const snapshotNow = (): Snapshot => ({ items, products, layouts, allItems, lists, activeList: listId });
 
   /** Adds an area covering `rect` (or a 6×4 centred on a tap). Clears neighbours with a 1-square gap. */
-  function addArea(rect: Rect, label?: string): { placeId: string; label: string; snapshot: Snapshot; moved: number; grown: boolean } {
+  function addArea(rect: Rect, label?: string, stocks?: { categories?: string[]; temp?: import('./core/types').Temp }): { placeId: string; label: string; snapshot: Snapshot; moved: number; grown: boolean } {
     const snapshot = snapshotNow();
     const id = `a-${newId()}`;
     const name = label?.trim() || nextLabel(layout, 'area');
-    const place: Area = { kind: 'area', id, label: name, x: rect.x, y: rect.y, w: Math.max(1, rect.w), h: Math.max(1, rect.h), categories: [] };
+    const place: Area = { kind: 'area', id, label: name, x: rect.x, y: rect.y, w: Math.max(1, rect.w), h: Math.max(1, rect.h), categories: [...(stocks?.categories ?? [])], ...(stocks?.temp && { temp: stocks.temp }) };
     const cleared = clearFor(layout, [footprint(place)], { gap: 1 });
     const placed: Place = {
       ...place,
@@ -1704,6 +1704,12 @@ export default function App() {
                 <button className="store-pick quiet" onClick={openStores} aria-label={`Store: ${layout.name}. Change store`}>
                   {layout.name} <Icon name="chevron-down" className="chev" />
                 </button>
+                {shopItems.length > 0 && (
+                  <div className="progress" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={shopItems.length} aria-valuenow={done}>
+                    <span className="progress-text"><strong>{done}</strong> of {shopItems.length}</span>
+                    <span className="progress-bar" aria-hidden="true"><span style={{ width: `${Math.round((done / shopItems.length) * 100)}%` }} /></span>
+                  </div>
+                )}
               </div>
               {listOptsOpen && (
                 <div className="list-opts-menu" role="group" aria-label="List options">
@@ -1815,14 +1821,6 @@ export default function App() {
                       </ul>
                     </div>
                   )}
-                </div>
-              )}
-            </div>
-            <div className="top-right">
-              {shopItems.length > 0 && (
-                <div className="progress" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={shopItems.length} aria-valuenow={done}>
-                  <span className="progress-text"><strong>{done}</strong> of {shopItems.length}</span>
-                  <span className="progress-bar" aria-hidden="true"><span style={{ width: `${Math.round((done / shopItems.length) * 100)}%` }} /></span>
                 </div>
               )}
             </div>

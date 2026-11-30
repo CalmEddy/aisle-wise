@@ -187,7 +187,10 @@ Open the **Store layout** tab to build your own stores:
   so two shelves facing each other make an aisle (pasta on one, soup on the
   other).
 - **Open areas** are rectangles you can walk through, for departments like
-  Produce, Deli or Bakery.
+  Produce, Deli or Bakery. After you drag one out, tap a chip under **What is it?**
+  (the departments, then aisle goods like Snacks or Pasta, with **More…** for any
+  other category): one tap names it, makes it stock that kind of thing, and keeps
+  Frozen and Dairy as freezers and fridges. You can still type a different name.
 - Tap a shelf or area to choose **what's on it**: an ordered list of
   categories along the shelf (or across the area). Each category's section
   shows on the map in its colour, with its icon.

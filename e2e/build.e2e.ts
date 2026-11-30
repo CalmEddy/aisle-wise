@@ -270,6 +270,65 @@ test('area tool: drag a region, add it, and neighbours keep a one-square gap', a
   ok();
 });
 
+test('area tool: tap a chip and the area is named and stocks that kind of thing', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await fresh(page, threeAisles());
+  await enterBuildMode(page);
+  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  await dragMap(page, [24, 6], [28, 10]);
+  const panel = page.getByRole('region', { name: 'Area' });
+  // Departments first, then aisle goods; More… is for anything else.
+  await expect(panel.getByRole('group', { name: 'Departments' }).getByRole('button', { name: /Produce/ })).toBeVisible();
+  await expect(panel.getByRole('group', { name: 'Aisle goods' }).getByRole('button', { name: /Snacks/ })).toBeVisible();
+  // One tap names it (the box fills in) …
+  await panel.getByRole('button', { name: /Frozen/ }).click();
+  await expect(panel.getByLabel('Area label')).toHaveValue('Frozen');
+  await expect(panel.getByRole('button', { name: /Frozen/ })).toHaveAttribute('aria-pressed', 'true');
+  await panel.getByRole('button', { name: 'Add area' }).click();
+  // … and it stocks frozen food, kept as a freezer.
+  const area = (await layout(page, 'Three')).places.find((p: any) => p.kind === 'area');
+  expect(area).toMatchObject({ label: 'Frozen', categories: ['frozen'], temp: 'frozen' });
+  ok();
+});
+
+test('area tool: a chip then a different name keeps what it stocks; More… reaches any category; no chip still works', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await fresh(page, threeAisles());
+  await enterBuildMode(page);
+  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  await dragMap(page, [24, 6], [28, 10]);
+  const panel = page.getByRole('region', { name: 'Area' });
+  await panel.getByRole('button', { name: /Produce/ }).click();
+  await panel.getByLabel('Area label').fill('Fresh fruit');
+  await panel.getByRole('button', { name: 'Add area' }).click();
+  const l1 = await layout(page, 'Three');
+  expect(l1.places.find((p: any) => p.kind === 'area')).toMatchObject({ label: 'Fresh fruit', categories: ['produce'] });
+
+  // More… finds a subcategory.
+  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  await dragMap(page, [24, 14], [28, 17]);
+  const panel2 = page.getByRole('region', { name: 'Area' });
+  await panel2.getByRole('button', { name: 'More…' }).click();
+  await panel2.getByRole('combobox', { name: 'Find another category' }).fill('Frozen Fruit');
+  await page.getByRole('option', { name: /Frozen Fruit/ }).first().click();
+  await expect(panel2.getByLabel('Area label')).toHaveValue('Frozen Fruit');
+  await panel2.getByRole('button', { name: 'Add area' }).click();
+  const l2 = await layout(page, 'Three');
+  const second = l2.places.filter((p: any) => p.kind === 'area')[1];
+  expect(second.categories.length).toBe(1);
+  expect(second.temp).toBe('frozen');
+
+  // No chip, just a typed name: the old way still works (it stocks nothing yet).
+  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  await dragMap(page, [2, 14], [6, 17]);
+  const panel3 = page.getByRole('region', { name: 'Area' });
+  await panel3.getByLabel('Area label').fill('Seasonal');
+  await panel3.getByRole('button', { name: 'Add area' }).click();
+  const third = (await layout(page, 'Three')).places.filter((p: any) => p.kind === 'area')[2];
+  expect(third).toMatchObject({ label: 'Seasonal', categories: [] });
+  ok();
+});
+
 test('pieces side by side on a wall: dragging one onto another swaps along the line', async ({ page }) => {
   const ok = noPageErrors(page);
   const h = (id: string, label: string, x: number, length: number) => ({ kind: 'shelf', id, label, orientation: 'horizontal', x, y: 0, length, back: -1, categories: [] });
