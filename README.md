@@ -184,6 +184,22 @@ trip raised: where things were, which side Aisle 1 is, the departments. You can
 ignore it. To finish early, open **In the cart** and tap **Finish trip now**:
 anything not bought stays on your list for next time.
 
+## Saying where something is, on the map
+
+The place picker (the **Map** button on an item on the **Items** tab, and **Change
+place on the map** on Shop) now starts from the item's kind:
+
+- The shelves and areas that stock that kind are marked with **numbered badges**
+  (up to six, in reading order). Tap a number to choose it, or tap the map for an
+  exact spot. If the kind lives in more than one place, the picker opens on the
+  whole store so every number is visible.
+- If no shelf stocks the kind yet, it says so. **Another kind…** shows chips for
+  any other kind (its shelves get numbered), for when the item belongs with
+  something else.
+- On the Items tab, **Needs a place** rows have a **Where?** button that opens
+  the picker for the current store without opening the item. Saving takes the
+  item off the list, with Undo.
+
 ## Store layout editor
 
 Open the **Store layout** tab to build your own stores:

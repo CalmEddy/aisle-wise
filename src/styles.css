@@ -1752,3 +1752,11 @@ details[open] > summary::before { transform: rotate(90deg); }
 .cue-choices .btn:first-child { flex: 1 1 auto; }
 .cue-choices .btn.primary { flex: 0 0 auto; }
 .cue-choices .cue-btn { flex: none; }
+.place-row-btn { flex: none; min-height: 40px; padding: 0 10px; gap: 4px; display: inline-flex; align-items: center; font-weight: 700; }
+.kind-row { margin: 6px 0; }
+.kind-row p { margin: 0 0 4px; }
+.home-badge { cursor: pointer; }
+.home-badge circle { fill: var(--accent); stroke: #fff; stroke-width: 0.25; }
+.home-badge text { fill: #fff; font-size: 1.5px; font-weight: 800; pointer-events: none; }
+/* Needs a place: the name keeps its room beside Where? (the filter already says what is missing). */
+.item-entry.needs-place .product-row .where { display: none; }
