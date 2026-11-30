@@ -47,6 +47,9 @@ import { AisleEditor } from './AisleEditor';
 import { WhereList } from './WhereList';
 import { PlacementCard } from './PlacementCard';
 import { FixPartCard } from './FixPartCard';
+import { CategoryChips } from './CategoryChips';
+import { chipChoices, placedKeys, type ChipChoice } from '../core/chips';
+import { areaSpots } from '../core/spots';
 import { LabelStyleSheet } from './LabelStyleSheet';
 import { parseLabel, sequenceLabels, type LabelStyle } from '../core/labels';
 import { blockSubject, isBlock, pendingPlacements } from '../core/placement';
@@ -677,6 +680,26 @@ export function ShoppingView(props: Props) {
     else setNote({ kind: 'shelves', placeId: last, count: r.placeIds.length, filled, snapshot: r.snapshot });
   }
 
+  /** Adds the area being drawn, or one tapped on a numbered spot, with what the chosen chip says it stocks. */
+  function addDraftArea(rect: Rect) {
+    // A chip says what it stocks (and fridge or freezer); a changed name is just a different label.
+    const r = props.build.addArea(rect, areaDraft.label, areaDraft.choice && { categories: areaDraft.choice.categories, temp: areaDraft.choice.temp });
+    setEditingId(r.placeId);
+    const extras = [
+      r.moved ? `Moved ${r.moved} to make room` : '',
+      r.grown ? 'Map grew' : '',
+    ].filter(Boolean).join(' · ');
+    setNote({
+      kind: 'message',
+      text: extras ? `Added “${r.label}”. ${extras}.` : `Added “${r.label}”.`,
+      snapshot: r.snapshot,
+    });
+    setTool('walk');
+  }
+  /** Which department chips are already on the map. */
+  const chipsOnMap = useMemo(() => placedKeys(layout.places, chipChoices(catalog.categories, props.looks)), [layout.places, catalog.categories, props.looks]);
+  /** The department chosen for the first area of a blank store (then a numbered spot is tapped). */
+  const [blankChoice, setBlankChoice] = useState<ChipChoice>();
   const ghosts: MapGhost[] = [];
   if (!building && setupKind === 'entrance') {
     for (const [i, f] of DOOR_SPOTS.entries()) {
@@ -713,17 +736,16 @@ export function ShoppingView(props: Props) {
           setBlankStep('area');
         },
       });
-    } else {
-      const at = { x: 4, y: Math.floor(layout.height / 2) - 1 };
-      ghosts.push({
-        rect: { x: at.x, y: at.y, w: 3, h: 3 },
-        kind: 'next',
-        label: '▦',
+    } else if (blankChoice) {
+      // The first department: numbered spots on the free floor.
+      areaSpots(layout).spots.forEach((rect, i) => ghosts.push({
+        rect, kind: 'next', label: String(i + 1),
         onTap: () => {
-          props.build.addPlaceAt('area', at);
+          props.build.addArea(rect, blankChoice.label, { categories: blankChoice.categories, temp: blankChoice.temp });
+          setBlankChoice(undefined);
           props.where.clearSetup();
         },
-      });
+      }));
     }
   } else if (building && tool === 'brush') {
     // The next step's walkway and what it will paint.
@@ -777,6 +799,9 @@ export function ShoppingView(props: Props) {
         label: '→',
       });
     }
+  } else if (draftingArea && areaDraft.choice) {
+    // A department is chosen but nothing's drawn: numbered spots on the free floor, tap one to place it.
+    areaSpots(layout).spots.forEach((rect, i) => ghosts.push({ rect, kind: 'next', label: String(i + 1), onTap: () => addDraftArea(rect) }));
   } else if (renumberMode) {
     const order = selectionOrder(layout, renumberMode.ids);
     const seq = sequenceLabels(renumberMode.start || '1', order.length, layout.labels);
@@ -1966,8 +1991,11 @@ export function ShoppingView(props: Props) {
                       ? <><Icon name="door-open" /> Tap where you came in</>
                       : blankStep === 'shelf'
                         ? <><span aria-hidden="true">▮ </span>Tap the ghost shelf to place your first aisle</>
-                        : <><span aria-hidden="true">▦ </span>Tap to place an open area (produce, endcap…)</>}
+                        : <><span aria-hidden="true">▦ </span>{blankChoice ? 'Tap a numbered spot on the map.' : 'What’s the first department? Tap one, then a spot on the map.'}</>}
                 </p>
+                {setupKind === 'blank' && blankStep === 'area' && (
+                  <CategoryChips categories={catalog.categories} looks={props.looks} selected={blankChoice?.key} hideEmpty onPick={setBlankChoice} />
+                )}
                 <button type="button" className="link" onClick={() => props.where.clearSetup()}>Skip for now</button>
               </section>
             )}
@@ -2168,22 +2196,9 @@ export function ShoppingView(props: Props) {
               onPick={areaDraft.pick}
               categories={catalog.categories}
               looks={props.looks}
-              onAdd={() => {
-                if (!areaDraft.rect) return;
-                // A chip says what it stocks (and fridge or freezer); a changed name is just a different label.
-                const r = props.build.addArea(areaDraft.rect, areaDraft.label, areaDraft.choice && { categories: areaDraft.choice.categories, temp: areaDraft.choice.temp });
-                setEditingId(r.placeId);
-                const extras = [
-                  r.moved ? `Moved ${r.moved} to make room` : '',
-                  r.grown ? 'Map grew' : '',
-                ].filter(Boolean).join(' · ');
-                setNote({
-                  kind: 'message',
-                  text: extras ? `Added “${r.label}”. ${extras}.` : `Added “${r.label}”.`,
-                  snapshot: r.snapshot,
-                });
-                setTool('walk');
-              }}
+              placedKeys={chipsOnMap}
+              spotCount={!areaDraft.rect && areaDraft.choice ? areaSpots(layout).spots.length : undefined}
+              onAdd={() => { if (areaDraft.rect) addDraftArea(areaDraft.rect); }}
               onCancel={() => setTool('walk')}
             />
           )}

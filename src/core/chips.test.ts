@@ -99,3 +99,25 @@ describe('saying what is on a shelf with chips', () => {
     expect(firstCategory(by('dept:floral'))).toBeUndefined();
   });
 });
+
+import { placedKeys } from './chips';
+
+describe('which chips are already on the map', () => {
+  const chips = chipChoices(defaultCategories, looks);
+  const place = (label: string, categories: string[]) => ({ label, categories });
+
+  it('a part that stocks the kind, or is named for it, counts', () => {
+    const keys = placedKeys([place('Aisle 3', ['snacks']), place('Floral', []), place('Dairy', ['dairy_eggs', 'cheese'])], chips);
+    expect(keys.has('cat:snacks')).toBe(true);
+    expect(keys.has('dept:floral')).toBe(true);
+    expect(keys.has('dept:dairy')).toBe(true);
+    expect(keys.has('dept:produce')).toBe(false);
+  });
+  it('needs all of a department’s categories (Dairy with only dairy_eggs is not there yet)', () => {
+    expect(placedKeys([place('Shelf 1', ['dairy_eggs'])], chips).has('dept:dairy')).toBe(false);
+  });
+  it('is case-insensitive about names, and empty for an empty store', () => {
+    expect(placedKeys([place('  produce ', [])], chips).has('dept:produce')).toBe(true);
+    expect(placedKeys([], chips).size).toBe(0);
+  });
+});

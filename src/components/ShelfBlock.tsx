@@ -295,7 +295,7 @@ export function useAreaDraft() {
 }
 
 /** Options while dragging out an area on the map. */
-export function AreaPanel({ rect, label, setLabel, choice, onPick, categories, looks, onAdd, onCancel }: {
+export function AreaPanel({ rect, label, setLabel, choice, onPick, categories, looks, placedKeys, spotCount, onAdd, onCancel }: {
   rect?: Rect;
   label: string;
   setLabel: (s: string) => void;
@@ -304,6 +304,10 @@ export function AreaPanel({ rect, label, setLabel, choice, onPick, categories, l
   onPick: (c: ChipChoice) => void;
   categories: readonly Category[];
   looks: ReadonlyMap<string, { color?: string; icon?: string }>;
+  /** Chips whose kind is already on the map. */
+  placedKeys?: ReadonlySet<string>;
+  /** How many numbered spots are on the map for the chosen chip (undefined: not showing any). */
+  spotCount?: number;
   onAdd: () => void;
   onCancel: () => void;
 }) {
@@ -314,11 +318,13 @@ export function AreaPanel({ rect, label, setLabel, choice, onPick, categories, l
         <span className="muted small">
           {rect
             ? `${rect.w} × ${rect.h} squares · drag to move · corners to resize`
-            : 'Drag across the map to mark a region without shelves (Produce, Bakery…).'}
+            : choice
+              ? (spotCount ? 'Tap a numbered spot on the map, or drag your own rectangle.' : 'No free spot: drag a rectangle on the map (it makes room).')
+              : 'Tap a department, then a numbered spot on the map. Or drag your own rectangle.'}
         </span>
       </div>
       <p className="small area-what"><b>What is it?</b> Tap one, and it stocks that kind of thing.</p>
-      <CategoryChips categories={categories} looks={looks} selected={choice?.key} onPick={onPick} />
+      <CategoryChips categories={categories} looks={looks} selected={choice?.key} placedKeys={placedKeys} onPick={onPick} />
       <div className="block-options">
         <label className="lane-field first-label-field">
           <span>Or type a name</span>

@@ -8,13 +8,15 @@ import { CategoryPicker } from './CategoryPicker';
  * departments come first, then the aisle categories; **More…** opens the full
  * list for a subcategory.
  */
-export function CategoryChips({ categories, looks, selected, selectedKeys, extras, hideEmpty, onPick }: {
+export function CategoryChips({ categories, looks, selected, selectedKeys, placedKeys, extras, hideEmpty, onPick }: {
   categories: readonly Category[];
   looks: ReadonlyMap<string, { color?: string; icon?: string }>;
   /** The chosen chip's key ("dept:produce", "cat:snacks"), when one is chosen. */
   selected?: string;
   /** Chips that are on, when several can be (saying what's on a shelf). */
   selectedKeys?: ReadonlySet<string>;
+  /** Chips whose kind is already on the map (shown with a ✓, so what's missing stands out). */
+  placedKeys?: ReadonlySet<string>;
   /** Extra chips already on (subcategories added with More…), shown with the others so they can come off. */
   extras?: readonly ChipChoice[];
   /** Leave out chips that stock nothing (Floral), for places that are about what's stocked. */
@@ -27,10 +29,11 @@ export function CategoryChips({ categories, looks, selected, selectedKeys, extra
   const [more, setMore] = useState(false);
   const isOn = (c: ChipChoice) => selected === c.key || !!selectedKeys?.has(c.key);
   const chip = (c: ChipChoice, on = isOn(c)) => (
-    <button key={`${on ? 'on:' : ''}${c.key}`} type="button" className={`cat-chip-btn${on ? ' active' : ''}`} aria-pressed={on}
+    <button key={`${on ? 'on:' : ''}${c.key}`} type="button" className={`cat-chip-btn${on ? ' active' : ''}${placedKeys?.has(c.key) ? ' placed' : ''}`} aria-pressed={on}
+      title={placedKeys?.has(c.key) ? 'Already on the map' : undefined}
       style={c.color ? ({ '--cat': c.color } as React.CSSProperties) : undefined}
       onClick={() => onPick(c)}>
-      <span aria-hidden="true">{c.icon}</span> {c.label}
+      <span aria-hidden="true">{c.icon}</span> {c.label}{placedKeys?.has(c.key) && <span className="placed-mark" aria-label=" (already on the map)"> ✓</span>}
     </button>
   );
   return (
