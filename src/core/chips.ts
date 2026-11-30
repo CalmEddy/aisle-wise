@@ -60,3 +60,38 @@ export function chipChoices(categories: readonly Category[], looks: ReadonlyMap<
     .map((c) => choiceForCategory(c, looks));
   return [...depts, ...tops];
 }
+
+/** Whether a chip is "on" for a part that stocks these categories (all of the chip's categories are there). */
+export function chipSelected(choice: ChipChoice, ids: readonly string[]): boolean {
+  return choice.categories.length > 0 && choice.categories.every((c) => ids.includes(c));
+}
+
+/**
+ * Tapping a chip while saying what's on a shelf: turns it on (adds its categories at the end, and says if
+ * it's cold) or off (takes its categories away).
+ */
+export function toggleChip(ids: readonly string[], choice: ChipChoice): { ids: string[]; temp?: Temp } {
+  if (chipSelected(choice, ids)) return { ids: ids.filter((id) => !choice.categories.includes(id)) };
+  return { ids: [...ids, ...choice.categories.filter((c) => !ids.includes(c))], ...(choice.temp && { temp: choice.temp }) };
+}
+
+/**
+ * What's stocked that no chip covers (a subcategory added with More…), as chips of their own so
+ * they can be taken off again.
+ */
+export function extraChoices(
+  ids: readonly string[],
+  choices: readonly ChipChoice[],
+  categories: readonly Category[],
+  looks: ReadonlyMap<string, Look>,
+): ChipChoice[] {
+  const covered = new Set(choices.flatMap((c) => c.categories));
+  return ids
+    .filter((id) => !covered.has(id))
+    .map((id) => categories.find((c) => c.id === id))
+    .filter((c): c is Category => !!c)
+    .map((c) => choiceForCategory(c, looks));
+}
+
+/** The one category a chip stands for when only one fits (the aisle brush): its first, or none for Floral. */
+export const firstCategory = (choice: ChipChoice): string | undefined => choice.categories[0];

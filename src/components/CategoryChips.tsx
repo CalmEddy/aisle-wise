@@ -8,19 +8,26 @@ import { CategoryPicker } from './CategoryPicker';
  * departments come first, then the aisle categories; **More…** opens the full
  * list for a subcategory.
  */
-export function CategoryChips({ categories, looks, selected, onPick }: {
+export function CategoryChips({ categories, looks, selected, selectedKeys, extras, hideEmpty, onPick }: {
   categories: readonly Category[];
   looks: ReadonlyMap<string, { color?: string; icon?: string }>;
-  /** The chosen chip's key ("dept:produce", "cat:snacks"). */
+  /** The chosen chip's key ("dept:produce", "cat:snacks"), when one is chosen. */
   selected?: string;
+  /** Chips that are on, when several can be (saying what's on a shelf). */
+  selectedKeys?: ReadonlySet<string>;
+  /** Extra chips already on (subcategories added with More…), shown with the others so they can come off. */
+  extras?: readonly ChipChoice[];
+  /** Leave out chips that stock nothing (Floral), for places that are about what's stocked. */
+  hideEmpty?: boolean;
   onPick: (choice: ChipChoice) => void;
 }) {
-  const choices = useMemo(() => chipChoices(categories, looks), [categories, looks]);
+  const choices = useMemo(() => chipChoices(categories, looks).filter((c) => !hideEmpty || c.categories.length > 0), [categories, looks, hideEmpty]);
   const depts = choices.filter((c) => c.kind === 'dept');
   const cats = choices.filter((c) => c.kind === 'category');
   const [more, setMore] = useState(false);
-  const chip = (c: ChipChoice) => (
-    <button key={c.key} type="button" className={`cat-chip-btn${selected === c.key ? ' active' : ''}`} aria-pressed={selected === c.key}
+  const isOn = (c: ChipChoice) => selected === c.key || !!selectedKeys?.has(c.key);
+  const chip = (c: ChipChoice, on = isOn(c)) => (
+    <button key={`${on ? 'on:' : ''}${c.key}`} type="button" className={`cat-chip-btn${on ? ' active' : ''}`} aria-pressed={on}
       style={c.color ? ({ '--cat': c.color } as React.CSSProperties) : undefined}
       onClick={() => onPick(c)}>
       <span aria-hidden="true">{c.icon}</span> {c.label}
@@ -29,10 +36,11 @@ export function CategoryChips({ categories, looks, selected, onPick }: {
   return (
     <div className="category-chips">
       <p className="muted small chips-head">Departments</p>
-      <div className="chips wrap" role="group" aria-label="Departments">{depts.map(chip)}</div>
+      <div className="chips wrap" role="group" aria-label="Departments">{depts.map((c) => chip(c))}</div>
       <p className="muted small chips-head">Aisle goods</p>
       <div className="chips wrap" role="group" aria-label="Aisle goods">
-        {cats.map(chip)}
+        {cats.map((c) => chip(c))}
+        {extras?.map((c) => chip(c, true))}
         <button type="button" className="cat-chip-btn more" aria-expanded={more} onClick={() => setMore((m) => !m)}>More…</button>
       </div>
       {more && (

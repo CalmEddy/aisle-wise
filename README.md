@@ -182,6 +182,13 @@ Open the **Store layout** tab to build your own stores:
   (the departments, then aisle goods like Snacks or Pasta, with **More…** for any
   other category): one tap names it, makes it stock that kind of thing, and keeps
   Frozen and Dairy as freezers and fridges. You can still type a different name.
+- The same chips say **what's on** a shelf or area: select one (in **Fix this part**
+  on the Stores tab, or in the editor, where a 🏷 **What's here?** button on the
+  map jumps to them) and tap a kind of thing to put it there, tap again to take it
+  off. Cold kinds set fridge or freezer. A category added with **More…** shows as
+  its own chip so it can come off. The order along the shelf is under **Order
+  along the shelf** for people who care. The **aisle brush** picks what each side
+  stocks the same way (a **Stocks:** button opens the chips).
 - Tap a shelf or area to choose **what's on it**: an ordered list of
   categories along the shelf (or across the area). Each category's section
   shows on the map in its colour, with its icon.

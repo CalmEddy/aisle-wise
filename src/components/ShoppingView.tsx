@@ -449,9 +449,12 @@ export function ShoppingView(props: Props) {
     const aisleIds = ids.filter((id) => layout.aisles?.some((a) => a.id === id));
     const onlyAisles = aisleIds.length === ids.length && aisleIds.length > 0;
     const what = !onlyAisles ? title : ids.length === 1 ? 'aisle' : 'aisles';
+    // One shelf or area: a shortcut to the chips that say what's on it.
+    const onePlace = ids.length === 1 && layout.places.some((p) => p.id === ids[0]) && !layout.aisles?.some((a) => a.id === ids[0]);
     return {
       anchor, title,
       rows: [[
+        ...(onePlace ? [{ key: 'stock', icon: '🏷', label: `What’s here? (${title})`, onClick: () => { setSheetTab('tool'); setSheetOpen(true); } }] : []),
         { key: 'delete', icon: '🗑', label: onlyAisles ? `Delete ${what} and shelves` : `Delete ${title}`, danger: true, onClick: () => {
           if (ids.length === 1 && layout.places.some((p) => p.id === ids[0]) && !layout.aisles?.some((a) => a.id === ids[0])) {
             const snapshot = props.build.snapshot();
@@ -2240,6 +2243,7 @@ export function ShoppingView(props: Props) {
             <BrushPanel
               brush={brush}
               categories={catalog.categories}
+              looks={props.looks}
               iconOf={(id) => props.looks.get(id)?.icon}
               nextAisle={nextAisleLabel(layout)}
               setBrush={setBrush}

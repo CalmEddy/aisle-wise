@@ -304,7 +304,8 @@ test('a shelf holds the category of what’s saved on it: named for it, and more
   await panel.getByRole('button', { name: /^Keep Pasta/ }).click();
   await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0].categories).toEqual(['pasta_dry']);
   await expect(panel.locator('.holds')).toHaveCount(0);
-  await panel.getByRole('button', { name: /^Remove Pasta/ }).click();
+  // Taking it off: tap its (filled) chip.
+  await panel.getByRole('button', { name: /Pasta/, pressed: true }).click();
   await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0]).toMatchObject({ categories: [], hides: ['pasta_dry'] });
   await expect(panel.locator('.holds')).toHaveCount(0);
 });

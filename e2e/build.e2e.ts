@@ -33,8 +33,10 @@ test('aisle brush: paints both sides with categories and an aisle label, and bac
   await blankStore(page);
   await tapMap(page, 5, 20);
   await page.getByRole('button', { name: 'Aisle brush' }).click();
-  const left = page.getByRole('combobox', { name: 'Category the left side stocks' });
-  await left.click(); await left.fill('cere'); await left.press('Enter');
+  // The side's category is chosen with chips, behind a "Stocks:" button.
+  await page.getByRole('button', { name: 'Category the left side stocks' }).click();
+  await page.getByRole('group', { name: 'Aisle goods' }).getByRole('button', { name: /Breakfast & Cereal/ }).click();
+  await expect(page.getByRole('button', { name: 'Category the left side stocks' })).toContainText('Breakfast & Cereal');
   await page.getByRole('button', { name: 'Aisle 1' }).click();
   const up = page.getByRole('button', { name: 'Paint and step 4 up' });
   await up.click(); await up.click(); await up.click();
@@ -446,4 +448,59 @@ test('Stores tab is a normal screen: the map as a picture, the editor only on Ed
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Edit map' })).toHaveCount(0);
   await expect(page.locator('.store-preview svg.map')).toBeVisible();
+});
+
+
+test('a shelf: tap chips to say what is on it, tap again to take it off; cold kinds set the fridge or freezer', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await fresh(page);
+  await enterBuildMode(page);
+  await page.locator('svg.map g.place.shelf').nth(3).click({ force: true });
+  await openSheet(page);
+  const panel = page.locator('.build-sheet');
+  const state = async () => {
+    const l = await layout(page);
+    return l.places.filter((p: any) => p.kind === 'shelf' && p.categories.includes('snacks'));
+  };
+  const had = (await state()).length;
+  await panel.getByRole('group', { name: 'Aisle goods' }).getByRole('button', { name: /Snacks/ }).click();
+  expect((await state()).length).toBe(had + 1);
+  const chip = panel.getByRole('group', { name: 'Aisle goods' }).getByRole('button', { name: /Snacks/ });
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  // Floral stocks nothing, so it isn't offered for saying what's on a shelf.
+  await expect(panel.getByRole('button', { name: /Floral/ })).toHaveCount(0);
+  // A cold kind sets fridge or freezer too.
+  await panel.getByRole('group', { name: 'Departments' }).getByRole('button', { name: /Frozen/ }).click();
+  expect((await layout(page)).places.filter((p: any) => p.temp === 'frozen')).toHaveLength(1);
+  // Tap again: off.
+  await chip.click();
+  expect((await state()).length).toBe(had);
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  ok();
+});
+
+test('a selected shelf has a What’s here? button on the map that opens the chips', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await fresh(page);
+  await enterBuildMode(page);
+  await page.locator('svg.map g.place.shelf').nth(3).click({ force: true });
+  const bar = page.getByRole('toolbar', { name: /^Change / });
+  await bar.getByRole('button', { name: /^What’s here\?/ }).click();
+  await expect(page.locator('.build-sheet').getByRole('group', { name: 'Departments' })).toBeVisible();
+  ok();
+});
+
+test('aisle brush: Stock nothing yet clears the side', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await blankStore(page);
+  await tapMap(page, 5, 20);
+  await page.getByRole('button', { name: 'Aisle brush' }).click();
+  const left = page.getByRole('button', { name: 'Category the left side stocks' });
+  await left.click();
+  await page.getByRole('group', { name: 'Departments' }).getByRole('button', { name: /Bakery/ }).click();
+  await expect(left).toContainText('Bakery & Bread');
+  await left.click();
+  await page.getByRole('button', { name: 'Stock nothing yet' }).click();
+  await expect(left).toContainText('nothing yet');
+  ok();
 });

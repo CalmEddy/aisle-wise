@@ -1,6 +1,9 @@
 import { footprint } from '../core/geometry';
 import type { Area, Category, Place, Point, Shelf } from '../core/types';
+import { useMemo } from 'react';
 import { CategoryPicker } from './CategoryPicker';
+import { CategoryChips } from './CategoryChips';
+import { chipChoices, chipSelected, extraChoices, toggleChip, type ChipChoice } from '../core/chips';
 import { ExtendCard } from './ExtendCard';
 import type { Extension } from '../core/extend';
 import { Icon } from './Icon';
@@ -24,10 +27,16 @@ export function PlacePanel({ place, onChange, usedElsewhere, categories, looks, 
   const learned = Object.entries(place.holds ?? {}).filter(([id]) => !own.includes(id));
   const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? 'Deleted category';
   /** Sets what's here by hand; one taken off stays off (even if items of it are put here), one added comes back. */
-  const setOwn = (ids: string[]) => {
+  const setOwn = (ids: string[], temp?: Place['temp']) => {
     const gone = own.filter((c) => !ids.includes(c));
-    onChange({ categories: ids, hides: [...hides.filter((h) => !ids.includes(h) && !gone.includes(h)), ...gone] });
+    // A cold kind (Frozen, Dairy) says fridge or freezer too, unless it's already set.
+    onChange({ categories: ids, hides: [...hides.filter((h) => !ids.includes(h) && !gone.includes(h)), ...gone], ...(temp && !place.temp && { temp }) });
   };
+  // Chips: tap to put a kind of thing on the shelf, tap again to take it off.
+  const choices = useMemo(() => chipChoices(categories, looks), [categories, looks]);
+  const selectedKeys = useMemo(() => new Set(choices.filter((c) => chipSelected(c, own)).map((c) => c.key)), [choices, own]);
+  const extras = useMemo(() => extraChoices(own, choices, categories, looks), [own, choices, categories, looks]);
+  const onChip = (c: ChipChoice) => { const r = toggleChip(own, c); setOwn(r.ids, r.temp); };
   const order = isShelf
     ? (place.orientation === 'vertical' ? 'top to bottom' : 'left to right')
     : (place.w >= place.h ? 'left to right' : 'top to bottom');
@@ -42,14 +51,21 @@ export function PlacePanel({ place, onChange, usedElsewhere, categories, looks, 
 
       <div className="field">
         <span>What’s {isShelf ? 'on this shelf' : 'in this area'} <span className="muted">({order} on the map)</span></span>
-        <CategoryList
-          ids={own}
-          onChange={setOwn}
-          categories={categories}
-          looks={looks}
-          usedElsewhere={usedElsewhere}
-          addLabel={isShelf ? '+ Add to this shelf…' : '+ Add to this area…'}
-        />
+        <CategoryChips categories={categories} looks={looks} selectedKeys={selectedKeys} extras={extras} hideEmpty onPick={onChip} />
+        {own.length > 1 && (
+          <details className="stock-order">
+            <summary>Order along the {isShelf ? 'shelf' : 'area'} ({own.length})</summary>
+            <CategoryList
+              ids={own}
+              onChange={(ids) => setOwn(ids)}
+              categories={categories}
+              looks={looks}
+              usedElsewhere={usedElsewhere}
+              addLabel={isShelf ? '+ Add to this shelf…' : '+ Add to this area…'}
+              noAdd
+            />
+          </details>
+        )}
         {learned.length > 0 && (
           <div className="holds">
             <span className="muted small">Holds, from items put here:</span>
@@ -104,8 +120,10 @@ export function PlacePanel({ place, onChange, usedElsewhere, categories, looks, 
 }
 
 /** An ordered list of category chips with reorder and remove, plus an add menu. */
-function CategoryList({ ids, onChange, categories, looks, usedElsewhere, addLabel }: {
+function CategoryList({ ids, onChange, categories, looks, usedElsewhere, addLabel, noAdd }: {
   ids: string[];
+  /** Only reorder and remove: adding is done with the chips. */
+  noAdd?: boolean;
   onChange: (ids: string[]) => void;
   categories: Category[];
   looks: Map<string, { color: string; icon: string }>;
@@ -138,7 +156,7 @@ function CategoryList({ ids, onChange, categories, looks, usedElsewhere, addLabe
         })}
         {ids.length === 0 && <li className="muted small">Nothing yet.</li>}
       </ol>
-      <CategoryPicker
+      {!noAdd && <CategoryPicker
         categories={available}
         onPick={(id) => id && onChange([...ids, id])}
         iconOf={(id) => looks.get(id)?.icon}
@@ -147,7 +165,7 @@ function CategoryList({ ids, onChange, categories, looks, usedElsewhere, addLabe
         label={addLabel}
         clearOnPick
         topsOnly
-      />
+      />}
     </>
   );
 }

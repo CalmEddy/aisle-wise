@@ -19,6 +19,9 @@ test('Fix this part: tap a shelf on the Stores map, see what is here, delete it,
   // What's here? opens the existing editor for what is stocked.
   await card.getByRole('button', { name: 'What’s here?' }).click();
   await expect(card.getByText(/What’s (on this shelf|in this area)/)).toBeVisible();
+  // Chips, not a search box: tap a kind of thing to put it there.
+  await expect(card.getByRole('group', { name: 'Departments' })).toBeVisible();
+  await expect(card.getByRole('group', { name: 'Aisle goods' }).getByRole('button', { name: /Snacks/ })).toBeVisible();
   // Delete, with Undo.
   await card.getByRole('button', { name: 'Delete' }).click();
   await expect(card).toHaveCount(0);
