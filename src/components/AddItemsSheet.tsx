@@ -15,7 +15,7 @@ import { useVoiceMic } from './useVoiceMic';
  * Default docks as a sheet. `inline` embeds it on the Setup → Lists screen.
  * "Got it" (in the cart) is Shop-only — pass `allowCart={false}` when editing lists.
  */
-export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCart, purchases, hereLabel, whereText, iconOf, onAdd, onUndo, qtyOf, onEdit, onClose, allowCart = true, inline = false, tools }: {
+export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCart, purchases, hereLabel, whereText, iconOf, onAdd, onUndo, qtyOf, onEdit, onClose, allowCart = true, inline = false, suggestionsAbove = false, tools }: {
   listName: string;
   catalog: Catalog;
   /** Master-list items already waiting on this target list. */
@@ -42,6 +42,8 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
   allowCart?: boolean;
   /** Render on the page instead of a bottom sheet. */
   inline?: boolean;
+  /** Show suggestions in a pop-up above the box (for a box at the bottom of the screen, where the keyboard would cover them). */
+  suggestionsAbove?: boolean;
   /** Shop: sort control beside the search row. */
   tools?: ReactNode;
 }) {
@@ -207,6 +209,28 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
     </details>
   );
 
+  const above = inline && suggestionsAbove;
+  const suggestionList = (
+        <ul className={`suggestions${inline ? ' in-page' : ' in-sheet'}${above ? ' above' : ''}`} aria-label="Suggestions">
+          {suggestions.map((p) => row(p))}
+          {isNew && (
+            <li className="suggestion new">
+              <span className="add-icon-cat" aria-hidden="true">{iconOf(guess) ?? '＋'}</span>
+              <div className="s-text">
+                <span>Add “{typed}”</span>
+                <span className="muted small">New item{guess ? ` · ${catalog.categoryById.get(guess)?.name}` : ''}</span>
+              </div>
+              <button type="button" className="s-btn" aria-label="Add to list" onClick={() => addFromBox(typed, 'list')}><Icon name="plus" />Add</button>
+              {allowCart && (
+                <button type="button" className="s-btn cart" aria-label="Got it: put in cart" onClick={() => addFromBox(typed, 'cart')}>
+                  <Icon name="shopping-cart" />Got it
+                </button>
+              )}
+            </li>
+          )}
+        </ul>
+  );
+
   const body = (
     <>
       {!inline && (
@@ -215,7 +239,8 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
           {onClose && <button className="btn primary" onClick={close}>Done</button>}
         </div>
       )}
-      <div className="add-compose">
+      <div className={`add-compose${above ? ' above' : ''}`}>
+        {typed && above ? suggestionList : null}
         <form className="add-row" onSubmit={(e) => { e.preventDefault(); addFromBox(typed, 'list'); }}>
           <input
             value={text}
@@ -257,28 +282,7 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
 
       {buyAgainSection}
 
-      {typed ? (
-        <>
-        <ul className={`suggestions${inline ? ' in-page' : ' in-sheet'}`} aria-label="Suggestions">
-          {suggestions.map((p) => row(p))}
-          {isNew && (
-            <li className="suggestion new">
-              <span className="add-icon-cat" aria-hidden="true">{iconOf(guess) ?? '＋'}</span>
-              <div className="s-text">
-                <span>Add “{typed}”</span>
-                <span className="muted small">New item{guess ? ` · ${catalog.categoryById.get(guess)?.name}` : ''}</span>
-              </div>
-              <button type="button" className="s-btn" aria-label="Add to list" onClick={() => addFromBox(typed, 'list')}><Icon name="plus" />Add</button>
-              {allowCart && (
-                <button type="button" className="s-btn cart" aria-label="Got it: put in cart" onClick={() => addFromBox(typed, 'cart')}>
-                  <Icon name="shopping-cart" />Got it
-                </button>
-              )}
-            </li>
-          )}
-        </ul>
-        </>
-      ) : null}
+      {typed && !above ? suggestionList : null}
 
       {lastAdd && (
         <div className="added-strip" aria-label="Added just now">
