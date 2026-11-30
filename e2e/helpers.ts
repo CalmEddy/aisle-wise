@@ -21,7 +21,8 @@ export async function toggleListOptions(page: Page) {
 
 /** Opens one of the four bottom tabs. */
 export async function goTab(page: Page, tab: 'Shop' | 'Lists' | 'Items' | 'Stores') {
-  await page.getByRole('tab', { name: tab, exact: true }).click();
+  // The Lists tab is labelled "My lists".
+  await page.getByRole('tab', { name: tab === 'Lists' ? 'My lists' : tab, exact: true }).click();
 }
 
 /** Turns on developer-only controls (e.g. the per-item "Forget where" button). */

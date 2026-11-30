@@ -1874,9 +1874,12 @@ export default function App() {
       )}
       {view === 'setup' && (setupTab === 'lists' || setupTab === 'items') && (
         <div className="tab-title">
-          <h1>{setupTab === 'lists' ? 'Lists' : 'Items'}</h1>
+          <h1>{setupTab === 'lists' ? 'My lists' : 'Items'}</h1>
           <HelpButton onClick={() => setHelpOpen(true)} />
         </div>
+      )}
+      {view === 'setup' && setupTab === 'items' && (
+        <p className="muted small tab-blurb">Everything you can put on a list, by category. Add new things, or fix where they are in each store.</p>
       )}
       {view === 'setup' && setupTab === 'lists' && (
         <ListsManageView
@@ -1949,7 +1952,7 @@ export default function App() {
       <nav className="tabbar" role="tablist" aria-label="Main">
         <div className="tabbar-inner">
           {navItem('shop', 'Shop', 'shopping-cart')}
-          {navItem('lists', 'Lists', 'list-checks')}
+          {navItem('lists', 'My lists', 'list-checks')}
           {navItem('items', 'Items', 'tag')}
           {navItem('stores', 'Stores', 'store')}
         </div>

@@ -90,7 +90,7 @@ Switches under the map turn **colours on the map**, **icons on the map** and
 A first-time user sees a short welcome with two ways in, plus **Practice with the
 sample store**:
 
-- **Make a shopping list** opens the **Lists** tab and teaches the list tools:
+- **Make a shopping list** opens the **My lists** tab and teaches the list tools:
   add three things (tap a starter chip, or **Type my own**), say how many
   (`2 milk`, `flour (big bag)`, several at once with commas, with a **Try it**
   button), and the handy tools (− / +, remove, voice, Buy again, more lists).
@@ -116,7 +116,7 @@ checklist back, and has short tips for making a list, shopping and the map.
 - While you type in the add box, matching things come first and "Add “…” as a new
   item" is last; the sort control and hints step aside. On Shop the suggestions pop
   up **above** the box (best match nearest it), so the keyboard can't cover them;
-  on the Lists tab, where the box is near the top, they stay below it.
+  on the My lists tab, where the box is near the top, they stay below it.
 - Progress is kept on the phone under `aw.tour`; the steps are in
   `src/core/tour.ts`.
 

@@ -12,7 +12,7 @@ const selectedTab = (page: import('@playwright/test').Page) => page.getByRole('t
 test('Make a shopping list: starts on the Lists tab, teaches the list tools, then goes shopping', async ({ page }) => {
   await clear(page);
   await page.getByRole('button', { name: 'Make a shopping list' }).click();
-  await expect(selectedTab(page)).toHaveText('Lists');
+  await expect(selectedTab(page)).toHaveText('My lists');
   const tour = tourCard(page);
   await expect(tour).toContainText('Add three things you need');
   // The only add prompts are the tour's own chips (and the box itself).
@@ -116,7 +116,7 @@ test('people who were here before never see the tour or the checklist, keep thei
   // Replaying the tour from Help doesn't take their sharing tools away.
   await page.getByRole('button', { name: 'Help', exact: true }).click();
   await page.getByRole('button', { name: 'Tour: making a list' }).click();
-  await expect(selectedTab(page)).toHaveText('Lists');
+  await expect(selectedTab(page)).toHaveText('My lists');
   await goTab(page, 'Shop');
   await toggleListOptions(page);
   await expect(page.getByRole('button', { name: 'Share this list' })).toBeVisible();

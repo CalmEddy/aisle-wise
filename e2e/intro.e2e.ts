@@ -32,7 +32,7 @@ test('four bottom tabs reach every screen in one tap', async ({ page }) => {
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aw.welcomed', '1'); });
   await page.reload();
   const tabs = page.getByRole('tablist', { name: 'Main' });
-  await expect(tabs.getByRole('tab')).toHaveText(['Shop', 'Lists', 'Items', 'Stores']);
+  await expect(tabs.getByRole('tab')).toHaveText(['Shop', 'My lists', 'Items', 'Stores']);
   await expect(tabs.getByRole('tab', { name: 'Shop' })).toHaveAttribute('aria-selected', 'true');
   for (const name of ['Lists', 'Items', 'Shop']) {
     await tabs.getByRole('tab', { name }).click();

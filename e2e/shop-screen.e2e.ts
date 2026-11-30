@@ -121,3 +121,33 @@ test('the header keeps the list name whole beside the options and help buttons, 
     }
   }
 });
+
+test('the swipe hint slides the row far enough to show the whole "Got it" label', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => localStorage.removeItem('aw.swipeHintSeen'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Add your first item' }).click();
+  await add(page, ['milk']);
+  // The nudge peaks about a second in (a delay, then 40% of its length).
+  await page.waitForFunction(() => {
+    const el = document.querySelector('.swipe-top.swipe-hint');
+    return !!el && new DOMMatrix(getComputedStyle(el).transform).m41 >= 90;
+  }, null, { timeout: 5000 });
+  const label = await page.evaluate(() => {
+    const el = document.querySelector('.swipe-right')!;
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const pad = parseFloat(getComputedStyle(el).paddingLeft);
+    return { needs: pad + r.getBoundingClientRect().width, shift: new DOMMatrix(getComputedStyle(document.querySelector('.swipe-top.swipe-hint')!).transform).m41 };
+  });
+  expect(label.shift).toBeGreaterThanOrEqual(label.needs);
+});
+
+test('the tabs say what they hold: My lists, and a line on Items', async ({ page }) => {
+  await start(page);
+  await expect(page.getByRole('tab', { name: 'My lists', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'My lists', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'My lists' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Items', exact: true }).click();
+  await expect(page.getByText(/Everything you can put on a list, by category/)).toBeVisible();
+});
