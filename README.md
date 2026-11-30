@@ -150,6 +150,15 @@ is a fine start; the number of aisles is under **Adjust**). Then:
   **Edit** (the same ⋯ details as on the list row).
 - An item the map has no shelf for yet shows **Tap where it is**, which opens
   the map to place it.
+- **Where it went, on the map.** When an item gets a place (a check-off the app
+  could place by itself, a "Where was it?" answer, or a place you tapped), the map
+  shows a pulsing marker with the item's icon, outlines the shelf, and a small
+  message says what happened. **Tap the marker** to keep it (it stops pulsing and
+  fades; nothing more is saved, the place was already saved), or **tap another
+  shelf** to move the item there. The marker fades by itself after a few seconds.
+  The message has three icon buttons: ✓ keep, ✎ say where it is another way (a
+  stand, a wall, where you're standing), ↶ undo. With the map hidden, the old
+  one-line message is used instead.
 
 ## Fixing the map without the editor
 

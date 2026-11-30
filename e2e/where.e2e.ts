@@ -144,12 +144,17 @@ test('Describe… aisle and wall answers with fridge/freezer', async ({ page }) 
   ]);
 });
 
+/** The pencil on the placement message: say where it is another way (opens "Where was it?"). */
+async function changePlace(page: import('@playwright/test').Page, name: string) {
+  await page.locator('.cue-caption').getByRole('button', { name: `Change where ${name} is` }).click();
+}
+
 test('the map already has its kind: quiet-saves the spot; or all at checkout in one list', async ({ page }) => {
   await addItems(page, 'Bananas, Lettuce, Jam, Tea, Soap');
   await tick(page, 'Bananas');
   await describeDept(page, /Produce/);
   await tick(page, 'Lettuce');
-  await expect(page.locator('.toast')).toContainText(/Lettuce: saved at Produce/i);
+  await expect(page.locator('.cue-caption')).toContainText(/Lettuce placed at Produce/i);
   await expect(placeSheet(page)).toHaveCount(0);
   await tick(page, 'Jam');
   await placeSheet(page, 'Jam').getByRole('button', { name: 'Ask me at checkout' }).click();
@@ -179,8 +184,8 @@ test('the map knows its kind, but it was on a display; the front wall is an answ
   await tick(page, 'Bananas');
   await describeDept(page, /Produce/);
   await tick(page, 'Melon');
-  await expect(page.locator('.toast')).toContainText(/Melon: saved at Produce/i);
-  await page.locator('.toast').getByRole('button', { name: 'Change' }).click();
+  await expect(page.locator('.cue-caption')).toContainText(/Melon placed at Produce/i);
+  await changePlace(page, 'Melon');
   await openDescribe(page, 'Melon');
   await page.getByRole('tab', { name: 'Open' }).click();
   await page.getByRole('button', { name: 'Stand / display' }).click();
@@ -278,7 +283,7 @@ test('put straight in the cart with no place here: clear map match auto-saves (C
   await describeAisle(page, '3');
   await page.getByLabel('Item to add').fill('Oatmeal');
   await page.locator('.suggestions .suggestion', { hasText: 'Oatmeal' }).first().locator('.s-btn.cart').click();
-  await expect(page.locator('.toast')).toContainText(/Oatmeal: saved at/i);
+  await expect(page.locator('.cue-caption')).toContainText(/Oatmeal placed at/i);
   await expect(placeSheet(page)).toHaveCount(0);
   await expect.poll(async () => (await clues(page)).Oatmeal).toEqual({ kind: 'aisle', aisle: '3' });
   ok();
@@ -636,8 +641,8 @@ test('“Where I’m standing” keeps the pin and moves the item to where you a
   await tick(page, 'Milk');
   const afterTick = await saved<{ point: { x: number; y: number } }>(page, 'position.v2');
   expect(afterTick.point).toEqual({ x: 6, y: 20 });
-  await expect(page.locator('.toast')).toContainText(/Milk: saved at/i);
-  await page.locator('.toast').getByRole('button', { name: 'Change' }).click();
+  await expect(page.locator('.cue-caption')).toContainText(/Milk placed at/i);
+  await changePlace(page, 'Milk');
   const sheet = placeSheet(page, 'Milk');
   await expect(sheet).toBeVisible();
   await sheet.getByRole('button', { name: 'Where I’m standing' }).click();
