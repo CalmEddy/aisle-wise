@@ -129,20 +129,14 @@ test('mic stays visible when speech is unavailable and explains why', async ({ p
   ok();
 });
 
-test('add buttons are "Add" and "Got it"; the Got it hint shows once', async ({ page }) => {
+test('add buttons are "Add" and "Got it"; typing shows suggestions first, with no banner or sort bar in the way', async ({ page }) => {
   await fresh(page);
-  await page.evaluate(() => localStorage.removeItem('aw.gotItHintSeen'));
-  await page.reload();
   await page.getByLabel('Item to add').fill('Milk');
   const sug = page.locator('.suggestions .suggestion', { hasText: 'Milk' }).first();
   await expect(sug.getByRole('button', { name: 'Add to list' })).toContainText('Add');
   await expect(sug.getByRole('button', { name: /Got it/ })).toContainText('Got it');
-  const hint = page.getByRole('note');
-  await expect(hint).toContainText('Got it means');
-  await hint.getByRole('button', { name: 'OK' }).click();
-  await expect(hint).toHaveCount(0);
-  await page.reload();
-  await page.getByLabel('Item to add').fill('Milk');
-  await expect(page.getByRole('list', { name: 'Suggestions' })).toBeVisible();
   await expect(page.getByRole('note')).toHaveCount(0);
+  await expect(page.locator('.add-tools')).toHaveCount(0);
+  await page.getByLabel('Item to add').fill('');
+  await expect(page.locator('.add-tools')).toBeVisible();
 });

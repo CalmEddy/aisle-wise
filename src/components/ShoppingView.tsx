@@ -72,6 +72,8 @@ interface Props {
   onOpenLists?: () => void;
   /** Open the store picker sheet. */
   onOpenStores?: () => void;
+  /** The tour's "add three things" card is showing its own add buttons, so the other add prompts step aside. */
+  tourAdding?: boolean;
   /** Full undo snapshot (every list's items). */
   listSnapshot: () => Snapshot;
   /** Past purchases (for Buy again), and saving the cart as a purchase when it is cleared. */
@@ -1610,11 +1612,13 @@ export function ShoppingView(props: Props) {
             <p className="muted">
               Type below to add what you need. The list sorts itself into the shortest walk through the store and re-sorts as you move.
             </p>
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() => document.querySelector<HTMLInputElement>('input[aria-label="Item to add"]')?.focus()}
-            >Add your first item</button>
+            {!props.tourAdding && (
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => document.querySelector<HTMLInputElement>('input[aria-label="Item to add"]')?.focus()}
+              >Add your first item</button>
+            )}
             {layout.places.length === 0 && <button className="link" onClick={onEditLayout}>Set up your store map</button>}
           </div>
         )}
@@ -1897,7 +1901,7 @@ export function ShoppingView(props: Props) {
           </div>
         </div>
       )}
-      {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && !toast && !placing && (
+      {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && !toast && !placing && !props.tourAdding && (
         <button type="button" className="add-fab" onClick={showAddBar}><Icon name="plus" /> Add an item</button>
       )}
       {!building && role === 'shop' && (

@@ -7,14 +7,33 @@
  * dismissed. People who already use the app never see either.
  */
 
-export type TourStep = 'add' | 'sorted' | 'gotit' | 'done';
+export type TourStep = 'add' | 'amounts' | 'tools' | 'sorted' | 'gotit' | 'done';
+
+/**
+ * Which way in: "make a list" learns the list tools first (on the Lists tab),
+ * then goes shopping; "shopping now" adds a few things and goes straight to the
+ * Shop screen.
+ */
+export type TourTrack = 'make' | 'shop';
+
+/** The steps of each track, in order. */
+export const TRACKS: Record<TourTrack, TourStep[]> = {
+  make: ['add', 'amounts', 'tools', 'sorted', 'gotit', 'done'],
+  shop: ['add', 'sorted', 'gotit', 'done'],
+};
+
+/** Steps that happen on the Lists tab (the rest are on Shop; "add" works on either). */
+export const LISTS_STEPS: TourStep[] = ['amounts', 'tools'];
 
 export interface TourState {
   /** The step being shown; unset: no tour (it's over, skipped, or this person was here before). */
   step?: TourStep;
-  /** The tour was offered to this person (a first-time user, or they asked for it from the menu). */
+  track?: TourTrack;
+  /** The tour was offered to this person (a first-time user, or they asked for it from the menu or Help). */
   started?: boolean;
-  /** The checklist is hidden. */
+  /** A first-time user: sharing tools wait until they've used the basics. (Not set for people who restart the tour from Help.) */
+  fresh?: boolean;
+  /** The checklist is folded up to one line (tap it to open). */
   checklistDismissed?: boolean;
 }
 
@@ -38,18 +57,31 @@ export function isFirstVisit(has: (key: string) => boolean): boolean {
 
 /** The state a person starts with: first-timers get the tour, everyone else none. */
 export function initialTour(firstVisit: boolean): TourState {
-  return firstVisit ? {} : { checklistDismissed: true };
+  return firstVisit ? { fresh: true } : { checklistDismissed: true };
 }
 
-/** Starts the tour (after the welcome screen, or from the menu). */
-export const startTour = (s: TourState): TourState => ({ ...s, step: 'add', started: true, checklistDismissed: false });
+/** Starts the tour (after the welcome screen, or from Help). */
+export const startTour = (s: TourState, track: TourTrack = 'make'): TourState => ({ ...s, step: 'add', track, started: true, checklistDismissed: false });
 /** Ends the tour but keeps the checklist. */
 export const endTour = (s: TourState): TourState => ({ ...s, step: undefined });
 
-/** The step after doing what the current one asks, if the screen shows it's done. */
-export function advance(step: TourStep | undefined, ctx: TourContext): TourStep | undefined {
+/** The step after this one on the person's track. */
+export function nextStep(step: TourStep, track: TourTrack = 'make'): TourStep | undefined {
+  const order = TRACKS[track];
+  const i = order.indexOf(step);
+  return i >= 0 && i < order.length - 1 ? order[i + 1] : undefined;
+}
+
+/** Where the person is on their track ("2 of 6"). */
+export function progress(step: TourStep, track: TourTrack = 'make'): { at: number; of: number } {
+  const order = TRACKS[track];
+  return { at: Math.max(0, order.indexOf(step)) + 1, of: order.length };
+}
+
+/** The step after doing what the current one asks, if the screen shows it's done (the other steps wait for Next). */
+export function advance(step: TourStep | undefined, track: TourTrack | undefined, ctx: TourContext): TourStep | undefined {
   switch (step) {
-    case 'add': return ctx.toBuy + ctx.inCart >= FIRST_ITEMS ? 'sorted' : 'add';
+    case 'add': return ctx.toBuy + ctx.inCart >= FIRST_ITEMS ? nextStep('add', track) : 'add';
     case 'gotit': return ctx.inCart > 0 ? 'done' : 'gotit';
     default: return step;
   }
@@ -92,5 +124,5 @@ export function checklist(c: ChecklistContext): ChecklistItem[] {
 
 /** Sharing and household tools wait until the basics have been used (people who were here before always see them). */
 export function showSharing(s: TourState, trips: number): boolean {
-  return !s.started || trips > 0 || s.step === 'done' || !!s.checklistDismissed;
+  return !s.fresh || trips > 0 || s.step === 'done' || !!s.checklistDismissed;
 }
