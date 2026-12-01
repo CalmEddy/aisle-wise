@@ -244,6 +244,67 @@ export function deleteAisles(l: StoreLayout, ids: string[]): StoreLayout {
   return { ...l, places: l.places.filter((p) => !gone.has(p.id)), aisles: keep };
 }
 
+/** How far (squares) a shelf can drift from its aisle and still belong to it. */
+const AISLE_REACH = 6;
+
+/**
+ * Keeps each aisle tied to its shelves by id. Shelves beside an aisle are remembered as its low and high sides; a
+ * remembered shelf that is no longer beside it (moved by any means) pulls the walkway along: it widens, narrows or
+ * slides to stay flush, as `moveShelf` does. A shelf sent far away is let go. Nothing changes if a refit
+ * wouldn't fit (the walkway stays and the shelf stays remembered).
+ */
+export function syncAisles(l: StoreLayout): StoreLayout {
+  if (!l.aisles?.length) return l;
+  const shelves = new Map(l.places.filter((p): p is Shelf => p.kind === 'shelf').map((s) => [s.id, s]));
+  let changed = false;
+  const aisles = l.aisles.map((a) => {
+    const vertical = a.h >= a.w;
+    const across = (r: Rect) => (vertical ? r.x : r.y);
+    const alongOf = (r: Rect): [number, number] => (vertical ? [r.y, r.y + r.h] : [r.x, r.x + r.w]);
+    const near = new Set(aisleShelves(l, a).map((s) => s.id));
+    const side = (s: Shelf) => (across(shelfRect(s)) < across(a) ? 'lo' : 'hi');
+    // Shelves beside the walkway are on the side they're on now (a turned aisle swaps sides); the rest keep theirs.
+    const lo = new Set((a.lo ?? []).filter((id) => !near.has(id)));
+    const hi = new Set((a.hi ?? []).filter((id) => !near.has(id)));
+    for (const id of near) (side(shelves.get(id)!) === 'lo' ? lo : hi).add(id);
+    // Forget shelves that are gone, turned, or sent far away.
+    const [a0, a1] = alongOf(a);
+    const keep = (id: string) => {
+      const s = shelves.get(id);
+      if (!s || (s.orientation === 'vertical') !== vertical) return false;
+      if (near.has(id)) return true;
+      const r = shelfRect(s);
+      const [s0, s1] = alongOf(r);
+      const gapAcross = Math.max(across(a) - (across(r) + 1), across(r) - (across(a) + (vertical ? a.w : a.h)), 0);
+      const gapAlong = Math.max(a0 - s1, s0 - a1, 0);
+      return gapAcross <= AISLE_REACH && gapAlong <= AISLE_REACH;
+    };
+    const nextLo = [...lo].filter(keep);
+    const nextHi = [...hi].filter(keep);
+    let next: AisleLabel = { ...a, lo: nextLo, hi: nextHi };
+    const strayed = [...nextLo, ...nextHi].some((id) => !near.has(id));
+    if (strayed && nextLo.length + nextHi.length > 0) {
+      const sides = [...nextLo, ...nextHi].map((id) => shelfRect(shelves.get(id)!));
+      const lows = nextLo.map((id) => shelfRect(shelves.get(id)!));
+      const highs = nextHi.map((id) => shelfRect(shelves.get(id)!));
+      const from = lows.length ? Math.max(...lows.map((r) => across(r) + 1)) : across(a);
+      const to = highs.length ? Math.min(...highs.map((r) => across(r))) : across(a) + (vertical ? a.w : a.h);
+      const run0 = Math.min(...sides.map((r) => alongOf(r)[0]));
+      const run1 = Math.max(...sides.map((r) => alongOf(r)[1]));
+      if (to - from >= 1 && run1 > run0) {
+        const fitted: AisleLabel = vertical ? { ...next, x: from, w: to - from, y: run0, h: run1 - run0 } : { ...next, y: from, h: to - from, x: run0, w: run1 - run0 };
+        const mine = new Set([...nextLo, ...nextHi]);
+        if (fits(l, mine, new Set([a.id]), [fitted])) next = fitted;
+      }
+    }
+    const same = (p?: string[], q?: string[]) => (p?.length ?? 0) === (q?.length ?? 0) && (p ?? []).every((id, i) => id === (q as string[])[i]);
+    if (!same(a.lo, next.lo) || !same(a.hi, next.hi) || next.x !== a.x || next.y !== a.y || next.w !== a.w || next.h !== a.h) changed = true;
+    else return a;
+    return next;
+  });
+  return changed ? { ...l, aisles } : l;
+}
+
 /**
  * Moves or resizes one shelf, keeping the aisles it borders: moved away from
  * its aisle, the walkway widens; moved into it, it narrows; slid along, the

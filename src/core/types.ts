@@ -189,6 +189,13 @@ export interface AisleLabel {
   label: string;
   /** Generated, but no answer mentions this aisle yet (drawn faint). */
   guess?: boolean;
+  /**
+   * The shelves this aisle belongs to, by id: those on the low side (left of, or above, the walkway) and on the
+   * high side. They follow the shelves, so moving a shelf any way keeps the walkway and its name beside it.
+   * Filled in by `syncAisles`.
+   */
+  lo?: string[];
+  hi?: string[];
   x: number;
   y: number;
   w: number;

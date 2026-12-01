@@ -119,27 +119,35 @@ function labelClass(place: Place, look?: SectionLook): string {
 }
 
 /**
- * Where an aisle's name goes: the middle of the longest stretch of its walkway not covered by an area (a stand
- * across the aisle, say). Undefined if it's all covered.
+ * Aisle signs: a chip for each aisle at its back end (above a vertical aisle, left of a horizontal one), kept inside the
+ * store. Their places come from the aisles themselves, so they follow them wherever their shelves go. A sign that would
+ * cover another steps further along its own walkway.
  */
-function aisleLabelSpot(a: AisleLabel, places: Place[]): { cx: number; cy: number; run: number } | undefined {
-  const vertical = a.h > a.w;
-  const lo = vertical ? a.y : a.x;
-  const hi = lo + (vertical ? a.h : a.w);
-  const covers = places.filter((p) => p.kind === 'area').map(footprint)
-    .filter((r) => r.x < a.x + a.w && a.x < r.x + r.w && r.y < a.y + a.h && a.y < r.y + r.h)
-    .map((r) => (vertical ? [r.y, r.y + r.h] : [r.x, r.x + r.w]) as [number, number])
-    .sort((p, q) => p[0] - q[0]);
-  let best: [number, number] | undefined;
-  let at = lo;
-  for (const [c0, c1] of [...covers, [hi, hi] as [number, number]]) {
-    const gap: [number, number] = [at, Math.min(c0, hi)];
-    if (gap[1] - gap[0] > (best ? best[1] - best[0] : 0)) best = gap;
-    at = Math.max(at, c1);
+export function aisleSigns(aisles: AisleLabel[], store: { width: number; height: number }): Map<string, Rect> {
+  const h = 1.3;
+  const gap = 0.15;
+  const out = new Map<string, Rect>();
+  const placed: Rect[] = [];
+  const hits = (r: Rect) => placed.some((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
+  for (const a of [...aisles].sort((p, q) => p.x - q.x || p.y - q.y)) {
+    const vertical = a.h > a.w;
+    const w = Math.max(2.6, a.label.length * 0.58 + 1);
+    let r: Rect;
+    if (vertical) {
+      const cx = Math.min(Math.max(a.x + a.w / 2, w / 2), store.width - w / 2);
+      const top = a.y - gap - h;
+      r = { x: cx - w / 2, y: top >= 0 ? top : a.y + gap, w, h };
+      for (let i = 0; i < 4 && hits(r) && r.y + h + gap + h <= a.y + a.h; i++) r = { ...r, y: r.y + h + gap };
+    } else {
+      const cy = Math.min(Math.max(a.y + a.h / 2, h / 2), store.height - h / 2);
+      const left = a.x - gap - w;
+      r = { x: left >= 0 ? left : a.x + gap, y: cy - h / 2, w, h };
+      for (let i = 0; i < 4 && hits(r) && r.x + w + gap + w <= a.x + a.w; i++) r = { ...r, x: r.x + w + gap };
+    }
+    placed.push(r);
+    out.set(a.id, r);
   }
-  if (!best || best[1] - best[0] < 2) return undefined;
-  const mid = (best[0] + best[1]) / 2;
-  return vertical ? { cx: a.x + a.w / 2, cy: mid, run: best[1] - best[0] } : { cx: mid, cy: a.y + a.h / 2, run: best[1] - best[0] };
+  return out;
 }
 
 /** Bird's-eye store map in grid units. Drop targets carry `data-drop`. */
@@ -155,6 +163,7 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
   const shelvesOf = new Map(selectedAisles.map((a) => [a.id, aisleShelves(layout, a)]));
   const aisleShelfIds = new Set([...shelvesOf.values()].flat().map((sh) => sh.id));
   const changed = new Set(changedIds ?? []);
+  const signs = aisleSigns(layout.aisles ?? [], layout);
   const viewBox = `${box.x - pad} ${box.y - pad} ${box.w + pad * 2} ${box.h + pad * 2}`;
   return (
     <svg
@@ -194,25 +203,12 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
         />
       ))}
 
-      {(layout.aisles ?? []).map((a) => {
-        const vertical = a.h > a.w;
-        const thick = vertical ? a.w : a.h;
-        const spot = aisleLabelSpot(a, layout.places);
-        const run = spot?.run ?? 0;
-        const size = Math.max(0.45, Math.min(1, thick * 0.6, (run / Math.max(4, a.label.length)) * 1.4));
-        const cx = spot?.cx ?? 0;
-        const cy = spot?.cy ?? 0;
-        return (
-          <g key={a.id} className={`aisle-label${a.guess ? ' guess' : ''}${chosen.has(a.id) ? ' selected' : ''}${changed.has(a.id) ? ' changed' : ''}${onAisleTap ? ' tappable' : ''}`}
-            onClick={onAisleTap ? () => onAisleTap(a.id) : undefined}>
-            <rect className="aisle-area" x={a.x + 0.1} y={a.y + 0.1} width={a.w - 0.2} height={a.h - 0.2} rx={0.35} />
-            {spot && (
-              <text x={cx} y={cy} textAnchor="middle" dominantBaseline="central" fontSize={size}
-                transform={vertical ? `rotate(-90 ${cx} ${cy})` : undefined}>{a.label}</text>
-            )}
-          </g>
-        );
-      })}
+      {(layout.aisles ?? []).map((a) => (
+        <g key={a.id} className={`aisle-label${a.guess ? ' guess' : ''}${chosen.has(a.id) ? ' selected' : ''}${changed.has(a.id) ? ' changed' : ''}${onAisleTap ? ' tappable' : ''}`}
+          onClick={onAisleTap ? () => onAisleTap(a.id) : undefined}>
+          <rect className="aisle-area" x={a.x + 0.1} y={a.y + 0.1} width={a.w - 0.2} height={a.h - 0.2} rx={0.35} />
+        </g>
+      ))}
 
       {selectedAisles.map((a) => {
         // One outline round each selected aisle and the shelves that go with it.
@@ -276,6 +272,19 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
           <circle cx={c(you.x)} cy={c(you.y)} r={1} />
         </g>
       )}
+      <g className="aisle-signs">
+        {(layout.aisles ?? []).map((a) => {
+          const r = signs.get(a.id)!;
+          return (
+            <g key={`sign-${a.id}`} className={`aisle-label aisle-sign${a.guess ? ' guess' : ''}${chosen.has(a.id) ? ' selected' : ''}${changed.has(a.id) ? ' changed' : ''}${onAisleTap ? ' tappable' : ''}`}
+              onClick={onAisleTap ? () => onAisleTap(a.id) : undefined}>
+              <rect className="sign-hit" x={r.x - 0.4} y={r.y - 0.4} width={r.w + 0.8} height={r.h + 0.8} />
+              <rect className="sign" x={r.x} y={r.y} width={r.w} height={r.h} rx={0.4} />
+              <text x={r.x + r.w / 2} y={r.y + r.h / 2} textAnchor="middle" dominantBaseline="central" fontSize={0.8}>{a.label}</text>
+            </g>
+          );
+        })}
+      </g>
       {children}
     </svg>
   );

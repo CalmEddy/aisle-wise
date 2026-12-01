@@ -27,6 +27,7 @@ import { DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, type Brush } from
 import { nextAisleLabel, walkwayAt } from '../core/aisles';
 import { PlacePanel, clamp, handlePoint } from './PlacePanel';
 import { StockEditor } from './StockEditor';
+import { ZoomButtons } from './ZoomButtons';
 import { checkLayout } from '../core/validate';
 import { SpotPicker } from './SpotPicker';
 import { PlaceOnMap, type PlaceMapController } from './PlaceOnMap';
@@ -58,7 +59,7 @@ import { LabelStyleSheet } from './LabelStyleSheet';
 import { parseLabel, sequenceLabels, type LabelStyle } from '../core/labels';
 import { blockSubject, isBlock, pendingPlacements } from '../core/placement';
 import { MapTools, type MapAction } from './MapTools';
-import { MAX_ZOOM, useMapZoom } from './useMapZoom';
+import { useMapZoom } from './useMapZoom';
 import { aisleShelves, runsUp, selectionRect } from '../core/aisles';
 import { clearFor } from '../core/expand';
 import { selectionOrder } from '../core/renumber';
@@ -465,9 +466,17 @@ export function ShoppingView(props: Props) {
     const what = !onlyAisles ? title : ids.length === 1 ? 'aisle' : 'aisles';
     // One shelf or area: a shortcut to the chips that say what's on it.
     const onePlace = ids.length === 1 && layout.places.some((p) => p.id === ids[0]) && !layout.aisles?.some((a) => a.id === ids[0]);
+    const thePlace = onePlace ? layout.places.find((p) => p.id === ids[0]) : undefined;
+    // Turning: a lone shelf, or aisles (with their shelves) and whatever was picked with them. A lone area has no way round.
+    const canTurn = thePlace ? thePlace.kind === 'shelf' : true;
+    const turn = () => {
+      const snapshot = thePlace ? props.build.turnShelfHere(thePlace.id) : props.build.aisles.turn(ids);
+      say(snapshot ? `Turned ${title}.` : 'It can’t turn here: something is in the way.', snapshot);
+    };
     return {
       anchor, title,
       rows: [[
+        ...(canTurn ? [{ key: 'turn', icon: '⟳', label: onlyAisles ? `Turn ${what}` : `Turn ${title}`, onClick: turn }] : []),
         ...(onePlace ? [{ key: 'stock', icon: '🏷', label: `What’s here? (${title})`, onClick: () => { setSheetTab('tool'); setSheetOpen(true); } }] : []),
         { key: 'delete', icon: '🗑', label: onlyAisles ? `Delete ${what} and shelves` : `Delete ${title}`, danger: true, onClick: () => {
           if (ids.length === 1 && layout.places.some((p) => p.id === ids[0]) && !layout.aisles?.some((a) => a.id === ids[0])) {
@@ -641,8 +650,10 @@ export function ShoppingView(props: Props) {
     // Walk: tapping a shelf, area or aisle label opens it for editing (and puts you there).
     if (place && props.mapChanges.includes(place.id)) props.onSeenChange(place.id);
     if (!place && aisleTapped.current && props.mapChanges.includes(aisleTapped.current)) props.onSeenChange(aisleTapped.current);
-    setEditingId(place?.id);
-    setEditingAisleId(place ? undefined : aisleTapped.current);
+    // The aisle's sign or walkway, if that's what was tapped, wins over a shelf alongside it.
+    const aisleId = aisleTapped.current;
+    setEditingId(aisleId ? undefined : place?.id);
+    setEditingAisleId(aisleId);
     aisleTapped.current = undefined;
     setPosition(floor.snap(cell));
   }
@@ -2240,11 +2251,8 @@ export function ShoppingView(props: Props) {
             </div>
             <BuildToolbar rail tool={tool} setTool={setTool} more={!!props.display.buildMoreTools}
               setMore={(more) => props.setDisplay((d) => ({ ...d, buildMoreTools: more }))} />
-            <div className="zoom-buttons" role="group" aria-label="Zoom">
-              <button className="map-tool" onClick={() => zoom.zoomIn(mapTools ? { x: mapTools.anchor.x + mapTools.anchor.w / 2, y: mapTools.anchor.y + mapTools.anchor.h / 2 } : undefined)} aria-label="Zoom in" disabled={zoom.scale >= MAX_ZOOM}><Icon name="zoom-in" size="1.3rem" /></button>
-              <button className="map-tool" onClick={zoom.zoomOut} aria-label="Zoom out" disabled={zoom.scale <= 1}><Icon name="zoom-out" size="1.3rem" /></button>
-              <button className="map-tool" onClick={zoom.fit} aria-label="Show the whole store" disabled={zoom.scale <= 1}><Icon name="maximize-2" size="1.3rem" /></button>
-            </div>
+            <ZoomButtons scale={zoom.scale} onOut={zoom.zoomOut} onFit={zoom.fit}
+              onIn={() => zoom.zoomIn(mapTools ? { x: mapTools.anchor.x + mapTools.anchor.w / 2, y: mapTools.anchor.y + mapTools.anchor.h / 2 } : undefined)} />
           </div>
           <section className={`build-sheet${sheetOpen ? ' open' : ''}`} aria-label="Editor details">
             <div className="build-sheet-head">
