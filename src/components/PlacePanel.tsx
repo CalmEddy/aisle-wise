@@ -114,7 +114,7 @@ export function PlacePanel({ place, onChange, usedElsewhere, categories, looks, 
         </div>
       </div>
 
-      <p className="muted small">Turn, resize, move or delete it with the buttons on the map.</p>
+      <p className="muted small">Drag it on the map to move it, drag the handle to resize it. ⟳ turns it and 🗑 deletes it.</p>
     </section>
   );
 }

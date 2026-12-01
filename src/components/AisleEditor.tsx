@@ -24,12 +24,13 @@ export function AisleEditor({ aisle, api, onDone, onNote }: {
           <span>Name (shown along the walkway)</span>
           <input value={aisle.label} onChange={(e) => api.rename(aisle.id, e.target.value)} placeholder="e.g. Aisle 5" autoFocus />
         </label>
-        <p className="muted small">Turn, move or delete the whole aisle (with its shelves) with the buttons on the map.</p>
+        <p className="muted small">Drag the aisle to move it with its shelves. ⟳ turns it and 🗑 deletes it, shelves included.</p>
         <button className="btn danger" onClick={() => {
           const snapshot = api.remove(aisle.id);
           onDone();
           onNote({ kind: 'message', text: `Removed “${aisle.label}”.`, snapshot });
         }}>Remove label</button>
+        <p className="muted small">Remove label takes off the name only; the shelves stay.</p>
         <button className="btn" onClick={() => {
           const snapshot = api.renumber();
           onNote({ kind: 'message', text: 'Aisles renumbered 1, 2, 3… from the back, door side first.', snapshot });

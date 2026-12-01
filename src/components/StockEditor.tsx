@@ -11,7 +11,8 @@ import { placeUnder, StoreMap, toGrid } from './StoreMap';
 import { CategoryPicker } from './CategoryPicker';
 import { Icon } from './Icon';
 import { placeIdOf } from '../core/holdings';
-import { MAX_ZOOM, useMapZoom } from './useMapZoom';
+import { useMapZoom } from './useMapZoom';
+import { ZoomButtons } from './ZoomButtons';
 
 /** What is being carried: a category from the tray, or a section lifted off a shelf. */
 type Source = { kind: 'chip'; choice: ChipChoice } | { kind: 'section'; placeId: string; index: number };
@@ -280,11 +281,7 @@ export function StockEditor({ layout, products, categories, looks, parent, onApp
             {overPlace && over && <DropMark place={overPlace} drop={over.drop} />}
           </g>
         </StoreMap>
-        <div className="stock-zoom" role="group" aria-label="Zoom">
-          <button type="button" className="map-tool" onClick={() => zoom.zoomIn()} aria-label="Zoom in" disabled={zoom.scale >= MAX_ZOOM}><Icon name="zoom-in" size="1.2rem" /></button>
-          <button type="button" className="map-tool" onClick={zoom.zoomOut} aria-label="Zoom out" disabled={zoom.scale <= 1}><Icon name="zoom-out" size="1.2rem" /></button>
-          <button type="button" className="map-tool" onClick={zoom.fit} aria-label="Show the whole store" disabled={zoom.scale <= 1}><Icon name="maximize-2" size="1.2rem" /></button>
-        </div>
+        <ZoomButtons scale={zoom.scale} onIn={() => zoom.zoomIn()} onOut={zoom.zoomOut} onFit={zoom.fit} />
       </div>
       <p className="stock-hint" role="status" aria-live="polite">{hint}</p>
       {selPlace && (

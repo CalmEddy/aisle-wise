@@ -102,6 +102,30 @@ test('a narrow aisle: tapping its floor selects the aisle, not the shelf beside 
   expect(a.hi).toEqual(['R']);
 });
 
+test('the map palette turns an aisle with its shelves, and the tools are named', async ({ page }) => {
+  await fresh(page, {
+    layouts: [{
+      id: 's1', name: 'Lone', width: 30, height: 30, entrance: { x: 1, y: 29 }, checkout: { x: 15, y: 29 },
+      places: [
+        { kind: 'shelf', id: 'L', label: 'Cereal', orientation: 'vertical', x: 12, y: 8, length: 10, categories: [] },
+        { kind: 'shelf', id: 'R', label: 'Pasta', orientation: 'vertical', x: 15, y: 8, length: 10, categories: [] },
+      ],
+      aisles: [{ id: 'a', label: 'Aisle 1', x: 13, y: 8, w: 2, h: 10 }],
+    }],
+    activeLayout: 's1',
+  });
+  await enterBuildMode(page);
+  // Every tool in the rail says what it is.
+  await expect(page.locator('.build-toolbar.rail .tool-label')).toContainText(['Edit', 'Select', 'Brush', 'Block', 'Area', 'More']);
+  await page.locator('svg.map .aisle-sign text').first().click({ force: true });
+  await page.getByRole('toolbar', { name: 'Change Aisle 1' }).getByRole('button', { name: 'Turn aisle' }).click();
+  const l = await layout(page);
+  expect(l.places.every((p: any) => p.orientation === 'horizontal')).toBe(true);
+  expect(l.aisles[0].w).toBeGreaterThan(l.aisles[0].h);
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  expect((await layout(page)).places.every((p: any) => p.orientation === 'vertical')).toBe(true);
+});
+
 test('selecting an aisle selects its shelves; delete removes them', async ({ page }) => {
   await fresh(page, {
     layouts: [{
@@ -121,8 +145,8 @@ test('selecting an aisle selects its shelves; delete removes them', async ({ pag
   await expect(page.locator('.aisle-group-outline')).toHaveCount(1);
   const tools = page.getByRole('toolbar', { name: 'Change Aisle 1' });
   await expect(tools).toBeVisible();
-  // Palette is delete-only.
-  await expect(tools.getByRole('button')).toHaveCount(1);
+  // Palette: turn and delete.
+  await expect(tools.getByRole('button')).toHaveCount(2);
   await tools.getByRole('button', { name: 'Delete aisle and shelves' }).click();
   const l = await layout(page);
   expect(l.aisles).toHaveLength(0);
@@ -181,7 +205,7 @@ test('select a group of aisles with a box, then delete with undo', async ({ page
   const ok = noPageErrors(page);
   await fresh(page, threeAisles());
   await enterBuildMode(page);
-  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('button', { name: 'Select many', exact: true }).click();
   await dragMap(page, [12, 10], [19, 11]);
   const tools = page.getByRole('toolbar', { name: 'Change 3 aisles' });
   await expect(tools).toBeVisible();
@@ -211,7 +235,7 @@ test('select works without aisle labels: shelves and an area by box, tap one out
   (data.layouts[0].places as any[]).push({ kind: 'area', id: 'deli', label: 'Deli', x: 24, y: 6, w: 4, h: 3, categories: [] });
   await fresh(page, data);
   await enterBuildMode(page);
-  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('button', { name: 'Select many', exact: true }).click();
   await dragMap(page, [9, 7], [26, 8]);
   await expect(page.getByRole('toolbar', { name: 'Change 6 shelves, 1 area' })).toBeVisible();
   // Tap the area to take it out.
@@ -222,7 +246,7 @@ test('select works without aisle labels: shelves and an area by box, tap one out
   expect(l.places.filter((p: any) => p.kind === 'shelf').every((p: any) => p.y === 8)).toBe(true);
   expect(l.places.find((p: any) => p.id === 'deli').y).toBe(6);
   // Leaving Select clears the selection (palette is delete-only).
-  await page.getByRole('button', { name: 'Walk', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('toolbar', { name: /^Change/ })).toHaveCount(0);
   ok();
 });
@@ -445,7 +469,7 @@ test('stamped shelf block stays grouped: tap one selects all; drag moves them to
   expect(before.groups?.length).toBe(1);
   const ids = before.groups[0].ids as string[];
   expect(ids.length).toBeGreaterThan(1);
-  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('button', { name: 'Select many', exact: true }).click();
   const first = before.places.find((p: any) => p.id === ids[0]);
   await tapMap(page, first.x, first.y + 2);
   await expect(page.getByRole('toolbar', { name: new RegExp(`Change ${ids.length} shelves`) })).toBeVisible();

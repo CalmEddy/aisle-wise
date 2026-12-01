@@ -74,11 +74,11 @@ export function BuildPanel({ layout, position, target, setTarget, build, preview
             : <>{preview.pairId ? 'creates a new double shelf here' : ACTION_TEXT[preview.action](preview.label)}{preview.action === 'create' || preview.action === 'extend' ? ' (shown in blue)' : ''}.</>}
       </p>
       <div className="build-row">
-        <div className="arrows" role="group" aria-label="Move one square">
-          {arrow('up', 'Move up')}
-          {arrow('left', 'Move left')}
-          {arrow('right', 'Move right')}
-          {arrow('down', 'Move down')}
+        <div className="arrows" role="group" aria-label="Move your pin one square">
+          {arrow('up', 'Move pin up')}
+          {arrow('left', 'Move pin left')}
+          {arrow('right', 'Move pin right')}
+          {arrow('down', 'Move pin down')}
         </div>
         <div className="build-tools">
           {nextOptions.map(({ side, shelves }) => {
@@ -100,8 +100,6 @@ export function BuildPanel({ layout, position, target, setTarget, build, preview
             const snapshot = turnId ? build.turnShelfHere(turnId) : undefined;
             onNote(snapshot ? { kind: 'message', text: 'Shelf turned.', snapshot } : { kind: 'message', text: 'That shelf can’t turn here – something’s in the way.' });
           }}>⟳ Turn shelf</button>
-          <button className="btn" onClick={() => onNote({ kind: 'message', text: 'Entrance set here.', snapshot: build.markHere('entrance') })} aria-label="I’m at the entrance">Here = IN</button>
-          <button className="btn" onClick={() => onNote({ kind: 'message', text: 'Checkout set here.', snapshot: build.markHere('checkout') })} aria-label="I’m at checkout">Here = $</button>
         </div>
       </div>
     </section>

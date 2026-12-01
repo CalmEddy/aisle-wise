@@ -15,17 +15,17 @@ import { ARROW_ICON, Icon, type IconName } from './Icon';
 /** What tapping or dragging on the map does in build mode. */
 export type BuildTool = 'walk' | 'select' | 'brush' | 'shelf-v' | 'shelf-h' | 'block' | 'cut' | 'area' | 'entrance' | 'checkout';
 
-export const TOOLS: { id: BuildTool; icon: string; iconName?: IconName; label: string; hint: string }[] = [
-  { id: 'walk', icon: '📍', iconName: 'map-pin', label: 'Walk', hint: 'Tap where you are, then check items off. Tap a shelf to edit or drag it.' },
-  { id: 'select', icon: '⬚', iconName: 'square-dashed', label: 'Select', hint: 'Drag a box or tap to select. Drag the selection to move it. Group so things move together.' },
-  { id: 'brush', icon: '🖌', iconName: 'paintbrush', label: 'Aisle brush', hint: 'Arrows paint your left and right side, 4 squares a step.' },
-  { id: 'shelf-v', icon: '▮↕', iconName: 'rectangle-vertical', label: 'Shelf ↕', hint: 'Tap the map to add an up-and-down shelf.' },
-  { id: 'shelf-h', icon: '▬↔', iconName: 'rectangle-horizontal', label: 'Shelf ↔', hint: 'Tap the map to add a side-to-side shelf.' },
-  { id: 'block', icon: '▤', iconName: 'layout-list', label: 'Shelf block', hint: 'Drag a rectangle once. Tap inside to move; drag corners to resize (along = length, across = how many shelves).' },
-  { id: 'cut', icon: '✂', iconName: 'scissors', label: 'Cut aisles', hint: 'Drag a box across a block of aisles to make a cross aisle through them.' },
-  { id: 'area', icon: '▦', iconName: 'layout-grid', label: 'Area', hint: 'Drag a rectangle for a region without shelves (Produce, Bakery…). Move and resize like a shelf block.' },
-  { id: 'entrance', icon: 'IN', label: 'Entrance', hint: 'Tap where shoppers come in (or drag IN in Walk).' },
-  { id: 'checkout', icon: '$', label: 'Checkout', hint: 'Tap where shoppers pay (or drag $ in Walk).' },
+export const TOOLS: { id: BuildTool; icon: string; iconName?: IconName; label: string; short: string; hint: string }[] = [
+  { id: 'walk', icon: '📍', iconName: 'map-pin', label: 'Edit', short: 'Edit', hint: 'Tap a shelf, area or aisle to change it. Drag it to move it. Tap the floor to move your pin.' },
+  { id: 'select', icon: '⬚', iconName: 'square-dashed', label: 'Select many', short: 'Select', hint: 'Drag a box or tap to select. Drag the selection to move it. Group so things move together.' },
+  { id: 'brush', icon: '🖌', iconName: 'paintbrush', label: 'Aisle brush', short: 'Brush', hint: 'Arrows paint your left and right side, 4 squares a step.' },
+  { id: 'shelf-v', icon: '▮↕', iconName: 'rectangle-vertical', label: 'Shelf ↕', short: 'Shelf ↕', hint: 'Tap the map to add an up-and-down shelf.' },
+  { id: 'shelf-h', icon: '▬↔', iconName: 'rectangle-horizontal', label: 'Shelf ↔', short: 'Shelf ↔', hint: 'Tap the map to add a side-to-side shelf.' },
+  { id: 'block', icon: '▤', iconName: 'layout-list', label: 'Shelf block', short: 'Block', hint: 'Drag a rectangle once. Tap inside to move; drag corners to resize (along = length, across = how many shelves).' },
+  { id: 'cut', icon: '✂', iconName: 'scissors', label: 'Cut aisles', short: 'Cut', hint: 'Drag a box across a block of aisles to make a cross aisle through them.' },
+  { id: 'area', icon: '▦', iconName: 'layout-grid', label: 'Area', short: 'Area', hint: 'Drag a rectangle for a region without shelves (Produce, Bakery…). Move and resize like a shelf block.' },
+  { id: 'entrance', icon: 'IN', label: 'Entrance', short: 'Door', hint: 'Tap where shoppers come in (or drag IN in Edit).' },
+  { id: 'checkout', icon: '$', label: 'Checkout', short: 'Pay', hint: 'Tap where shoppers pay (or drag $ in Edit).' },
 ];
 
 /** The build-mode tools under the map: one row of icons, with the chosen tool's name and a short hint. */
@@ -50,15 +50,16 @@ export function BuildToolbar({ tool, setTool, more, setMore, rail }: {
         {shown.map((t) => (
           <button key={t.id} className={tool === t.id ? 'chip active' : 'chip'} aria-pressed={tool === t.id}
             aria-label={t.label} title={t.label} onClick={() => setTool(t.id)}>
-            {t.iconName ? <Icon name={t.iconName} size="1.25rem" /> : t.icon}
+            {t.iconName ? <Icon name={t.iconName} size="1.25rem" /> : <span className="tool-glyph">{t.icon}</span>}
+            {rail && <span className="tool-label">{t.short}</span>}
           </button>
         ))}
         <button className="chip more-tools" aria-expanded={more} aria-label={more ? 'Fewer tools' : 'More tools'}
           title={more ? 'Fewer tools' : 'More tools: single shelves, cut aisles, entrance, checkout'} onClick={() => setMore(!more)}>
           <Icon name={more ? 'chevron-left' : 'ellipsis'} />
+          {rail && <span className="tool-label">{more ? 'Fewer' : 'More'}</span>}
         </button>
       </div>
-      {rail && <span className="rail-tool-name" aria-hidden="true">{current.label}</span>}
       {!rail && <p className="muted small tool-hint"><b>{current.label}:</b> {current.hint}</p>}
     </div>
   );
