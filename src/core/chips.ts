@@ -95,3 +95,17 @@ export function extraChoices(
 
 /** The one category a chip stands for when only one fits (the aisle brush): its first, or none for Floral. */
 export const firstCategory = (choice: ChipChoice): string | undefined => choice.categories[0];
+
+/** Chips whose kind is already on the map (a part stocks all of it, or is named for it), so the tray can show what's missing. */
+export function placedKeys(
+  places: readonly { label: string; categories: readonly string[]; own?: readonly string[] }[],
+  choices: readonly ChipChoice[],
+): Set<string> {
+  const out = new Set<string>();
+  for (const c of choices) {
+    const named = places.some((p) => p.label.trim().toLowerCase() === c.label.trim().toLowerCase());
+    const stocked = c.categories.length > 0 && places.some((p) => c.categories.every((id) => (p.own ?? p.categories).includes(id)));
+    if (named || stocked) out.add(c.key);
+  }
+  return out;
+}

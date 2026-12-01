@@ -14,6 +14,7 @@ import { restockOffer, strandedOn } from '../core/stock';
 import { resolveItemsGroupByCategory, resolveItemsSort, type Display } from '../display';
 import { autoWhereText, whereText } from './whereText';
 import { SpotPicker } from './SpotPicker';
+import { withSavedPlace } from '../core/homes';
 import { CategoryPicker } from './CategoryPicker';
 import { Icon } from './Icon';
 import { ItemsViewToggle } from './DisplayToggles';
@@ -103,6 +104,8 @@ function ProductList({
   const [alsoList, setAlsoList] = useState(false);
   // Open item (inline editor; "recent-" + id when opened under Just added) and expanded categories.
   const [openKey, setOpenKey] = useState<string>();
+  /** An item being placed from its row (Needs a place): the map picker for the current store. */
+  const [placing, setPlacing] = useState<Product | null>(null);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   // Added this visit, shown at the top so a guessed category is easy to fix.
   const [recent, setRecent] = useState<string[]>([]);
@@ -322,7 +325,7 @@ function ProductList({
     const held = inCart.has(p.id);
     const listItem = listed ? listItemOf(p.id) : undefined;
     return (
-    <li key={key} id={`item-${key}`} className={`item-entry${open ? ' open' : ''}${selecting && selected.has(p.id) ? ' chosen' : ''}${onSomeList ? ' on-list' : ''}${held ? ' in-cart' : ''}`}>
+    <li key={key} id={`item-${key}`} className={`item-entry${filter === 'place' ? ' needs-place' : ''}${open ? ' open' : ''}${selecting && selected.has(p.id) ? ' chosen' : ''}${onSomeList ? ' on-list' : ''}${held ? ' in-cart' : ''}`}>
       <SwipeRow
         disabled={selecting || open}
         onSwipeRight={listed ? undefined : () => addManyToList([p])}
@@ -356,7 +359,12 @@ function ProductList({
             ].filter(Boolean).join(' · ')}
           </span>
         </button>
-        {showQty && (
+        {filter === 'place' && !selecting && (
+          <button type="button" className="btn place-row-btn" aria-label={`Where is ${p.name} at ${layout.name}?`} onClick={() => setPlacing(p)}>
+            <Icon name="map-pin" /> Where?
+          </button>
+        )}
+        {showQty && filter !== 'place' && (
           <QtyStepper
             item={listItem ?? { id: `new-${p.id}`, name: p.name, done: false }}
             onPatch={(patch) => onPatchProduct(p, patch)}
@@ -620,6 +628,21 @@ function ProductList({
             setEditSubId(undefined);
           }}
           onClose={() => setEditSubId(undefined)}
+        />
+      )}
+
+      {placing && (
+        <SpotPicker
+          title={`Where is ${placing.name} at ${layout.name}?`}
+          layout={layout}
+          catalog={catalog}
+          kindIds={productCategoryIds(placing)}
+          onPick={(key) => {
+            const label = resolveSpot(key, layout, catalog)?.label ?? 'place saved';
+            change(placing.id, (p) => withSavedPlace(p, layout.id, key), `${placing.name}: ${label}.`);
+            setPlacing(null);
+          }}
+          onCancel={() => setPlacing(null)}
         />
       )}
 
@@ -942,23 +965,11 @@ function ItemEditor({ product, catalog, layouts, layout, iconOf, onChange, onSto
 
   const setLocation = (l: StoreLayout, key: string) => {
     const offer = restockFor(l, key);
-    onChange((p) => {
-      const locations = { ...p.locations };
-      if (key) locations[l.id] = key;
-      else delete locations[l.id];
-      // Choosing a place (or restoring Automatic) undoes "unknown here".
-      const next: Product = { ...p, locations };
-      const clearedAt = (p.clearedAt ?? []).filter((id) => id !== l.id);
-      if (clearedAt.length) next.clearedAt = clearedAt;
-      else delete next.clearedAt;
-      if (p.mapClues?.[l.id]) {
-        const { [l.id]: _m, ...mapClues } = p.mapClues;
-        void _m;
-        if (Object.keys(mapClues).length) next.mapClues = mapClues;
-        else delete next.mapClues;
-      }
-      return next;
-    }, `${key ? `${product.name}: ${resolveSpot(key, l, catalog)?.label ?? 'place saved'}.` : `${product.name}: automatic place.`}${offer ? ` ${offer.text}` : ''}`, offer?.action);
+    onChange(
+      (p) => withSavedPlace(p, l.id, key || undefined),
+      `${key ? `${product.name}: ${resolveSpot(key, l, catalog)?.label ?? 'place saved'}.` : `${product.name}: automatic place.`}${offer ? ` ${offer.text}` : ''}`,
+      offer?.action,
+    );
   };
 
   /** Clears saved place + aisle answer so the item is unknown here (not Automatic). */
@@ -1131,6 +1142,7 @@ function ItemEditor({ product, catalog, layouts, layout, iconOf, onChange, onSto
           title={`Where is ${product.name} at ${mapFor.name}?`}
           layout={mapFor}
           catalog={catalog}
+          kindIds={productCategoryIds(product)}
           current={(() => {
             const loc = locateProduct(product, mapFor, catalog);
             return loc.kind === 'spot' ? loc.spot.key : undefined;

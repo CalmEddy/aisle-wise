@@ -1757,3 +1757,23 @@ details[open] > summary::before { transform: rotate(90deg); }
 .stock-ghost { font-size: 0.8rem; padding: 4px 10px; min-height: 0; transform: translate(-50%, -170%); }
 .stock-card .cat-chip { flex: none; }
 .stock-card > .muted { flex: 1 1 8rem; }
+.cat-chip-btn.placed { opacity: 0.7; border-style: dashed; }
+.placed-mark { color: var(--accent); font-weight: 800; }
+
+/* The "saved there, are you here?" question: the saved place is grey, where you are is the accent */
+.cue-marker.old .cue-ring { animation: none; stroke: var(--muted); fill: color-mix(in srgb, var(--muted) 20%, transparent); opacity: 0.8; }
+.cue-marker.old .cue-disc { stroke: var(--muted); }
+.cue-caption.question { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; }
+.cue-choices { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.cue-choices .btn { min-height: 40px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cue-choices .btn:first-child { flex: 1 1 auto; }
+.cue-choices .btn.primary { flex: 0 0 auto; }
+.cue-choices .cue-btn { flex: none; }
+.place-row-btn { flex: none; min-height: 40px; padding: 0 10px; gap: 4px; display: inline-flex; align-items: center; font-weight: 700; }
+.kind-row { margin: 6px 0; }
+.kind-row p { margin: 0 0 4px; }
+.home-badge { cursor: pointer; }
+.home-badge circle { fill: var(--accent); stroke: #fff; stroke-width: 0.25; }
+.home-badge text { fill: #fff; font-size: 1.5px; font-weight: 800; pointer-events: none; }
+/* Needs a place: the name keeps its room beside Where? (the filter already says what is missing). */
+.item-entry.needs-place .product-row .where { display: none; }

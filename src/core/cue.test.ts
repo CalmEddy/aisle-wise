@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cueMessage, cueTap, KEEP_RADIUS, KEPT_MS, pickedUpSince } from './cue';
+import { CONFLICT_MS, conflictMessage, conflictTap, cueMessage, cueTap, KEEP_RADIUS, KEPT_MS, pickedUpSince } from './cue';
 
 const cue = { placeId: 'produce', mark: { x: 10, y: 8 } };
 
@@ -43,5 +43,34 @@ describe('how long it stays', () => {
     expect(pickedUpSince(before, ['milk'])).toBe(false);
     expect(pickedUpSince(before, [])).toBe(false);
     expect(pickedUpSince(before, ['milk', 'bread'])).toBe(true);
+  });
+});
+
+describe('the "saved there, are you here?" question', () => {
+  const saved = { placeId: 'aisle3', mark: { x: 6, y: 8 } };
+  const here = { placeId: 'aisle5', mark: { x: 14, y: 8 } };
+  it('tapping the saved marker keeps it, tapping the one where you are moves it', () => {
+    expect(conflictTap(saved, here, { x: 6.5, y: 8 })).toBe('keep');
+    expect(conflictTap(saved, here, { x: 14, y: 8.5 })).toBe('move');
+  });
+  it('tapping either shelf does the same', () => {
+    expect(conflictTap(saved, here, { x: 6, y: 12, placeId: 'aisle3' })).toBe('keep');
+    expect(conflictTap(saved, here, { x: 14, y: 12, placeId: 'aisle5' })).toBe('move');
+  });
+  it('the nearer marker wins when both are close', () => {
+    const close = { placeId: 'b', mark: { x: 8, y: 8 } };
+    expect(conflictTap(saved, close, { x: 7.8, y: 8 })).toBe('move');
+    expect(conflictTap(saved, close, { x: 6.2, y: 8 })).toBe('keep');
+  });
+  it('anywhere else does nothing', () => {
+    expect(conflictTap(saved, here, { x: 25, y: 20 })).toBe('none');
+    expect(conflictTap(saved, here, { x: 25, y: 20, placeId: 'dairy' })).toBe('none');
+  });
+  it('the message names both places and says what to do', () => {
+    expect(conflictMessage({ name: 'Oatmeal', savedLabel: 'Aisle 3', hereLabel: 'Aisle 5' }))
+      .toBe('Oatmeal is in your cart, but it’s saved at Aisle 3. Is it here at Aisle 5?');
+  });
+  it('fades after a while, and then keeps the saved place', () => {
+    expect(CONFLICT_MS).toBeGreaterThanOrEqual(5000);
   });
 });

@@ -383,8 +383,8 @@ test('tap a shelf on the map to place an item', async ({ page }) => {
   await tapDairy();
   await expect(milkSheet).toHaveCount(0);
   const milk = (await saved<{ name: string; categoryId?: string }[]>(page, 'products')).find((p) => p.name === 'Milk')!;
-  const hw2 = (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw');
-  expect(hw2.categories).toEqual(expect.arrayContaining([batteries.categoryId, milk.categoryId]));
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw').categories)
+    .toEqual(expect.arrayContaining([batteries.categoryId, milk.categoryId]));
   ok();
 });
 

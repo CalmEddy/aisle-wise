@@ -49,8 +49,11 @@ import { AisleEditor } from './AisleEditor';
 import { WhereList } from './WhereList';
 import { PlacementCard } from './PlacementCard';
 import { FixPartCard } from './FixPartCard';
-import { CueCaption, CueMarker } from './PlacementCue';
-import { cueTap, KEPT_MS, pickedUpSince, type CueStatus } from '../core/cue';
+import { productCategoryIds } from '../core/productCategories';
+import { chipChoices, placedKeys } from '../core/chips';
+import { areaSpots } from '../core/spots';
+import { ConflictCaption, CueCaption, CueMarker } from './PlacementCue';
+import { CONFLICT_MS, conflictTap, cueTap, KEPT_MS, pickedUpSince, type CueStatus } from '../core/cue';
 import { LabelStyleSheet } from './LabelStyleSheet';
 import { parseLabel, sequenceLabels, type LabelStyle } from '../core/labels';
 import { blockSubject, isBlock, pendingPlacements } from '../core/placement';
@@ -249,7 +252,11 @@ export function ShoppingView(props: Props) {
   const [toast, setToast] = useState<Toast | null>(null);
   /** The placement cue: where an item just went, shown on the map (instead of a box with Change and Undo). */
   type CueTarget = { spotKey?: string; clue?: Clue };
-  const [cue, setCue] = useState<{ itemId: string; name: string; icon?: string; target: CueTarget; snapshot: Toast['snapshot']; status: CueStatus } | null>(null);
+  const [cue, setCue] = useState<{
+    itemId: string; name: string; icon?: string; target: CueTarget; snapshot: Toast['snapshot']; status: CueStatus;
+    /** Put in the cart away from where it's saved: the saved place (grey) and where you are (target) are both shown, and one is picked. */
+    conflict?: { savedKey: string; productId: string };
+  } | null>(null);
   const [picking, setPicking] = useState<{ productId?: string; item?: ListItem; name: string } | null>(null);
   const [menuFor, setMenuFor] = useState<ListItem | null>(null);
   const [note, setNote] = useState<BuildNote | null>(null);
@@ -684,6 +691,24 @@ export function ShoppingView(props: Props) {
     else setNote({ kind: 'shelves', placeId: last, count: r.placeIds.length, filled, snapshot: r.snapshot });
   }
 
+  /** Adds the area being drawn, or one tapped on a numbered spot, with what the chosen chip says it stocks. */
+  function addDraftArea(rect: Rect) {
+    // A chip says what it stocks (and fridge or freezer); a changed name is just a different label.
+    const r = props.build.addArea(rect, areaDraft.label, areaDraft.choice && { categories: areaDraft.choice.categories, temp: areaDraft.choice.temp });
+    setEditingId(r.placeId);
+    const extras = [
+      r.moved ? `Moved ${r.moved} to make room` : '',
+      r.grown ? 'Map grew' : '',
+    ].filter(Boolean).join(' · ');
+    setNote({
+      kind: 'message',
+      text: extras ? `Added “${r.label}”. ${extras}.` : `Added “${r.label}”.`,
+      snapshot: r.snapshot,
+    });
+    setTool('walk');
+  }
+  /** Which department chips are already on the map. */
+  const chipsOnMap = useMemo(() => placedKeys(layout.places, chipChoices(catalog.categories, props.looks)), [layout.places, catalog.categories, props.looks]);
   const ghosts: MapGhost[] = [];
   if (!building && setupKind === 'entrance') {
     for (const [i, f] of DOOR_SPOTS.entries()) {
@@ -746,6 +771,9 @@ export function ShoppingView(props: Props) {
         label: '→',
       });
     }
+  } else if (draftingArea && areaDraft.choice) {
+    // A department is chosen but nothing's drawn: numbered spots on the free floor, tap one to place it.
+    areaSpots(layout).spots.forEach((rect, i) => ghosts.push({ rect, kind: 'next', label: String(i + 1), onTap: () => addDraftArea(rect) }));
   } else if (renumberMode) {
     const order = selectionOrder(layout, renumberMode.ids);
     const seq = sequenceLabels(renumberMode.start || '1', order.length, layout.labels);
@@ -994,6 +1022,15 @@ export function ShoppingView(props: Props) {
       return { snapshot: outcome.snapshot, added: [] };
     }
     const result = props.quickAddTo(targetList, names, mode, targetList === props.lists.current ? hereKey : undefined);
+    if (mode === 'cart' && result.added.length === 1 && result.added[0].itemId && (result.added[0].conflict || result.added[0].savedAt)) {
+      // In the cart where you're standing: show where it went (or ask, if it's saved elsewhere) on the map.
+      const one = result.added[0];
+      const item: ListItem = { id: one.itemId!, name: one.name, productId: one.productId, done: true };
+      const fallback = { added: result.added, mode } as Partial<Toast>;
+      if (one.conflict) showConflict(item, one.conflict, result.snapshot, fallback);
+      else showCue(item, { spotKey: one.savedAt! }, result.snapshot, fallback);
+      return result;
+    }
     if (mode === 'cart') {
       // Put straight in the cart with no place here: quiet-save a clear guess, else ask.
       const unplaced = result.added.filter((a) => {
@@ -1109,7 +1146,7 @@ export function ShoppingView(props: Props) {
    * Shows where an item just went on the map: a marker and a small message. If the map can't show it
    * (hidden, or the map has nothing to put it on yet) the old one-line message is used instead.
    */
-  function showCue(item: ListItem, target: CueTarget, snapshot: Toast['snapshot'], fallback: { note: string; action?: Toast['action'] }) {
+  function showCue(item: ListItem, target: CueTarget, snapshot: Toast['snapshot'], fallback: Partial<Toast>) {
     const spot = cueSpotFor(item, target);
     if (!spot || !mapOpen || building || role !== 'shop') {
       setCue(null);
@@ -1119,8 +1156,30 @@ export function ShoppingView(props: Props) {
     setToast(null);
     setCue({ itemId: item.id, name: item.name, icon: iconOf(item), target, snapshot, status: 'new' });
   }
+  /**
+   * An item was put in the cart away from where it's saved: both places are marked and one is picked (a tap on the map,
+   * or the buttons). If the map can't show it, the old question is used instead.
+   */
+  function showConflict(item: ListItem, conflict: { savedKey: string; hereKey: string }, snapshot: Toast['snapshot'], fallback: Partial<Toast>) {
+    const productId = productFor(item, catalog)?.id;
+    const here = cueSpotFor(item, { spotKey: conflict.hereKey });
+    const saved = cueSpotFor(item, { spotKey: conflict.savedKey });
+    if (!productId || !here || !saved || !mapOpen || building || role !== 'shop') {
+      setCue(null);
+      setToast({ snapshot, added: [], mode: 'list', ...fallback });
+      return;
+    }
+    setToast(null);
+    setCue({ itemId: item.id, name: item.name, icon: iconOf(item), target: { spotKey: conflict.hereKey }, snapshot, status: 'new', conflict: { savedKey: conflict.savedKey, productId } });
+  }
   const cueItem = cue ? items.find((i) => i.id === cue.itemId) : undefined;
   const cueSpot = cue ? cueSpotFor(cueItem, cue.target) : undefined;
+  const cueOldSpot = cue?.conflict ? cueSpotFor(cueItem, { spotKey: cue.conflict.savedKey }) : undefined;
+  /** The answer to the question: it's here (saved here now), or keep where it was. */
+  const answerConflict = (here: boolean) => {
+    if (cue?.conflict && here && cue.target.spotKey) props.setProductLocation(cue.conflict.productId, cue.target.spotKey);
+    setCue(null);
+  };
   /** Keeping it saves nothing (the place was saved when the marker appeared): the marker just settles. */
   const keepCue = () => setCue((c) => (c ? { ...c, status: 'kept' } : c));
   const undoCue = () => { if (!cue) return; props.undo(cue.snapshot); setCue(null); };
@@ -1138,8 +1197,11 @@ export function ShoppingView(props: Props) {
   }
   // Once kept it fades after a moment. Otherwise it stays (so there's time to see it) until the next item is picked up.
   useEffect(() => {
-    if (cue?.status !== 'kept') return;
-    const t = window.setTimeout(() => setCue(null), KEPT_MS);
+    if (!cue) return;
+    // A kept marker fades after a moment, and the "are you here?" question after a while. A plain placement stays
+    // (so there's time to see it) until the next item is picked up.
+    if (!cue.conflict && cue.status !== 'kept') return;
+    const t = window.setTimeout(() => setCue(null), cue.conflict ? CONFLICT_MS : KEPT_MS);
     return () => window.clearTimeout(t);
   }, [cue]);
   /** What was already in the cart when this cue appeared: something more in it means the next item was picked up. */
@@ -1149,7 +1211,7 @@ export function ShoppingView(props: Props) {
   useEffect(() => {
     if (cue && pickedUpSince(cueBase.current, doneIds)) setCue(null);
   }, [cue, doneIds.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (cue && !cueSpot) setCue(null); }, [cue, cueSpot]);
+  useEffect(() => { if (cue && (!cueSpot || (cue.conflict && !cueOldSpot))) setCue(null); }, [cue, cueSpot, cueOldSpot]);
   useEffect(() => { setCue(null); }, [layout.id]);
   /** No place of its own here (none saved or answered): worth a "Where was it?", even if the map has its kind. */
   function needsPlace(item: ListItem) {
@@ -1549,7 +1611,7 @@ export function ShoppingView(props: Props) {
             layout={layout}
             you={mapPreview ? undefined : position}
             view={building ? zoom.rect : undefined}
-            focus={!building && mapStrip ? (cueSpot ? stripFocus(layout, cueSpot.point, position) : changeFocus ? stripFocus(layout, changeFocus.a, changeFocus.b) : stripFocus(layout, position, route[0]?.point)) : undefined}
+            focus={!building && mapStrip ? (cueSpot ? stripFocus(layout, cueSpot.point, cueOldSpot ? cueOldSpot.point : position) : changeFocus ? stripFocus(layout, changeFocus.a, changeFocus.b) : stripFocus(layout, position, route[0]?.point)) : undefined}
             dots={mapPreview ? undefined : mapDots}
             pins={mapPreview ? undefined : pins}
             ghosts={mapPreview ? undefined : ghosts}
@@ -1559,7 +1621,7 @@ export function ShoppingView(props: Props) {
             pendingId={whereBarFor ? placeMap?.pendingId : undefined}
             pendingAt={whereBarFor ? placeMap?.pendingAt : undefined}
             selectedId={editing?.id ?? fixing?.id}
-            changedIds={cueSpot && !building ? [cueSpot.placeId] : undefined}
+            changedIds={cueSpot && !building ? [cueSpot.placeId, ...(cueOldSpot ? [cueOldSpot.placeId] : [])] : undefined}
             onPlaceTap={mapPreview ? (place) => setFixId((id) => (id === place.id ? undefined : place.id)) : undefined}
             selectedAisleId={editingAisle?.id}
             selectedAisleIds={chosenAisles}
@@ -1575,7 +1637,11 @@ export function ShoppingView(props: Props) {
                 : building ? buildTap
                   : (x, y, place) => {
                       // While the cue is showing, a tap on its marker or shelf keeps it, and on another shelf moves the item.
-                      if (cue && cueSpot) {
+                      if (cue?.conflict && cueSpot && cueOldSpot) {
+                        const r = conflictTap({ placeId: cueOldSpot.placeId, mark: cueOldSpot.mark }, { placeId: cueSpot.placeId, mark: cueSpot.mark }, { x, y, placeId: place?.id });
+                        if (r === 'keep') { answerConflict(false); return; }
+                        if (r === 'move') { answerConflict(true); return; }
+                      } else if (cue && cueSpot) {
                         const r = cueTap({ placeId: cueSpot.placeId, mark: cueSpot.mark }, { x, y, placeId: place?.id });
                         if (r === 'keep') { keepCue(); return; }
                         if (r === 'move' && place) { moveCue(place, x, y); return; }
@@ -1638,6 +1704,7 @@ export function ShoppingView(props: Props) {
                   onPointerDown={(e) => beginMapDrag({ mode: 'resize', id: editing.id, start: cellOf(e), orig: editing, snapshot: props.build.snapshot(), moved: false }, e)} />
               );
             })()}
+            {cue && cueOldSpot && !building && <CueMarker mark={cueOldSpot.mark} icon={cue.icon} status="old" />}
             {cue && cueSpot && !building && <CueMarker mark={cueSpot.mark} icon={cue.icon} status={cue.status} />}
             {building && tool === 'walk' && editing?.kind === 'area' && (['nw', 'ne', 'sw', 'se'] as BlockCorner[]).map((corner) => {
               const f = footprint(editing);
@@ -1996,7 +2063,12 @@ export function ShoppingView(props: Props) {
               mapOpen ? (
                 <div className={`map-wrap shop-map${setupKind ? ' setup-map' : ''}`}>
                   {storeMap}
-                  {cue && cueSpot && (
+                  {cue?.conflict && cueSpot && cueOldSpot && (
+                    <ConflictCaption name={cue.name} savedLabel={cueOldSpot.placeLabel} hereLabel={cueSpot.placeLabel}
+                      top={(cueSpot.mark.y + cueOldSpot.mark.y) / 2 > layout.height * 0.55}
+                      onKeep={() => answerConflict(false)} onMove={() => answerConflict(true)} onUndo={undoCue} />
+                  )}
+                  {cue && !cue.conflict && cueSpot && (
                     <CueCaption status={cue.status} name={cue.name} label={cueSpot.label} top={cueSpot.mark.y > layout.height * 0.55} onKeep={keepCue} onUndo={undoCue}
                       onChange={() => { const it = cueItem; setCue(null); if (it) setWhereBarFor(it); }} />
                   )}
@@ -2240,22 +2312,9 @@ export function ShoppingView(props: Props) {
               onPick={areaDraft.pick}
               categories={catalog.categories}
               looks={props.looks}
-              onAdd={() => {
-                if (!areaDraft.rect) return;
-                // A chip says what it stocks (and fridge or freezer); a changed name is just a different label.
-                const r = props.build.addArea(areaDraft.rect, areaDraft.label, areaDraft.choice && { categories: areaDraft.choice.categories, temp: areaDraft.choice.temp });
-                setEditingId(r.placeId);
-                const extras = [
-                  r.moved ? `Moved ${r.moved} to make room` : '',
-                  r.grown ? 'Map grew' : '',
-                ].filter(Boolean).join(' · ');
-                setNote({
-                  kind: 'message',
-                  text: extras ? `Added “${r.label}”. ${extras}.` : `Added “${r.label}”.`,
-                  snapshot: r.snapshot,
-                });
-                setTool('walk');
-              }}
+              placedKeys={chipsOnMap}
+              spotCount={!areaDraft.rect && areaDraft.choice ? areaSpots(layout).spots.length : undefined}
+              onAdd={() => { if (areaDraft.rect) addDraftArea(areaDraft.rect); }}
               onCancel={() => setTool('walk')}
             />
           )}
@@ -2595,6 +2654,7 @@ export function ShoppingView(props: Props) {
           layout={layout}
           catalog={catalog}
           hereKey={hereKey}
+          kindIds={(() => { const product = picking.productId ? catalog.productById.get(picking.productId) : undefined; return product ? productCategoryIds(product) : undefined; })()}
           current={(() => {
             const product = picking.productId ? catalog.productById.get(picking.productId) : undefined;
             const loc = product ? locateProduct(product, layout, catalog) : undefined;

@@ -157,7 +157,8 @@ test('putting an item on a section of another kind offers to make the section it
     await page.mouse.click(p.x, p.y);
   };
   // It opens on the shelf the app guessed (a cereal one): back out to the whole store.
-  await dialog.getByRole('button', { name: 'Whole store' }).click();
+  const whole = dialog.getByRole('button', { name: 'Whole store' });
+  if (await whole.count()) await whole.click();
   await tap(0.5 / was.length); // zooms to the shelf
   await tap(0.5 / was.length);
   await dialog.getByRole('button', { name: 'Save this spot' }).click();
@@ -191,7 +192,8 @@ test('the Items tab picker offers the same: make that section the item’s kind,
   await page.locator('.item-entry .product-row', { hasText: 'Granola bars' }).first().click();
   await page.locator('.item-editor').getByRole('button', { name: 'Map', exact: true }).first().click();
   const dialog = page.getByRole('dialog', { name: /Where is Granola bars/ });
-  await dialog.getByRole('button', { name: 'Whole store' }).click();
+  const whole = dialog.getByRole('button', { name: 'Whole store' });
+  if (await whole.count()) await whole.click();
   const tap = async () => {
     const p = await page.evaluate(([x, y, len, f]) => {
       const svg = document.querySelector('.spot-picker svg.map') as SVGSVGElement;

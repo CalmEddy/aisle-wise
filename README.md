@@ -186,6 +186,13 @@ is a fine start; the number of aisles is under **Adjust**). Then:
   The message has three icon buttons: ✓ keep, ✎ say where it is another way (a
   stand, a wall, where you're standing), ↶ undo. With the map hidden, the old
   one-line message is used instead.
+- **Put in the cart where you're standing** (**Got it** in the Add box while you're in
+  an open area) uses the same marker for where it was saved. If the item is already
+  saved somewhere else, the map shows **both** places, the saved one in grey and where
+  you are in the accent colour, with a small question: **Keep** the saved place, or
+  **It's here**. Tapping a marker (or its area) answers it too. If you don't answer,
+  it fades after about 10 seconds and the saved place stays. Adding to a list just
+  confirms in one line, since the Add box has its own Undo.
 
 ## Fixing the map without the editor
 
@@ -203,6 +210,22 @@ it, an optional group (**help the map for next time**) holds the questions the
 trip raised: where things were, which side Aisle 1 is, the departments. You can
 ignore it. To finish early, open **In the cart** and tap **Finish trip now**:
 anything not bought stays on your list for next time.
+
+## Saying where something is, on the map
+
+The place picker (the **Map** button on an item on the **Items** tab, and **Change
+place on the map** on Shop) now starts from the item's kind:
+
+- The shelves and areas that stock that kind are marked with **numbered badges**
+  (up to six, in reading order). Tap a number to choose it, or tap the map for an
+  exact spot. If the kind lives in more than one place, the picker opens on the
+  whole store so every number is visible.
+- If no shelf stocks the kind yet, it says so. **Another kind…** shows chips for
+  any other kind (its shelves get numbered), for when the item belongs with
+  something else.
+- On the Items tab, **Needs a place** rows have a **Where?** button that opens
+  the picker for the current store without opening the item. Saving takes the
+  item off the list, with Undo.
 
 ## Store layout editor
 
@@ -225,6 +248,12 @@ Open the **Store layout** tab to build your own stores:
   its own chip so it can come off. The order along the shelf is under **Order
   along the shelf** for people who care. The **aisle brush** picks what each side
   stocks the same way (a **Stocks:** button opens the chips).
+- **Add a department without drawing.** In the Area tool, tap a department chip
+  *before* drawing and a few numbered spots appear on the free floor (against the
+  walls, clear of shelves, the door and the checkout). Tap a spot and the area is
+  placed with its label, what it stocks and fridge or freezer; move and resize it
+  after. Chips for kinds already on the map show a ✓, so what's missing stands out.
+  Dragging your own rectangle still works.
 - Tap a shelf or area to choose **what's on it**: an ordered list of
   categories along the shelf (or across the area). Each category's section
   shows on the map in its colour, with its icon.
