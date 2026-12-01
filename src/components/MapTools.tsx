@@ -19,7 +19,9 @@ export interface MapAction {
  * caller wraps the map in a `position: relative` box and passes the map's
  * <svg> and the selection's rectangle in grid squares.
  */
-export function MapTools({ svgRef, anchor, title, rows, viewKey = '' }: {
+export function MapTools({ svgRef, anchor, title, rows, viewKey = '', docked }: {
+  /** Fixed at the top of the map, clear of the selection and its "+" handles, instead of floating beside it. */
+  docked?: boolean;
   svgRef: RefObject<SVGSVGElement>;
   /** Changes when the map is zoomed or panned (so the bar follows). */
   viewKey?: string;
@@ -65,14 +67,16 @@ export function MapTools({ svgRef, anchor, title, rows, viewKey = '' }: {
       const left = Math.max(vis.left, Math.min(vis.right - w, centre - w / 2)) - box.left;
       setPos({ left, top });
     };
+    if (docked) return;
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
   }, [key, svgRef, rows.length, viewKey]);
 
   return (
-    <div ref={bar} className="map-tools" role="toolbar" aria-label={`Change ${title}`}
-      style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden', left: 0, top: 0 }}>
+    <div ref={bar} className={`map-tools${docked ? ' docked' : ''}`} role="toolbar" aria-label={`Change ${title}`}
+      style={docked ? undefined : pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden', left: 0, top: 0 }}>
+      {docked && <span className="map-tools-title">{title}</span>}
       {rows.flat().map((a) => (
         <button key={a.key} type="button" className={`map-tool${a.danger ? ' danger' : ''}`} onClick={a.onClick} disabled={a.disabled}
           aria-label={a.label} title={a.label}>

@@ -80,10 +80,12 @@ test('several lists: make, switch, combine into one (with undo), rename, delete'
   await goTabLists(page);
   await selectSetupList(page, 'Taco night');
   await page.getByRole('button', { name: 'More for Taco night' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
   await page.getByLabel('List name', { exact: true }).fill('Taco Tuesday');
   await page.getByRole('button', { name: 'Save' }).click();
   await selectSetupList(page, 'Weekly staples');
-  await page.getByRole('group', { name: 'Actions for Weekly staples' }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'More for Weekly staples' }).click();
+  await page.getByRole('menuitem', { name: 'Delete…' }).click();
   await page.locator('.list-confirm').getByRole('button', { name: 'Delete' }).click();
   await expect(page.locator('.toast')).toContainText('Deleted');
   await expect(page.locator('.lists-select option').filter({ hasNotText: 'New list' })).toHaveText([
@@ -251,4 +253,40 @@ test('Include other lists on this trip without copying onto the active list', as
   const afterBread = await saved<any[]>(page, 'items');
   expect(afterBread.find((i) => i.id === 'c')?.done).toBe(true);
   expect(afterBread.find((i) => i.id === 'd')?.done).toBe(true);
+});
+
+test('Lists screen: no title or lead line; ⋯ holds Share, Import and Delete; Walk sorts in a store’s walking order', async ({ page }) => {
+  const shelf = (id: string, x: number, categories: string[]) => ({ kind: 'shelf', id, label: id, orientation: 'vertical', x, y: 4, length: 10, categories });
+  const store = (id: string, name: string, cats: string[]) => ({
+    id, name, width: 30, height: 20, entrance: { x: 1, y: 19 }, checkout: { x: 28, y: 19 },
+    places: cats.map((c, i) => shelf(`${id}${i}`, 5 + i * 6, [c])),
+  });
+  await fresh(page, {
+    layouts: [store('s1', 'Left Market', ['produce', 'dairy_eggs']), store('s2', 'Right Market', ['dairy_eggs', 'produce'])],
+    activeLayout: 's1',
+    products: [
+      { id: 'p1', name: 'Apples', categoryId: 'produce_fruits' },
+      { id: 'p2', name: 'Milk', categoryId: 'dairy_milk' },
+    ],
+    items: [
+      { id: 'i1', name: 'Milk', productId: 'p2', done: false },
+      { id: 'i2', name: 'Apples', productId: 'p1', done: false },
+    ],
+  });
+  await goTabLists(page);
+  await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Build lists here')).toHaveCount(0);
+  for (const name of ['Share', 'Import', 'Delete']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /^More for / }).click();
+  await expect(page.getByRole('menuitem', { name: 'Share' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Import' })).toBeVisible();
+  await page.getByRole('button', { name: /^More for / }).click();
+
+  const names = () => page.locator('.lists-manage-items .row-inner .name, .lists-manage-items .item-name').allTextContents();
+  await page.getByRole('radio', { name: /walking order/ }).click();
+  const store1 = page.getByLabel('Store for walking order');
+  await expect(store1).toHaveValue('s1');
+  await expect.poll(async () => (await names()).map((n) => n.trim()).filter((n) => /Apples|Milk/.test(n))).toEqual(['Apples', 'Milk']);
+  await store1.selectOption('s2');
+  await expect.poll(async () => (await names()).map((n) => n.trim()).filter((n) => /Apples|Milk/.test(n))).toEqual(['Milk', 'Apples']);
 });

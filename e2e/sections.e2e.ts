@@ -43,7 +43,7 @@ async function openEditor(page: Page) {
   await fresh(page, store());
   await enterBuildMode(page);
   await tapMap(page, 12, 13);
-  await page.getByRole('toolbar', { name: 'Change Left' }).getByRole('button', { name: /^Sections/ }).click();
+  await page.getByRole('button', { name: 'Sections', exact: true }).click();
   await expect(page.locator('.sec-ed')).toBeVisible();
 }
 
@@ -138,17 +138,17 @@ test('setup checklist: door, aisles drawn, aisles numbered (Show me, Number them
     activeLayout: 's1',
   });
   await enterBuildMode(page);
-  await page.locator('.build-sheet-peek').click();
+  await page.getByRole('button', { name: /^Setup 2 of 4/ }).click();
   const card = page.getByRole('region', { name: 'Set up your store' });
   await expect(card).toContainText('2 of 4');
   await expect(card).toContainText('2 aisles without a number.');
   await expect(card).toContainText('2 shelves or area still empty.');
 
-  // Show me points at the unnumbered aisles on the map, then the sheet closes so they can be seen.
+  // Show me points at the unnumbered aisles on the map, and the card gets out of the way so they can be seen.
   await card.getByRole('button', { name: 'Show me' }).first().click();
   await expect(page.locator('svg.map .map-ghost.lane')).toHaveCount(2);
-  await page.locator('.build-sheet').getByRole('tab', { name: /^Store/ }).click();
-  await expect(page.locator('.build-sheet').getByRole('tab', { name: /^Store/ }).locator('.tab-badge')).toHaveText('2');
+  await expect(page.getByRole('dialog', { name: 'Map settings' })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Setup 2 of 4/ }).click();
 
   // Number them: one change, with Undo.
   await page.getByRole('region', { name: 'Set up your store' }).getByRole('button', { name: 'Number them' }).click();

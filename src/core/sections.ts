@@ -208,7 +208,7 @@ export function sectionOrder(layout: Pick<StoreLayout, 'places' | 'aisles'>): st
 }
 
 /** The place across the aisle from a shelf (the other side), and which side the shelf itself is. */
-export function otherSide(layout: Pick<StoreLayout, 'places' | 'aisles'>, placeId: string): { side: 'left' | 'right'; aisle: string; other?: Place } | undefined {
+export function otherSide(layout: Pick<StoreLayout, 'places' | 'aisles'>, placeId: string): { side: 'left' | 'right'; aisle: string; aisleId: string; other?: Place } | undefined {
   const a = (layout.aisles ?? []).find((x) => x.lo?.includes(placeId) || x.hi?.includes(placeId));
   if (!a) return undefined;
   const side = a.lo?.includes(placeId) ? 'left' : 'right';
@@ -219,6 +219,6 @@ export function otherSide(layout: Pick<StoreLayout, 'places' | 'aisles'>, placeI
   const mine = me ? along(me) : [0, 0];
   const other = ids.map((id) => layout.places.find((p) => p.id === id)).filter((p): p is Place => !!p)
     .sort((p, q) => overlap(along(q), mine) - overlap(along(p), mine))[0];
-  return { side, aisle: a.label, other };
+  return { side, aisle: a.label, aisleId: a.id, other };
 }
 const overlap = (a: number[], b: number[]) => Math.max(0, Math.min(a[1], b[1]) - Math.max(a[0], b[0]));

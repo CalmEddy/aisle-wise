@@ -11,15 +11,18 @@ async function add(page: import('@playwright/test').Page, names: string[]) {
   for (const n of names) { await page.keyboard.type(n); await page.keyboard.press('Enter'); await page.waitForTimeout(80); }
 }
 
-test('List / Map switch: List is the default, Map shows the whole store', async ({ page }) => {
+test('Map switch: the whole map is on by default, and the switch hides and shows it', async ({ page }) => {
   await start(page);
   await add(page, ['milk']);
-  const view = page.getByRole('group', { name: 'View' });
-  await expect(view.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
-  await view.getByRole('button', { name: 'Map' }).click();
-  await expect(view.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
-  await view.getByRole('button', { name: 'List' }).click();
-  await expect(page.locator('.map-wrap svg.map.strip')).toBeVisible();
+  const sw = page.getByRole('switch', { name: 'Map' });
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.map-wrap svg.map')).toBeVisible();
+  await expect(page.locator('.map-wrap svg.map.strip')).toHaveCount(0);
+  await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('.map-wrap svg.map')).toHaveCount(0);
+  await sw.click();
+  await expect(page.locator('.map-wrap svg.map')).toBeVisible();
 });
 
 test('a long list keeps an "Add an item" bar in reach until the add box is on screen', async ({ page }) => {

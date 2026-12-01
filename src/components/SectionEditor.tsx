@@ -11,6 +11,8 @@ import { stocks, type ParentFn } from '../core/taxonomy';
 import type { Category, ListItem, Place, Product, StoreLayout } from '../core/types';
 import type { SectionLook } from '../display';
 import { CategoryPicker } from './CategoryPicker';
+import { ExtendCard } from './ExtendCard';
+import type { Extension } from '../core/extend';
 import { Icon } from './Icon';
 import { StoreMap } from './StoreMap';
 
@@ -29,6 +31,8 @@ export interface SectionChange {
   forget?: string[];
   /** An item saved at a spot on the place. */
   save?: { item: ListItem; key: string };
+  /** The aisle's name, or taking its name off (the shelves stay). */
+  aisle?: { id: string; label?: string; remove?: boolean };
 }
 
 type Tab = 'cats' | 'tools' | 'list' | 'map';
@@ -58,6 +62,10 @@ interface Props {
   onForgetItem: (productId: string) => unknown;
   onUndo: (snapshot: unknown) => void;
   onDone: () => void;
+  /** This shelf seems to run further than the map shows. */
+  due?: Extension;
+  onExtend?: (d: Extension) => void;
+  onKeep?: (d: Extension) => void;
 }
 
 export function SectionEditor(props: Props) {
@@ -73,7 +81,7 @@ export function SectionEditor(props: Props) {
   return <Editor {...props} place={place} />;
 }
 
-function Editor({ layout, place, products, categories, looks, look, parent, listItems, onPlace, onChange, onForgetItem, onUndo, onDone }: Props & { place: Place }) {
+function Editor({ layout, place, products, categories, looks, look, parent, listItems, onPlace, onChange, onForgetItem, onUndo, onDone, due, onExtend, onKeep }: Props & { place: Place }) {
   const order = useMemo(() => sectionOrder(layout), [layout]);
   const [tab, setTab] = useState<Tab | null>('cats');
   const [picked, setPicked] = useState<Source>();
@@ -91,6 +99,8 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const stack = place.own ?? place.categories;
   const groups = useMemo(() => groupStack(stack, parent), [stack, parent]);
   const side = otherSide(layout, place.id);
+  // What the shelf holds from items put there, beyond what was set by hand.
+  const held = Object.entries(place.holds ?? {}).filter(([id]) => !stack.includes(id));
 
   // Where each product saved on this place sits, and whether this place stocks its kind.
   const onShelf = useMemo(() => {
@@ -433,6 +443,15 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         <span>{place.kind === 'shelf' ? 'Shelf label' : 'Area label'}</span>
         <input value={place.baseLabel ?? place.label} onChange={(e) => onChange({ patch: { label: e.target.value } })} />
       </label>
+      {side && (
+        <label className="field">
+          <span>Aisle name (both sides)</span>
+          <span className="sec-ed-aisle">
+            <input value={side.aisle} onChange={(e) => onChange({ aisle: { id: side.aisleId, label: e.target.value } })} placeholder="e.g. Aisle 5" />
+            <button type="button" className="btn" onClick={() => say(`Took the name off “${side.aisle}”. The shelves stay.`, onChange({ aisle: { id: side.aisleId, remove: true } }))}>Remove name</button>
+          </span>
+        </label>
+      )}
       <div className="sec-ed-tools">
         <button type="button" className="btn" onClick={() => { setTab('cats'); say('Drag a category between sections, or tap one and then tap the strip.'); }}>Add a section</button>
         <button type="button" className="btn" disabled={sel === undefined} onClick={() => {
@@ -457,6 +476,20 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
           ))}
         </div>
       </div>
+      {held.length > 0 && (
+        <div className="field">
+          <span>Also holds, from items put here</span>
+          <ul className="holds-list">
+            {held.map(([id, n]) => (
+              <li key={id}>
+                <span>{iconOf(id)} {nameOf(id)} <span className="muted small">({n} item{n === 1 ? '' : 's'})</span></span>
+                <button type="button" className="btn small" aria-label={`Make ${nameOf(id)} a section`} onClick={() => say(`${nameOf(id)} is now a section.`, onChange({ patch: patchFor(place, [...stack, id]) as Partial<Place> }))}>Make a section</button>
+                <button type="button" className="icon" aria-label={`Not here: ${nameOf(id)}`} onClick={() => say(`${nameOf(id)} won’t be learned here.`, onChange({ patch: { hides: [...(place.hides ?? []).filter((h) => h !== id), id] } }))}><Icon name="x" /></button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {place.kind === 'shelf' && (
         <div className="field">
           <span>Stocked from</span>
@@ -536,6 +569,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         </div>
       )}
       <div className="sec-ed-stage">
+        {due && onExtend && onKeep && <ExtendCard compact due={due} onExtend={() => onExtend(due)} onKeep={() => onKeep(due)} />}
         {strip}
         <p className={`sec-ed-hint${hint ? (hint.ok ? ' live' : ' warn') : ''}`} role="status" aria-live="polite">{hintText}</p>
         {loose.length > 0 && (

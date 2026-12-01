@@ -1,25 +1,34 @@
 import { expect, test, type Page } from '@playwright/test';
-import { cornerStore, dragMap, emptyMap, enterBuildMode, fresh, noPageErrors, saved, tapMap } from './helpers';
+import { cornerStore, dragMap, emptyMap, enterBuildMode, fresh, goTab, noPageErrors, saved, tapMap } from './helpers';
 
 const layout = async (page: Page, name?: string) => {
   const all = await saved<any[]>(page, 'layouts');
   return name ? all.find((l) => l.name.startsWith(name)) : all[0];
 };
 
-/** Opens the editor's bottom sheet on a tab ('Store', 'List'), or on the current tool/selection. */
-async function openSheet(page: Page, tab?: string) {
-  if (tab) await page.locator('.build-sheet').getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
-  else await page.locator('.build-sheet-peek').click();
+/** Opens the editor's bottom sheet (draw tools only; other times the bottom is a one-line bar). */
+async function openSheet(page: Page) {
+  await page.locator('.build-sheet-peek').click();
+}
+
+/** The Sections tool on the left toolbar: opens the selected shelf, area or aisle in the Section Editor. */
+async function openSections(page: Page) {
+  await page.getByRole('button', { name: 'Sections', exact: true }).click();
+  await expect(page.locator('.sec-ed')).toBeVisible();
+}
+
+/** A new store, made from the Stores screen's store card (the typical map), then opened in the editor. */
+async function newStoreFromCard(page: Page) {
+  await goTab(page, 'Stores');
+  await page.getByRole('region', { name: 'Store details' }).getByRole('button', { name: 'New store' }).click();
 }
 
 async function blankStore(page: Page) {
   await fresh(page);
-  await enterBuildMode(page);
-  await openSheet(page, 'Store');
-  await page.locator('.store-settings summary').click();
-  await page.getByRole('button', { name: 'New store' }).click();
+  await newStoreFromCard(page);
   await page.getByRole('button', { name: 'Create typical store' }).click();
   await emptyMap(page, 'New store');
+  await enterBuildMode(page);
   // Dismiss any toast without waiting the full test timeout if it's covered.
   await page.locator('.toast .icon').click({ timeout: 1000 }).catch(() => {});
   await expect(page.getByRole('region', { name: 'Edit map' })).toBeVisible();
@@ -52,23 +61,25 @@ test('a shelf can be a fridge or freezer, shown on the map', async ({ page }) =>
   await fresh(page);
   await enterBuildMode(page);
   await page.locator('svg.map g.place.shelf').nth(3).click({ force: true });
-  await openSheet(page);
-  await page.getByRole('button', { name: 'Freezer', exact: true }).click();
+  await openSections(page);
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Tools' }).click();
+  await page.getByRole('group', { name: 'Kept' }).getByRole('button', { name: /Freezer/ }).click();
+  await page.getByRole('region', { name: 'Sections' }).getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('svg.map g.place.shelf.frozen')).toHaveCount(1);
   expect((await layout(page)).places.filter((p: any) => p.temp === 'frozen')).toHaveLength(1);
 });
 
-test('aisle labels: tap to edit, rename, remove with undo', async ({ page }) => {
+test('aisle name: tap an aisle, open Sections, rename it, take the name off with undo', async ({ page }) => {
   await fresh(page, cornerStore());
   await enterBuildMode(page);
   await page.locator('svg.map .aisle-label', { hasText: /AISLE 3/i }).locator('text').first().click({ force: true });
-  await openSheet(page);
-  await expect(page.locator('.aisle-edit h3')).toHaveText('Aisle label');
-  await page.locator('.aisle-edit input').fill('Breakfast aisle');
+  await openSections(page);
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Tools' }).click();
+  await page.getByLabel('Aisle name (both sides)').fill('Breakfast aisle');
   await expect(page.locator('.aisle-label text', { hasText: 'Breakfast aisle' })).toHaveCount(1);
-  await page.getByRole('button', { name: 'Remove label' }).click();
+  await page.getByRole('button', { name: 'Remove name' }).click();
   await expect(page.locator('.aisle-label text', { hasText: 'Breakfast aisle' })).toHaveCount(0);
-  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await page.locator('.sec-ed-toast').getByRole('button', { name: 'Undo' }).click();
   await expect(page.locator('.aisle-label text', { hasText: 'Breakfast aisle' })).toHaveCount(1);
 });
 
@@ -87,15 +98,13 @@ test('a narrow aisle: tapping its floor selects the aisle, not the shelf beside 
   await enterBuildMode(page);
   await tapMap(page, 13, 13);
   await expect(page.locator('svg.map .aisle-sign.selected')).toHaveCount(1);
-  await openSheet(page);
-  await expect(page.locator('.aisle-edit h3')).toHaveText('Aisle label');
   // The shelf itself still selects as a shelf.
   await tapMap(page, 12, 13);
-  await expect(page.locator('.aisle-edit')).toHaveCount(0);
-  await expect(page.locator('.build-edit h3')).toContainText('Cereal');
+  await expect(page.locator('svg.map .aisle-sign.selected')).toHaveCount(0);
+  await expect(page.locator('svg.map g.place.selected')).toHaveCount(1);
   // Tapping the sign selects the aisle again.
   await page.locator('svg.map .aisle-sign text').first().click({ force: true });
-  await expect(page.locator('.aisle-edit h3')).toHaveText('Aisle label');
+  await expect(page.locator('svg.map .aisle-sign.selected')).toHaveCount(1);
   // The aisle now knows its shelves by id.
   const a = (await layout(page)).aisles[0];
   expect(a.lo).toEqual(['L']);
@@ -145,8 +154,8 @@ test('selecting an aisle selects its shelves; delete removes them', async ({ pag
   await expect(page.locator('.aisle-group-outline')).toHaveCount(1);
   const tools = page.getByRole('toolbar', { name: 'Change Aisle 1' });
   await expect(tools).toBeVisible();
-  // Palette: turn, sections and delete.
-  await expect(tools.getByRole('button')).toHaveCount(3);
+  // Palette: turn and delete (Sections is on the left toolbar).
+  await expect(tools.getByRole('button')).toHaveCount(2);
   await tools.getByRole('button', { name: 'Delete aisle and shelves' }).click();
   const l = await layout(page);
   expect(l.aisles).toHaveLength(0);
@@ -156,10 +165,11 @@ test('selecting an aisle selects its shelves; delete removes them', async ({ pag
 test('cut aisles: a cross aisle with new numbers, then renumber', async ({ page }) => {
   await fresh(page, cornerStore());
   await enterBuildMode(page);
-  // The main five tools show first; the rest are under "More tools" (remembered).
-  await expect(page.locator('.tool-icons .chip:not(.more-tools)')).toHaveCount(5);
+  // The main seven tools show first; the rest are under "More tools" (remembered).
+  await expect(page.locator('.tool-icons .chip:not(.more-tools)')).toHaveCount(7);
   await page.getByRole('button', { name: 'More tools' }).click();
   await expect(page.locator('.tool-icons .chip:not(.more-tools)')).toHaveCount(10);
+  await expect(page.getByRole('button', { name: 'Shelf ↕' })).toHaveCount(0);
   expect((await saved<any>(page, 'display')).buildMoreTools).toBe(true);
   await page.getByRole('button', { name: 'Cut aisles' }).click();
   const l0 = await layout(page);
@@ -177,7 +187,11 @@ test('cut aisles: a cross aisle with new numbers, then renumber', async ({ page 
   expect(l.aisles.length).toBe(aisleHit === 5 ? 10 : 9);
   // Rename one, then renumber all.
   await page.locator('svg.map .aisle-label', { hasText: /AISLE 7/i }).locator('text').first().click({ force: true });
-  await page.locator('.aisle-edit input').fill('Aisle 42');
+  await openSections(page);
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Tools' }).click();
+  await page.getByLabel('Aisle name (both sides)').fill('Aisle 42');
+  await page.getByRole('region', { name: 'Sections' }).getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Map settings' }).click();
   await page.getByRole('button', { name: 'Renumber all aisles' }).click();
   l = await layout(page);
   expect(l.aisles.map((a: any) => a.label)).not.toContain('Aisle 42');
@@ -269,7 +283,7 @@ test('dragging a shelf away from its aisle widens the aisle; resize handle lengt
   expect(l.places.find((p: any) => p.id === 'a1').length).toBeGreaterThanOrEqual(10);
 });
 
-test('the editor: map fills the screen, zoom, list in the sheet, undo in the top bar', async ({ page }) => {
+test('the editor: map fills the screen, zoom, undo in the top bar, one-line bar at the bottom', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page, threeAisles());
   await enterBuildMode(page);
@@ -290,9 +304,9 @@ test('the editor: map fills the screen, zoom, list in the sheet, undo in the top
   expect((await layout(page)).places).toHaveLength(5);
   await page.locator('.build-top').getByRole('button', { name: 'Undo' }).click();
   expect((await layout(page)).places).toHaveLength(6);
-  // The list is a tab of the sheet.
-  await page.locator('.build-sheet').getByRole('tab', { name: /^List/ }).click();
-  await expect(page.locator('.build-sheet-body main')).toBeVisible();
+  // The bottom is a one-line bar (no tabs): the shelf's contents are in Sections.
+  await expect(page.locator('.build-sheet')).toHaveCount(0);
+  await expect(page.locator('.build-bar')).toBeVisible();
   // Done leaves the editor.
   await page.locator('.build-top').getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('.build-screen')).toHaveCount(0);
@@ -403,13 +417,10 @@ test('pieces side by side on a wall: dragging one onto another swaps along the l
   ok();
 });
 
-test('a new store in the editor starts from a default map too', async ({ page }) => {
+test('a new store from the store card starts from a default map too', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page);
-  await enterBuildMode(page);
-  await openSheet(page, 'Store');
-  await page.locator('.store-settings summary').click();
-  await page.getByRole('button', { name: 'New store' }).click();
+  await newStoreFromCard(page);
   const sheet = page.getByRole('dialog', { name: 'Start the map' });
   await sheet.getByRole('radio', { name: /Hard discount|Discount/ }).click();
   await sheet.getByText('Adjust', { exact: true }).click();
@@ -504,42 +515,21 @@ test('Stores tab is a normal screen: the map as a picture, the editor only on Ed
 });
 
 
-test('a shelf: tap chips to say what is on it, tap again to take it off; cold kinds set the fridge or freezer', async ({ page }) => {
+test('Sections: tap a category, then the strip, to say what is on a shelf; cold kinds set the freezer', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page);
   await enterBuildMode(page);
   await page.locator('svg.map g.place.shelf').nth(3).click({ force: true });
-  await openSheet(page);
-  const panel = page.locator('.build-sheet');
-  const state = async () => {
-    const l = await layout(page);
-    return l.places.filter((p: any) => p.kind === 'shelf' && p.categories.includes('snacks'));
-  };
-  const had = (await state()).length;
-  await panel.getByRole('group', { name: 'Categories' }).getByRole('button', { name: /Snacks/ }).click();
-  expect((await state()).length).toBe(had + 1);
-  const chip = panel.getByRole('group', { name: 'Categories' }).getByRole('button', { name: /Snacks/ });
-  await expect(chip).toHaveAttribute('aria-pressed', 'true');
-  // Floral stocks nothing, so it isn't offered for saying what's on a shelf.
-  await expect(panel.getByRole('button', { name: /Floral/ })).toHaveCount(0);
-  // A cold kind sets fridge or freezer too.
-  await panel.getByRole('group', { name: 'Categories' }).getByRole('button', { name: /Frozen/ }).click();
-  expect((await layout(page)).places.filter((p: any) => p.temp === 'frozen')).toHaveLength(1);
-  // Tap again: off.
-  await chip.click();
-  expect((await state()).length).toBe(had);
-  await expect(chip).toHaveAttribute('aria-pressed', 'false');
-  ok();
-});
-
-test('a selected shelf has a What’s here? button on the map that opens the chips', async ({ page }) => {
-  const ok = noPageErrors(page);
-  await fresh(page);
-  await enterBuildMode(page);
-  await page.locator('svg.map g.place.shelf').nth(3).click({ force: true });
-  const bar = page.getByRole('toolbar', { name: /^Change / });
-  await bar.getByRole('button', { name: /^What’s here\?/ }).click();
-  await expect(page.locator('.build-sheet').getByRole('group', { name: 'Categories' })).toBeVisible();
+  await openSections(page);
+  const snacks = () => layout(page).then((l) => l.places.filter((p: any) => p.kind === 'shelf' && p.categories.includes('snacks')).length);
+  const had = await snacks();
+  await page.locator('[data-src="cat:snacks"]').click();
+  await page.locator('.sec-ed-strip-wrap [data-gap]').last().click();
+  await expect.poll(snacks).toBe(had + 1);
+  // A cold kind sets the freezer too.
+  await page.locator('[data-src="cat:frozen"]').click();
+  await page.locator('.sec-ed-strip-wrap [data-gap]').last().click();
+  await expect.poll(async () => (await layout(page)).places.filter((p: any) => p.temp === 'frozen').length).toBe(1);
   ok();
 });
 
