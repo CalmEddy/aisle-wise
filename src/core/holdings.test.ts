@@ -96,10 +96,17 @@ describe('sections sized from where things were found', () => {
     expect(r.kind === 'spot' && r.spot.point.y).toBe(3); // 0.15 of the way along a 10-square shelf from y 2
   });
 
-  it('one kind it holds goes in between, where its things are', () => {
+  it('on a shelf stocked by hand, a kind put there is held (found there) but is not a section: it is a chip', () => {
     const ps = [found('Milk', 'dairy_milk', 0.9), found('Cheddar', 'cheese_block', 0.5)];
     const w = withHoldings(wall(['meat_beef', 'dairy_milk']), ps).places[0];
-    expect(w.categories).toEqual(['meat_beef', 'cheese_block', 'dairy_milk']);
+    expect(w.categories).toEqual(['meat_beef', 'dairy_milk']);
+    expect(w.holds?.cheese_block).toBe(1);
+  });
+
+  it('on a place the map built from answers, a kind put there still goes in between, where its things are', () => {
+    const ps = [found('Milk', 'dairy_milk', 0.9), found('Cheddar', 'cheese_block', 0.5)].map((p) => ({ ...p, locations: { s: exactKey('g-w', { u: p.locations!.s.endsWith('0.9,0.5') ? 0.9 : 0.5, v: 0.5 }) } }));
+    const l = layout([{ ...shelf('g-w', 'Back wall', 2, ['meat_beef', 'dairy_milk']), length: 10 } as Place]);
+    expect(withHoldings(l, ps).places[0].categories).toEqual(['meat_beef', 'cheese_block', 'dairy_milk']);
   });
 
   it('where things were found doesn’t fit the order set by hand: equal shares, in that order', () => {

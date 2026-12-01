@@ -10,7 +10,7 @@ import { addCategory, productCategoryIds, removeCategory, withCategories } from 
 import { bestPrice, clearStorePrice, priceAt, priceCue, setStorePrice } from '../core/prices';
 import type { Category, ListItem, Place, Product, StoreLayout } from '../core/types';
 import { withHoldings } from '../core/holdings';
-import { restockOffer, strandedOn } from '../core/stock';
+import { restockOffer } from '../core/stock';
 import { resolveItemsGroupByCategory, resolveItemsSort, type Display } from '../display';
 import { autoWhereText, whereText } from './whereText';
 import { SpotPicker } from './SpotPicker';
@@ -944,7 +944,7 @@ function ItemEditor({ product, catalog, layouts, layout, iconOf, onChange, onSto
     onChange((p) => setStorePrice(p, l.id, next), `${product.name}: ${formatPrice(next)} at ${l.name}.`);
   };
 
-  /** Saved on a section of another kind ("cereal" on the canned soup): the offer to make that section its kind. */
+  /** Saved on a section of another kind ("cereal" on the canned soup): the offer to add a section of its kind beside it. */
   const restockFor = (l: StoreLayout, key: string) => {
     if (!key) return undefined;
     const shown = withHoldings(l, catalog.products, new Map(catalog.categories.map((c) => [c.id, c.name])));
@@ -953,12 +953,11 @@ function ItemEditor({ product, catalog, layouts, layout, iconOf, onChange, onSto
     if (!place || !offer) return undefined;
     const kind = catalog.categoryById.get(product.categoryId!)?.name ?? 'this kind';
     const was = catalog.categoryById.get(offer.was)?.name ?? 'something else';
-    const forget = strandedOn(l.id, place, offer.patch.categories, catalog.products, catalog.parentFn).map((x) => x.id);
     return {
-      text: `${product.name} is ${kind}, not ${was}.`,
+      text: `${product.name} is ${kind}, shelved with ${was}.`,
       action: {
-        label: `Make it ${kind}`,
-        run: () => onStock(l.id, { [place.id]: offer.patch }, forget, `${place.label || 'That part'}: ${kind} replaces ${was}.`),
+        label: 'Make it a section',
+        run: () => onStock(l.id, { [place.id]: offer.patch }, [], `${place.label || 'That part'}: ${kind} added beside ${was}.`),
       },
     };
   };

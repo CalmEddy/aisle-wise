@@ -123,3 +123,43 @@ test('section editor list: search stays at the top; items whose kind is on this 
   await page.getByRole('button', { name: 'Clear search' }).click();
   await expect(page.locator('.sec-ed-grab b')).toHaveCount(2);
 });
+
+test('setup checklist: door, aisles drawn, aisles numbered (Show me, Number them, Undo), shelves stocked (Stock them)', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await fresh(page, {
+    layouts: [{
+      id: 's1', name: 'Lone', width: 30, height: 30, entrance: { x: 1, y: 29 }, checkout: { x: 15, y: 29 },
+      places: [
+        { kind: 'shelf', id: 'A', label: 'A', orientation: 'vertical', x: 10, y: 8, length: 10, categories: ['produce'] },
+        { kind: 'shelf', id: 'B', label: 'B', orientation: 'vertical', x: 13, y: 8, length: 10, categories: [] },
+        { kind: 'shelf', id: 'C', label: 'C', orientation: 'vertical', x: 16, y: 8, length: 10, categories: [] },
+      ],
+    }],
+    activeLayout: 's1',
+  });
+  await enterBuildMode(page);
+  await page.locator('.build-sheet-peek').click();
+  const card = page.getByRole('region', { name: 'Set up your store' });
+  await expect(card).toContainText('2 of 4');
+  await expect(card).toContainText('2 aisles without a number.');
+  await expect(card).toContainText('2 shelves or area still empty.');
+
+  // Show me points at the unnumbered aisles on the map, then the sheet closes so they can be seen.
+  await card.getByRole('button', { name: 'Show me' }).first().click();
+  await expect(page.locator('svg.map .map-ghost.lane')).toHaveCount(2);
+  await page.locator('.build-sheet').getByRole('tab', { name: /^Store/ }).click();
+  await expect(page.locator('.build-sheet').getByRole('tab', { name: /^Store/ }).locator('.tab-badge')).toHaveText('2');
+
+  // Number them: one change, with Undo.
+  await page.getByRole('region', { name: 'Set up your store' }).getByRole('button', { name: 'Number them' }).click();
+  expect(((await saved<any[]>(page, 'layouts'))[0].aisles as any[]).map((a) => a.label)).toEqual(['Aisle 1', 'Aisle 2']);
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  expect((await saved<any[]>(page, 'layouts'))[0].aisles ?? []).toHaveLength(0);
+  await page.getByRole('region', { name: 'Set up your store' }).getByRole('button', { name: 'Number them' }).click();
+  await expect(page.getByRole('region', { name: 'Set up your store' })).toContainText('3 of 4');
+
+  // Stock them opens the Section Editor on the first empty shelf.
+  await page.getByRole('region', { name: 'Set up your store' }).getByRole('button', { name: 'Stock them' }).click();
+  await expect(page.locator('.sec-ed')).toBeVisible();
+  ok();
+});

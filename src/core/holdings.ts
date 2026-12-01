@@ -44,6 +44,21 @@ export function holdingsOf(layout: StoreLayout, products: readonly Product[]): M
   return out;
 }
 
+/** Kind → how many items of it are saved at an exact spot there (put on a section), per place. */
+function exactHoldings(layout: StoreLayout, products: readonly Product[]): Map<string, Record<string, number>> {
+  const out = new Map<string, Record<string, number>>();
+  const ids = new Set(layout.places.map((p) => p.id));
+  for (const p of products) {
+    const key = p.locations?.[layout.id];
+    const exact = key && p.categoryId ? parseExactKey(key) : undefined;
+    if (!exact || !p.categoryId || !ids.has(exact.placeId)) continue;
+    const rec = out.get(exact.placeId) ?? {};
+    rec[p.categoryId] = (rec[p.categoryId] ?? 0) + 1;
+    out.set(exact.placeId, rec);
+  }
+  return out;
+}
+
 /** How far along each place (0–1) the things saved there exactly were found, by category. */
 function foundAlong(layout: StoreLayout, products: readonly Product[]): Map<string, Map<string, number[]>> {
   const out = new Map<string, Map<string, number[]>>();
@@ -114,6 +129,7 @@ function sectionsOf(own: string[], learned: string[], found?: Map<string, number
  */
 export function withHoldings(layout: StoreLayout, products: readonly Product[], names?: ReadonlyMap<string, string>): StoreLayout {
   const held = holdingsOf(layout, products);
+  const exactHeld = exactHoldings(layout, products);
   const along = foundAlong(layout, products);
   const nameOf = (id: string) => names?.get(id) ?? TAXONOMY_NAMES.get(id);
   return {
@@ -125,8 +141,14 @@ export function withHoldings(layout: StoreLayout, products: readonly Product[], 
       const holds: Record<string, number> = {};
       const base = place.id.startsWith('g-') ? BUILT : SET_BY_HAND;
       for (const c of own) holds[c] = Math.max(base, counts[c] ?? 0);
-      const learned = Object.entries(counts).filter(([k]) => !hides.has(k) && !own.includes(k)).sort((a, b) => b[1] - a[1]);
-      for (const [k, n] of learned) holds[k] = n;
+      const others = Object.entries(counts).filter(([k]) => !hides.has(k) && !own.includes(k)).sort((a, b) => b[1] - a[1]);
+      for (const [k, n] of others) holds[k] = n;
+      // On a place stocked by hand, things saved at a spot that its sections don't cover are shelved out of place: they
+      // count for where their kind is found, but don't make a section (the editor shows them as chips; "Keep" makes one).
+      // Places the map built from answers keep learning sections from items.
+      const exact = exactHeld.get(place.id) ?? {};
+      const byHand = !place.id.startsWith('g-') && own.length > 0;
+      const learned = others.filter(([k, n]) => !(byHand && (exact[k] ?? 0) >= n));
       const { order: categories, sections } = sectionsOf(own, learned.map(([k]) => k), along.get(place.id));
       // The main category: the one with the most weight (as a category: "International", not "Asian").
       const main = Object.entries(holds).sort((a, b) => b[1] - a[1])[0]?.[0];

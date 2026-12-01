@@ -29,7 +29,7 @@ import { Floor } from './core/floor';
 import { hasOldAisles, migrateToShelves } from './core/migrate';
 import { areaHere, moveHere, nextLabel, pickUp, rekeyResized, step, turnPair, turnShelf, type BuildAction, type BuildChoice, type Direction, type ExtendCandidate, type SideOption } from './core/build';
 import { DEFAULT_BRUSH, paintStep, type Brush } from './core/brush';
-import { addAisle, clipAisles, syncAisles, removeAisle, renameAisle, selectionIn, deleteAisles, moveAisles, moveShelf, turnAisles } from './core/aisles';
+import { addAisle, clipAisles, numberWalkways, syncAisles, removeAisle, renameAisle, selectionIn, deleteAisles, moveAisles, moveShelf, turnAisles } from './core/aisles';
 import { addPurchases, purchasesFromCart, type Purchase } from './core/purchases';
 import { recordPick, startTrip, TRIP_GAP, unrecordPick, type Trip } from './core/trips';
 import { parseAmount } from './core/items';
@@ -890,9 +890,16 @@ export default function App() {
 
   /** Puts the entrance or checkout on a square of the map (the tapped one, or where it was dragged). */
   function markAt(which: 'entrance' | 'checkout', at: Point) {
-    setLayouts((prev) => prev.map((l) => (l.id === layout.id
-      ? keepEdits(l, { ...l, [which]: { x: clamp(at.x, 0, l.width - 1), y: clamp(at.y, 0, l.height - 1) } })
-      : l)));
+    setLayouts((prev) => prev.map((l) => {
+      if (l.id !== layout.id) return l;
+      const moved = keepEdits(l, { ...l, [which]: { x: clamp(at.x, 0, l.width - 1), y: clamp(at.y, 0, l.height - 1) } });
+      // Setting the door by hand answers the first-time door step.
+      if (which === 'entrance' && moved.gen?.setup === 'entrance') {
+        const { setup: _s, ...gen } = moved.gen;
+        return { ...moved, gen };
+      }
+      return moved;
+    }));
   }
 
   // ---- Aisle labels ----
@@ -902,6 +909,12 @@ export default function App() {
       const r = addAisle(layout, rect, label);
       replaceLayout(r.layout);
       return { id: r.aisle.id, snapshot };
+    },
+    /** Labels each walkway "Aisle N", in order, as one change. */
+    numberAll(rects: Rect[]): Snapshot {
+      const snapshot = snapshotNow();
+      replaceLayout(numberWalkways(layout, rects));
+      return snapshot;
     },
     rename(id: string, label: string) {
       replaceLayout(renameAisle(layout, id, label));

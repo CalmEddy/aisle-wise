@@ -162,10 +162,11 @@ test('putting an item on a section of another kind offers to make the section it
   await tap(0.5 / was.length); // zooms to the shelf
   await tap(0.5 / was.length);
   await dialog.getByRole('button', { name: 'Save this spot' }).click();
-  await expect(page.locator('.toast')).toContainText(/Cheerios is .+, not /);
+  await expect(page.locator('.toast')).toContainText(/Cheerios is .+, shelved with /);
   await page.locator('.toast').getByRole('button', { name: /^Make it / }).click();
-  await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories[0]).not.toBe(was[0]);
-  await expect(page.locator('.toast')).toContainText(/replaces/);
+  await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories.length).toBe(was.length + 1);
+  expect((await corner(page)).places.find((p: any) => p.id === shelf.id).categories[0]).toBe(was[0]);
+  await expect(page.locator('.toast')).toContainText(/added beside/);
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories).toEqual(was);
   ok();
@@ -207,10 +208,10 @@ test('the Items tab picker offers the same: make that section the item’s kind,
   };
   await tap();
   await dialog.getByRole('button', { name: 'Save this spot' }).click();
-  await expect(page.locator('.toast')).toContainText(/Granola bars is .+, not /);
+  await expect(page.locator('.toast')).toContainText(/Granola bars is .+, shelved with /);
   await page.locator('.toast').getByRole('button', { name: /^Make it / }).click();
-  await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories[0]).toBe('breakfast_bars');
-  await expect(page.locator('.toast')).toContainText(/replaces/);
+  await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories[1]).toBe('breakfast_bars');
+  await expect(page.locator('.toast')).toContainText(/added beside/);
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories).toEqual(was);
   ok();

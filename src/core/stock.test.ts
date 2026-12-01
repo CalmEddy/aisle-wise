@@ -121,10 +121,10 @@ describe('what the stack means for items', () => {
 
 describe('offering to restock when an item is put on a section of another kind', () => {
   const a = shelf('a', ['canned_soup_broth', 'pasta_rice_grains']);
-  it('offers to make the section under an exact spot the item’s kind', () => {
+  it('offers to add a section of the item’s kind beside the one under an exact spot, keeping that one', () => {
     const offer = restockOffer(a, exactKey('a', { u: 0.2, v: 0.5 }), 'breakfast_cereal_sub');
     expect(offer).toMatchObject({ index: 0, was: 'canned_soup_broth' });
-    expect(offer!.patch.categories).toEqual(['breakfast_cereal_sub', 'pasta_rice_grains']);
+    expect(offer!.patch.categories).toEqual(['canned_soup_broth', 'breakfast_cereal_sub', 'pasta_rice_grains']);
   });
   it('says nothing for a kind the place stocks, a spot that is not exact, or an item with no kind', () => {
     expect(restockOffer(a, exactKey('a', { u: 0.2, v: 0.5 }), 'canned_soup_broth')).toBeUndefined();
