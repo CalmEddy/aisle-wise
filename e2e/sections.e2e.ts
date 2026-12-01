@@ -107,3 +107,19 @@ test('section editor: an item dropped in a gap starts a section of its kind', as
   await expect(page.locator('[data-sec="2"] .sec-ed-chip')).toHaveText(['Milk']);
   expect((await saved<any[]>(page, 'layouts'))[0].places[0].categories).toEqual(['produce', 'meat_pork', 'dairy_milk']);
 });
+
+test('section editor list: search stays at the top; items whose kind is on this shelf are outlined and last', async ({ page }) => {
+  await openEditor(page);
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'List' }).click();
+  // Pork chops (meat_pork) is on this shelf; Whole milk is not. The outlined one comes last.
+  await expect(page.locator('.sec-ed-grab b')).toHaveText(['Whole milk', 'Pork chops']);
+  await expect(page.locator('.sec-ed-grab.here b')).toHaveText(['Pork chops']);
+  const search = page.getByRole('searchbox', { name: 'Search your list' });
+  await expect(search).toBeVisible();
+  await search.fill('mil');
+  await expect(page.locator('.sec-ed-grab b')).toHaveText(['Whole milk']);
+  await search.fill('zzz');
+  await expect(page.getByText('No items match')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(page.locator('.sec-ed-grab b')).toHaveCount(2);
+});

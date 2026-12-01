@@ -82,6 +82,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const [more, setMore] = useState<string>();
   const [toast, setToast] = useState<{ text: string; snapshot?: unknown }>();
   const [hint, setHint] = useState<{ text: string; ok: boolean }>();
+  const [query, setQuery] = useState('');
 
   const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? 'Deleted category';
   const colorOf = (id: string) => looks.get(parent(id) ?? id)?.color ?? looks.get(id)?.color;
@@ -390,6 +391,15 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     return text;
   };
 
+  // The list: what still needs a place first; items whose kind is on this shelf (outlined in its colour) last.
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return listItems
+      .map((it) => ({ it, here: !!it.categoryId && groups.some((g) => stocks(g.ids, it.categoryId!, parent)) }))
+      .filter((r) => !q || r.it.item.name.toLowerCase().includes(q))
+      .sort((a, b) => Number(a.here) - Number(b.here));
+  }, [listItems, groups, parent, query]);
+
   const drawer = tab === 'cats' ? (
     <div className="sec-ed-body" role="tabpanel" aria-label="Categories" onPointerDown={press$}>
       <CategoryPicker
@@ -462,15 +472,23 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     </div>
   ) : tab === 'list' ? (
     <div className="sec-ed-body" role="tabpanel" aria-label="List" onPointerDown={press$}>
+      <div className="sec-ed-search">
+        <Icon name="search" />
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your list" aria-label="Search your list" />
+        {query && <button type="button" className="icon" aria-label="Clear search" onClick={() => setQuery('')}><Icon name="x" /></button>}
+      </div>
       {listItems.length === 0 && <p className="muted small">Nothing on the list.</p>}
+      {listItems.length > 0 && rows.length === 0 && <p className="muted small">No items match “{query}”.</p>}
       <ul className="sec-ed-items">
-        {listItems.map((it) => {
+        {rows.map(({ it, here }) => {
           const where = savedWhere(it);
           const src: Source = { kind: 'item', itemId: it.item.id };
+          const top = it.categoryId ? parent(it.categoryId) ?? it.categoryId : undefined;
           return (
             <li key={it.item.id}>
               <input type="checkbox" disabled aria-label={`${it.item.name}: items are not checked off from this screen`} title="Items are not put in the cart from this screen" />
-              <button type="button" className={`sec-ed-grab${same(picked, src) ? ' picked' : ''}`} data-src={`item:${it.item.id}`} aria-pressed={same(picked, src)}>
+              <button type="button" className={`sec-ed-grab${here ? ' here' : ''}${same(picked, src) ? ' picked' : ''}`} data-src={`item:${it.item.id}`} aria-pressed={same(picked, src)}
+                style={here && top ? secStyle(top) : undefined} title={here ? 'Its kind is on this shelf' : undefined}>
                 <b>{it.item.name}</b>
                 <small className={where ? 'saved' : undefined}>{where ? `Saved: ${where}` : it.categoryId ? nameOf(it.categoryId) : 'No kind yet'}</small>
               </button>
@@ -479,7 +497,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
           );
         })}
       </ul>
-      <p className="muted small">Drag an item onto any section to say where it is, even one where it doesn’t belong. It stays on your list; nothing goes in the cart from here.</p>
+      <p className="muted small">Drag an item onto any section to say where it is, even one where it doesn’t belong. Outlined items are kinds this shelf already stocks, listed last. Nothing goes in the cart from here.</p>
     </div>
   ) : tab === 'map' ? (
     <div className="sec-ed-body" role="tabpanel" aria-label="Map">
