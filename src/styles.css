@@ -1863,3 +1863,11 @@ details[open] > summary::before { transform: rotate(90deg); }
 .checklist .what { flex: 1 1 10rem; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .checklist .acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .checklist .acts .btn { padding: 6px 12px; min-height: 36px; }
+
+/* "+" handles on a selected shelf, aisle or area: add the next block on that side */
+.plus-handle { cursor: pointer; }
+.plus-handle .plus-hit { fill: transparent; }
+.plus-handle .plus-dot { fill: var(--accent); stroke: #fff; stroke-width: 0.18; filter: drop-shadow(0 0 0.2px rgb(0 0 0 / 40%)); }
+.plus-handle .plus-mark { stroke: #fff; stroke-width: 0.26; stroke-linecap: round; fill: none; pointer-events: none; }
+.plus-handle:hover .plus-dot, .plus-handle:focus-visible .plus-dot { fill: color-mix(in srgb, var(--accent) 80%, #000); }
+.plus-handle:focus { outline: none; }

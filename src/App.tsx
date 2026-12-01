@@ -54,6 +54,7 @@ import {
   setListShared,
 } from './core/lists';
 import { boundsOf, clearFor } from './core/expand';
+import type { PlusBlock } from './core/plus';
 import { clampPlace, footprint } from './core/geometry';
 import { groupPlaces, pruneGroups, ungroupPlaces } from './core/groups';
 import { renumberSelection } from './core/renumber';
@@ -505,6 +506,52 @@ export default function App() {
       moved: Object.keys(cleared.shiftById).length,
       grown: Object.keys(cleared.grown).length > 0 || !!sx || !!sy,
     };
+  }
+
+  /**
+   * Adds a block beside what's selected (see core/plus.ts): shelves and/or an area, a new walkway label or an existing one
+   * carried on, as one change. Neighbours make room (a square apart) and the map grows if it has to.
+   */
+  function addBlock(b: PlusBlock): { placeIds: string[]; aisleRect?: Rect; snapshot: Snapshot; moved: number; grown: boolean } {
+    const snapshot: Snapshot = { items, products, layouts };
+    const reserved = [...b.shelves.map((s) => footprint(s)), ...(b.area ? [b.area] : [])];
+    const box = boundsOf(reserved);
+    const preferAcross = b.shelves[0] ? (b.shelves[0].orientation === 'vertical' ? 'x' as const : 'y' as const) : undefined;
+    const cleared = clearFor(layout, box ? [box] : reserved, { preferAcross, gap: 1 });
+    let next = cleared.layout;
+    const { x: sx, y: sy } = cleared.shift;
+    const move = (r: Rect): Rect => ({ ...r, x: r.x + sx, y: r.y + sy });
+    const placeIds: string[] = [];
+    for (const sh of b.shelves) {
+      const shelf: Shelf = { ...sh, id: `s-${newId()}`, label: sh.label.trim() || nextLabel(next, 'shelf'), x: sh.x + sx, y: sh.y + sy, categories: sh.categories ?? [] };
+      next = { ...next, places: [...next.places, shelf] };
+      placeIds.push(shelf.id);
+    }
+    if (b.area) {
+      const area: Area = { kind: 'area', id: `a-${newId()}`, label: nextLabel(next, 'area'), ...move(b.area), categories: [] };
+      next = { ...next, places: [...next.places, area] };
+      placeIds.push(area.id);
+    }
+    let aisleRect: Rect | undefined;
+    if (b.aisle) {
+      aisleRect = move(b.aisle.rect);
+      if (b.aisle.label) next = addAisle(next, aisleRect, b.aisle.label).layout;
+    }
+    if (b.stretch) {
+      const add = move(b.stretch.add);
+      next = {
+        ...next,
+        aisles: (next.aisles ?? []).map((a) => {
+          if (a.id !== b.stretch!.id) return a;
+          const x = Math.min(a.x, add.x);
+          const y = Math.min(a.y, add.y);
+          return { ...a, x, y, w: Math.max(a.x + a.w, add.x + add.w) - x, h: Math.max(a.y + a.h, add.y + add.h) - y };
+        }),
+      };
+    }
+    if (placeIds.length > 1) next = groupPlaces(next, placeIds);
+    replaceLayout(next);
+    return { placeIds, aisleRect, snapshot, moved: Object.keys(cleared.shiftById).length, grown: Object.keys(cleared.grown).length > 0 || !!sx || !!sy };
   }
 
   // ---- Aisle brush ----
@@ -1580,7 +1627,7 @@ export default function App() {
     setLocation,
     quickAdd,
     build: {
-      pickUpHere, moveHereAndBuild, placeChosen, addShelves, turnShelfHere, renamePlace, addAreaHere, stepTo, markHere,
+      pickUpHere, moveHereAndBuild, placeChosen, addShelves, addBlock, turnShelfHere, renamePlace, addAreaHere, stepTo, markHere,
       startStore, clearSetup, updatePlace, stockPlaces, swapPlace, movePlaceOnto, deletePlace, snapshot: snapshotNow, addPlaceAt, addArea, markAt, brushStep, brushBack, aisles: aisleApi,
       store: {
         layouts, renameStore, resizeStore, copyStore, deleteStore, shareStore: () => openShare({ list: false, map: true }), resetDemo, isDemo: layout.id === demoLayout.id,
