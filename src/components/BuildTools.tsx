@@ -72,6 +72,12 @@ export interface StoreApi {
   resizeStore: (width: number, height: number) => void;
   copyStore: () => void;
   deleteStore: () => boolean;
+  /** The store card: name, address, notes. */
+  setDetails: (patch: Partial<Pick<StoreLayout, 'name' | 'address' | 'notes'>>) => void;
+  /** Remember where the store is (from the phone), or forget it. */
+  setLocation: (mode: 'here' | 'clear') => void;
+  /** Deletes the store without asking again; returns what Undo restores. */
+  deleteNow: () => Snapshot | undefined;
   shareStore: () => void;
   resetDemo: () => Snapshot;
   isDemo: boolean;

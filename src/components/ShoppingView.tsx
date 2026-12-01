@@ -29,7 +29,9 @@ import { PlacePanel, clamp, handlePoint } from './PlacePanel';
 import { StockEditor } from './StockEditor';
 import { SectionEditor, type EditorItem } from './SectionEditor';
 import { SetupChecklist } from './SetupChecklist';
+import { StoreCard } from './StoreCard';
 import { setupSteps, type Step } from '../core/checklist';
+import { plusPlans, type PlusBlock, type PlusPlan } from '../core/plus';
 import { ZoomButtons } from './ZoomButtons';
 import { checkLayout } from '../core/validate';
 import { SpotPicker } from './SpotPicker';
@@ -186,6 +188,8 @@ export interface BuildApi {
   placeChosen: (productId: string, at: Point, choice: BuildChoice, snapshot: Snapshot) => BuildOutcome;
   /** Adds shelves (keeps labels if set); may move neighbours / grow the map. */
   addShelves: (shelves: Shelf[]) => { placeIds: string[]; snapshot: Snapshot; moved: number; grown: boolean };
+  /** A block beside what's selected (the "+" handles). */
+  addBlock: (b: PlusBlock) => { placeIds: string[]; aisleRect?: Rect; snapshot: Snapshot; moved: number; grown: boolean };
   /** Returns what Undo restores, or nothing if the shelf can't turn. */
   turnShelfHere: (shelfId: string, pairId?: string) => Snapshot | undefined;
   renamePlace: (placeId: string, label: string) => void;
@@ -563,6 +567,28 @@ export function ShoppingView(props: Props) {
     }
   };
   const checklist = <SetupChecklist steps={steps} onShow={showStep} onAct={doStep} />;
+
+  // ---- "+" handles: a block beside the selected shelf, aisle or area ----
+  const plans = useMemo(() => {
+    if (!building || tool !== 'walk') return [] as PlusPlan[];
+    if (editing) return plusPlans(layout, { kind: editing.kind, id: editing.id });
+    if (editingAisle) return plusPlans(layout, { kind: 'aisle', id: editingAisle.id });
+    return [] as PlusPlan[];
+  }, [building, tool, editing, editingAisle, layout]);
+  const plusLabel = (p: PlusPlan) => {
+    const side = p.side === 'up' ? 'top' : p.side === 'down' ? 'bottom' : p.side;
+    return p.area ? `Add an area on the ${side}` : p.stretch ? `Carry the aisle on past a cross aisle (${side})`
+      : p.aisle || p.ask ? `Add a new aisle on the ${side}` : `Add shelves on the ${side}`;
+  };
+  function plusHere(p: PlusPlan) {
+    const r = props.build.addBlock({ shelves: p.shelves, area: p.area, aisle: p.aisle, stretch: p.stretch });
+    setEditingAisleId(undefined);
+    setEditingId(r.placeIds[0]);
+    if (p.ask && r.aisleRect) { setNote({ kind: 'numbering', rect: r.aisleRect, options: p.ask, snapshot: r.snapshot }); return; }
+    const extras = [r.moved ? `Moved ${r.moved} to make room` : '', r.grown ? 'Map grew' : ''].filter(Boolean).join(' · ');
+    const what = p.area ? 'An area' : p.stretch ? 'The aisle carries on' : `${p.shelves.length} shelf${p.shelves.length === 1 ? '' : 'ves'}`;
+    say(`${what} added${p.aisle?.label ? `, ${p.aisle.label}` : ''}.${extras ? ` ${extras}.` : ''} Drag, resize or turn it.`, r.snapshot);
+  }
 
   // Walk tool: drag the selected shelf/area (or its resize handle), or the entrance/checkout markers.
   const svgRef = useRef<SVGSVGElement>(null);
@@ -2094,8 +2120,19 @@ export function ShoppingView(props: Props) {
             <button type="button" className="btn" onClick={() => props.setDisplay((d) => ({ ...d, buildMode: true }))}
               aria-label="Edit map"><Icon name="map" /> Edit map</button>
             <button type="button" className="btn" onClick={() => props.onOpenStores?.()}>Change store</button>
-            <button type="button" className="btn" onClick={() => props.build.store.shareStore()}><Icon name="share-2" /> Share this store</button>
           </div>
+          {!stocking && (
+            <StoreCard
+              layout={layout}
+              canDelete={props.build.store.layouts.length > 1}
+              onDetails={props.build.store.setDetails}
+              onLocation={props.build.store.setLocation}
+              onNew={() => setNewStoreOpen(true)}
+              onCopy={props.build.store.copyStore}
+              onShare={props.build.store.shareStore}
+              onDelete={() => { props.build.store.deleteNow(); }}
+            />
+          )}
         </div>
       )}
       {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && !toast && !placing && !props.tourAdding && (
@@ -2277,6 +2314,17 @@ export function ShoppingView(props: Props) {
                     onPointerDown={(e) => beginMapDrag({ mode: 'resize', id: editing.id, start: cellOf(e), orig: editing, snapshot: props.build.snapshot(), moved: false }, e)} />
                 );
               })()}
+              {plans.map((p) => (
+                <g key={`plus-${p.side}`} className="plus-handle" role="button" tabIndex={0}
+                  aria-label={plusLabel(p)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => { e.stopPropagation(); plusHere(p); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); plusHere(p); } }}>
+                  <circle className="plus-hit" cx={p.at.x} cy={p.at.y} r={1.7} />
+                  <circle className="plus-dot" cx={p.at.x} cy={p.at.y} r={0.95} />
+                  <path className="plus-mark" d={`M ${p.at.x - 0.45} ${p.at.y} H ${p.at.x + 0.45} M ${p.at.x} ${p.at.y - 0.45} V ${p.at.y + 0.45}`} />
+                </g>
+              ))}
               {building && tool === 'walk' && editing?.kind === 'area' && (['nw', 'ne', 'sw', 'se'] as BlockCorner[]).map((corner) => {
                 const f = footprint(editing);
                 const pt = areaCornerCell(f, corner);

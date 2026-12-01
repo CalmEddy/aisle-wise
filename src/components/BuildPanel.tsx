@@ -4,7 +4,7 @@ import type { BuildOutcome, Snapshot } from '../App';
 import { extendCandidates, planBuild, type BuildChoice, type BuildTarget, type Direction } from '../core/build';
 import type { Catalog } from '../core/catalog';
 import { resolveSpot } from '../core/locate';
-import type { Point, Shelf, StoreLayout } from '../core/types';
+import type { Point, Rect, Shelf, StoreLayout } from '../core/types';
 import { ARROW_ICON, Icon } from './Icon';
 
 /** The build-mode banner: what just changed, with follow-up buttons. */
@@ -13,6 +13,8 @@ export type BuildNote =
   | { kind: 'area'; placeId: string; snapshot: Snapshot }
   /** Shelves added with "next shelf" or the skipped-shelves suggestion; `placeId` is the last one. */
   | { kind: 'shelves'; placeId: string; count: number; filled: boolean; snapshot: Snapshot }
+  /** A new aisle was added by a "+" and it isn't clear what number it takes. */
+  | { kind: 'numbering'; rect: Rect; options: string[]; snapshot: Snapshot }
   | { kind: 'message'; text: string; snapshot?: Snapshot };
 
 export const ACTION_TEXT: Record<string, (label: string) => string> = {
@@ -131,6 +133,25 @@ export function BuildBanner({ note, skipped, onFill, layout, catalog, build, onU
         <span className="toast-text">{note.text}</span>
         {note.snapshot && <button className="toast-btn" onClick={() => onUndo(note.snapshot!)}>Undo</button>}
         <button className="icon" onClick={onClose} aria-label="Dismiss"><Icon name="x" /></button>
+      </div>
+    );
+  }
+
+  if (note.kind === 'numbering') {
+    const number = (label: string | undefined) => {
+      if (label) { build.aisles.add(note.rect, label); onNote({ kind: 'message', text: `New aisle numbered ${label}.`, snapshot: note.snapshot }); }
+      else onNote({ kind: 'message', text: 'New aisle left without a number. Number it from the checklist.', snapshot: note.snapshot });
+    };
+    return (
+      <div className="toast question" role="alertdialog" aria-label="Number the new aisle">
+        <span className="toast-text">The new aisle is added. How should it be numbered?</span>
+        <div className="toast-choices">
+          {note.options.map((o) => <button key={o} className="btn primary" onClick={() => number(o)}>{o}</button>)}
+          <button className="btn" onClick={() => number(undefined)}>No number</button>
+        </div>
+        <div className="toast-actions">
+          <button className="toast-btn subtle" onClick={() => onUndo(note.snapshot)}>Undo</button>
+        </div>
       </div>
     );
   }

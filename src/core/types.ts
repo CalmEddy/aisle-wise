@@ -84,6 +84,10 @@ export interface StoreLayout {
   gen?: GeneratedMap;
   /** Where the store is (for picking it automatically when you walk in). */
   geo?: GeoPoint;
+  /** Street address, as typed. */
+  address?: string;
+  /** The shopper's own notes about the store (parking, which door, quirks). Kept private: not sent in a shared store. */
+  notes?: string;
   /** Things found just past a shelf's end (lined up with it): a sign it's longer. See extend.ts. */
   reach?: ShelfReach[];
   /** Shelf ends the shopper said go no further ("placeId:start" / "placeId:end"). */

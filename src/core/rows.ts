@@ -103,9 +103,9 @@ function partner(l: StoreLayout, s: Shelf, side: -1 | 1): Shelf | undefined {
 /**
  * The next shelf (or back-to-back pair, if `double`) after `s` on one side,
  * across a walkway of the row's usual width. Starts from the far shelf of
- * `s`'s pair if it has one. Empty if it doesn't fit.
+ * `s`'s pair if it has one. Empty if it doesn't fit (`open`: past the walls is fine, the map grows).
  */
-export function nextShelves(l: StoreLayout, s: Shelf, side: -1 | 1, double = false): Shelf[] {
+export function nextShelves(l: StoreLayout, s: Shelf, side: -1 | 1, double = false, open = false): Shelf[] {
   const { lane } = learnPattern(l, s);
   let base = s;
   for (let guard = 0; guard < 3; guard++) {
@@ -113,10 +113,10 @@ export function nextShelves(l: StoreLayout, s: Shelf, side: -1 | 1, double = fal
     if (!behind) break;
     base = behind;
   }
-  const first = shelfLike(l, s, across(base) + side * (lane + 1));
+  const first = shelfLike(l, s, across(base) + side * (lane + 1), open);
   if (!first) return [];
   if (!double) return [first];
-  const second = shelfLike({ ...l, places: [...l.places, first] }, s, across(base) + side * (lane + 2));
+  const second = shelfLike({ ...l, places: [...l.places, first] }, s, across(base) + side * (lane + 2), open);
   return second ? [first, second] : [];
 }
 

@@ -491,9 +491,11 @@ test('Stores tab is a normal screen: the map as a picture, the editor only on Ed
   // Tabs stay reachable and the map ignores taps (no "you are here" marker).
   await expect(page.getByRole('tablist', { name: 'Main' })).toBeVisible();
   await expect(page.locator('.store-preview .you, .store-preview [data-you]')).toHaveCount(0);
-  for (const name of ['Edit map', 'Change store', 'Share this store']) {
+  for (const name of ['Edit map', 'Change store']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
   }
+  // The store's own details and actions are in the store card.
+  await expect(page.getByRole('region', { name: 'Store details' }).getByRole('button', { name: 'Share', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Edit map', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Edit map' })).toBeVisible();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -554,4 +556,91 @@ test('aisle brush: Stock nothing yet clears the side', async ({ page }) => {
   await page.getByRole('button', { name: 'Stock nothing yet' }).click();
   await expect(left).toContainText('nothing yet');
   ok();
+});
+
+test('"+" handles: select a shelf, tap + to add the next aisle of shelves beside it, numbered from the aisle; or an area; or carry an aisle on', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await fresh(page, {
+    layouts: [{
+      id: 's1', name: 'Lone', width: 40, height: 40, entrance: { x: 1, y: 39 }, checkout: { x: 15, y: 39 },
+      places: [
+        { kind: 'shelf', id: 'L', label: '1L', orientation: 'vertical', x: 10, y: 8, length: 10, categories: [] },
+        { kind: 'shelf', id: 'R', label: '1R', orientation: 'vertical', x: 13, y: 8, length: 10, categories: [] },
+        { kind: 'area', id: 'AR', label: 'Bakery', x: 25, y: 10, w: 6, h: 4, categories: [] },
+      ],
+      aisles: [{ id: 'a', label: 'Aisle 1', x: 11, y: 8, w: 2, h: 10 }],
+    }],
+    activeLayout: 's1',
+  });
+  await enterBuildMode(page);
+
+  // Nothing selected: no handles.
+  await expect(page.locator('.plus-handle')).toHaveCount(0);
+
+  // Select the right-hand shelf: a "+" to the right adds the next aisle, numbered from this one.
+  await tapMap(page, 13, 12);
+  await page.getByRole('button', { name: 'Add a new aisle on the right' }).click();
+  let l = (await saved<any[]>(page, 'layouts'))[0];
+  expect(l.places.filter((p: any) => p.kind === 'shelf')).toHaveLength(3);
+  const added = l.places.find((p: any) => p.x === 16 && p.kind === 'shelf');
+  expect(added).toMatchObject({ orientation: 'vertical', length: 10, y: 8, label: '2R' });
+  expect(l.aisles.map((a: any) => a.label).sort()).toEqual(['Aisle 1', 'Aisle 2']);
+  // The new shelf is selected, so it can be dragged, resized or turned straight away; and Undo takes it all back.
+  await expect(page.locator('svg.map g.place.selected')).toHaveCount(1);
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  l = (await saved<any[]>(page, 'layouts'))[0];
+  expect(l.places.filter((p: any) => p.kind === 'shelf')).toHaveLength(2);
+  expect(l.aisles).toHaveLength(1);
+
+  // An area: the same size, a square away.
+  await tapMap(page, 27, 12);
+  await page.getByRole('button', { name: 'Add an area on the right' }).click();
+  l = (await saved<any[]>(page, 'layouts'))[0];
+  expect(l.places.find((p: any) => p.kind === 'area' && p.id !== 'AR')).toMatchObject({ x: 32, y: 10, w: 6, h: 4 });
+  ok();
+});
+
+test('"+" on the left of the first aisle asks how to number it', async ({ page }) => {
+  await fresh(page, {
+    layouts: [{
+      id: 's1', name: 'Lone', width: 40, height: 40, entrance: { x: 1, y: 39 }, checkout: { x: 15, y: 39 },
+      places: [
+        { kind: 'shelf', id: 'L', label: '1L', orientation: 'vertical', x: 10, y: 8, length: 10, categories: [] },
+        { kind: 'shelf', id: 'R', label: '1R', orientation: 'vertical', x: 13, y: 8, length: 10, categories: [] },
+      ],
+      aisles: [{ id: 'a', label: 'Aisle 1', x: 11, y: 8, w: 2, h: 10 }],
+    }],
+    activeLayout: 's1',
+  });
+  await enterBuildMode(page);
+  await tapMap(page, 10, 12);
+  await page.getByRole('button', { name: 'Add a new aisle on the left' }).click();
+  const q = page.getByRole('alertdialog', { name: 'Number the new aisle' });
+  await expect(q).toBeVisible();
+  await q.getByRole('button', { name: 'Aisle 2' }).click();
+  const l = (await saved<any[]>(page, 'layouts'))[0];
+  expect(l.aisles.map((a: any) => a.label).sort()).toEqual(['Aisle 1', 'Aisle 2']);
+  expect(l.places.find((p: any) => p.x === 7 && p.kind === 'shelf')).toBeTruthy();
+});
+
+test('"+" at the end of an aisle carries it on past a cross aisle: same aisle, same number, shelves copied', async ({ page }) => {
+  await fresh(page, {
+    layouts: [{
+      id: 's1', name: 'Lone', width: 40, height: 40, entrance: { x: 1, y: 39 }, checkout: { x: 15, y: 39 },
+      places: [
+        { kind: 'shelf', id: 'L', label: '1L', orientation: 'vertical', x: 10, y: 8, length: 10, categories: [] },
+        { kind: 'shelf', id: 'R', label: '1R', orientation: 'vertical', x: 13, y: 8, length: 10, categories: [] },
+      ],
+      aisles: [{ id: 'a', label: 'Aisle 1', x: 11, y: 8, w: 2, h: 10 }],
+    }],
+    activeLayout: 's1',
+  });
+  await enterBuildMode(page);
+  await page.locator('svg.map .aisle-sign text').first().click({ force: true });
+  await page.screenshot({ path: '/tmp/claude-0/-home-user-aisle-wise/c7b665ba-7099-5e1d-a6e9-a76c13e67186/scratchpad/plus1.png' });
+  await page.getByRole('button', { name: 'Carry the aisle on past a cross aisle (bottom)' }).click();
+  const l = (await saved<any[]>(page, 'layouts'))[0];
+  expect(l.places.filter((p: any) => p.kind === 'shelf').map((p: any) => [p.x, p.y, p.label]).sort((a: any[], b: any[]) => a[0] - b[0] || a[1] - b[1])).toEqual([[10, 8, '1L'], [10, 20, '1L'], [13, 8, '1R'], [13, 20, '1R']]);
+  expect(l.aisles).toHaveLength(1);
+  expect(l.aisles[0]).toMatchObject({ label: 'Aisle 1', x: 11, w: 2, y: 8, h: 22 });
 });
