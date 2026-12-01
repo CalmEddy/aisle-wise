@@ -8,7 +8,9 @@ import { parseExactKey } from '../core/geometry';
 import { locateProduct, resolveSpot } from '../core/locate';
 import { addCategory, productCategoryIds, removeCategory, withCategories } from '../core/productCategories';
 import { bestPrice, clearStorePrice, priceAt, priceCue, setStorePrice } from '../core/prices';
-import type { Category, ListItem, Product, StoreLayout } from '../core/types';
+import type { Category, ListItem, Place, Product, StoreLayout } from '../core/types';
+import { withHoldings } from '../core/holdings';
+import { restockOffer, strandedOn } from '../core/stock';
 import { resolveItemsGroupByCategory, resolveItemsSort, type Display } from '../display';
 import { autoWhereText, whereText } from './whereText';
 import { SpotPicker } from './SpotPicker';
@@ -31,6 +33,8 @@ interface Props {
   setProducts: (fn: (prev: Product[]) => Product[]) => void;
   setCategories: (fn: (prev: Category[]) => Category[]) => void;
   setLayouts: (fn: (prev: StoreLayout[]) => StoreLayout[]) => void;
+  /** Changes what places stock in a store (kept when a generated map is rebuilt), and takes the saved spots off items. Returns what Undo restores. */
+  onStock: (layoutId: string, patches: Record<string, Partial<Place>>, forgetSpots: string[]) => Snapshot;
   onAddToList: (product: Product) => void;
   /** Ids of products already on the active shopping list. */
   onList: Set<string>;
@@ -87,10 +91,12 @@ interface ItemsToast {
   snapshot: Snapshot;
   /** Item to open with "Change". */
   openId?: string;
+  /** One more thing to do with it ("Make it Cereal"). */
+  action?: { label: string; run: () => void };
 }
 
 function ProductList({
-  catalog, layouts, layout, setProducts, setCategories, onAddToList, onList, onAnyListIds, inCartIds,
+  catalog, layouts, layout, setProducts, setCategories, onStock, onAddToList, onList, onAnyListIds, inCartIds,
   listItemOf, onPatchProduct, snapshot, undo, listName, display, setDisplay,
 }: Props) {
   const [query, setQuery] = useState('');
@@ -173,16 +179,16 @@ function ProductList({
   const recentProducts = recent.map((id) => catalog.productById.get(id)).filter((p): p is Product => !!p);
 
   /** Changes one item, with Undo. */
-  function change(id: string, fn: (p: Product) => Product, text: string) {
-    changeMany([id], fn, text);
+  function change(id: string, fn: (p: Product) => Product, text: string, action?: ItemsToast['action']) {
+    changeMany([id], fn, text, action);
   }
 
   /** Changes several items at once, with one Undo. */
-  function changeMany(ids: string[], fn: (p: Product) => Product, text: string) {
+  function changeMany(ids: string[], fn: (p: Product) => Product, text: string, action?: ItemsToast['action']) {
     const snap = snapshot();
     const set = new Set(ids);
     setProducts((prev) => prev.map((p) => (set.has(p.id) ? fn(p) : p)));
-    setToast({ text, snapshot: snap });
+    setToast({ text, snapshot: snap, action });
   }
 
   const nameList = (list: Product[]) => (list.length === 1 ? list[0].name : `${list.length} items`);
@@ -387,7 +393,11 @@ function ProductList({
           layouts={layouts}
           layout={layout}
           iconOf={(id) => lookOf(id)?.icon}
-          onChange={(fn, text) => change(p.id, fn, text)}
+          onChange={(fn, text, action) => change(p.id, fn, text, action)}
+          onStock={(layoutId, patches, forget, text) => {
+            const snap = onStock(layoutId, patches, forget);
+            setToast({ text, snapshot: snap });
+          }}
           onDelete={() => remove(p)}
           onClose={() => setOpenKey(undefined)}
         />
@@ -643,6 +653,7 @@ function ProductList({
           {toast.openId && catalog.productById.has(toast.openId) && (
             <button className="toast-btn" onClick={() => { openItem(catalog.productById.get(toast.openId!)!); setToast(null); }}>Change</button>
           )}
+          {toast.action && <button className="toast-btn" onClick={() => toast.action!.run()}>{toast.action.label}</button>}
           <button className="icon" onClick={() => setToast(null)} aria-label="Dismiss"><Icon name="x" /></button>
         </div>
       )}
@@ -888,14 +899,16 @@ function StorePriceRow({ product, layout, layouts, onSave, onClear }: {
  * An item opened in place: every change saves straight away (with Undo).
  * Name, category, and for each store whether it's sold there and where.
  */
-function ItemEditor({ product, catalog, layouts, layout, iconOf, onChange, onDelete, onClose }: {
+function ItemEditor({ product, catalog, layouts, layout, iconOf, onChange, onStock, onDelete, onClose }: {
   product: Product;
   catalog: Catalog;
   layouts: StoreLayout[];
   /** The store being shopped; other stores are folded away. */
   layout: StoreLayout;
   iconOf: (categoryId: string) => string | undefined;
-  onChange: (fn: (p: Product) => Product, text: string) => void;
+  onChange: (fn: (p: Product) => Product, text: string, action?: { label: string; run: () => void }) => void;
+  /** Makes a section of a place something else, with Undo and a message. */
+  onStock: (layoutId: string, patches: Record<string, Partial<Place>>, forgetSpots: string[], text: string) => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
@@ -931,10 +944,33 @@ function ItemEditor({ product, catalog, layouts, layout, iconOf, onChange, onDel
     onChange((p) => setStorePrice(p, l.id, next), `${product.name}: ${formatPrice(next)} at ${l.name}.`);
   };
 
-  const setLocation = (l: StoreLayout, key: string) => onChange(
-    (p) => withSavedPlace(p, l.id, key || undefined),
-    key ? `${product.name}: ${resolveSpot(key, l, catalog)?.label ?? 'place saved'}.` : `${product.name}: automatic place.`,
-  );
+  /** Saved on a section of another kind ("cereal" on the canned soup): the offer to make that section its kind. */
+  const restockFor = (l: StoreLayout, key: string) => {
+    if (!key) return undefined;
+    const shown = withHoldings(l, catalog.products, new Map(catalog.categories.map((c) => [c.id, c.name])));
+    const place = shown.places.find((p) => p.id === (parseExactKey(key)?.placeId ?? key.split(':')[0]));
+    const offer = place && restockOffer(place, key, product.categoryId, catalog.parentFn);
+    if (!place || !offer) return undefined;
+    const kind = catalog.categoryById.get(product.categoryId!)?.name ?? 'this kind';
+    const was = catalog.categoryById.get(offer.was)?.name ?? 'something else';
+    const forget = strandedOn(l.id, place, offer.patch.categories, catalog.products, catalog.parentFn).map((x) => x.id);
+    return {
+      text: `${product.name} is ${kind}, not ${was}.`,
+      action: {
+        label: `Make it ${kind}`,
+        run: () => onStock(l.id, { [place.id]: offer.patch }, forget, `${place.label || 'That part'}: ${kind} replaces ${was}.`),
+      },
+    };
+  };
+
+  const setLocation = (l: StoreLayout, key: string) => {
+    const offer = restockFor(l, key);
+    onChange(
+      (p) => withSavedPlace(p, l.id, key || undefined),
+      `${key ? `${product.name}: ${resolveSpot(key, l, catalog)?.label ?? 'place saved'}.` : `${product.name}: automatic place.`}${offer ? ` ${offer.text}` : ''}`,
+      offer?.action,
+    );
+  };
 
   /** Clears saved place + aisle answer so the item is unknown here (not Automatic). */
   const clearLocation = (l: StoreLayout) => onChange((p) => {

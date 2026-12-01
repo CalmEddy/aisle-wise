@@ -39,8 +39,8 @@ import { parseLabel, type LabelStyle } from './core/labels';
 import { doorQuestion } from './core/door';
 import { buildModel, changedParts, modelKey, newlyEdited, regenerate } from './core/generate';
 import { aisleNumber, DEPTS } from './core/clues';
+import { DEFAULT_TEMPLATE_ID } from './data/storeTemplates';
 import { describeArrangement, learnArrangement, relevant, unplacedBack, type LayoutQuestion } from './core/learn';
-import { applyAutoBuild, disableAuto, handEditedAuto } from './core/autoBuild';
 import { productFor, resolveSpot } from './core/locate';
 import {
   addToMasterList, applyBothShare, applyListShare, applyStoreShare, decodeShare, shareFromHash, type Share, type SharedItem,
@@ -372,20 +372,15 @@ export default function App() {
       }
       next = { ...after, gen: { ...after.gen, locked: [...new Set([...after.gen.locked, ...edited])], origin } };
     }
-    // Hand geometry on a blank auto-build store stops live rebuilding from check-off order.
-    if (handEditedAuto(before, next)) next = disableAuto(next);
     return next;
   };
-  const replaceLayout = (next: StoreLayout, opts?: { fromAuto?: boolean }) => setLayouts((prev) => prev.map((l) => {
-    if (l.id !== next.id) return l;
-    return opts?.fromAuto ? next : keepEdits(l, next);
-  }));
+  const replaceLayout = (next: StoreLayout) => setLayouts((prev) => prev.map((l) => (l.id === next.id ? keepEdits(l, next) : l)));
 
   // ---- Map generated from aisle answers ----
   /** Per store: parts of the map just added or changed (outlined until the next trip). */
   const [mapChanges, setMapChanges] = usePersistentState<Record<string, string[]>>('aw.mapChanges', {});
   const seenChange = (id: string) => setMapChanges((prev) => ({ ...prev, [layout.id]: (prev[layout.id] ?? []).filter((x) => x !== id) }));
-  // Rebuilt whenever the answers for this store change; a blank store starts doing this with its first answer.
+  // Rebuilt whenever the answers for this store change; a store with no map yet starts doing this with its first answer.
   useEffect(() => {
     const hasAnswers = products.some((p) => p.clues?.[layout.id]);
     if (!layout.gen && !(hasAnswers && layout.places.length === 0)) return;
@@ -576,24 +571,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [learnedKey, layout.id]);
 
-  // Blank-store auto-build: rebuild category areas from check-off order as the trip grows.
-  const autoKey = useMemo(() => {
-    if (!layout.auto?.enabled) return '';
-    const mine = trips.filter((t) => t.layoutId === layout.id);
-    return JSON.stringify(mine.map((t) => t.picks.map((p) => [p.productId, p.name, p.at])));
-  }, [layout.auto?.enabled, layout.id, trips]);
-  useEffect(() => {
-    if (!layout.auto?.enabled || !autoKey) return;
-    const result = applyAutoBuild(layout, products, trips, catalog);
-    if (!result || (result.changed.length === 0 && result.layout === layout && result.products === products)) return;
-    replaceLayout(result.layout, { fromAuto: true });
-    if (result.products !== products) setProducts(() => result.products);
-    if (result.changed.length) {
-      setMapChanges((m) => ({ ...m, [layout.id]: [...new Set([...(m[layout.id] ?? []), ...result.changed])] }));
-    }
-    if (result.at) setPos({ layoutId: layout.id, point: result.at });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoKey, layout.id]);
   /** How this store labels its shelves ("B12"), or back to aisle numbers. Earlier shelf answers are read again in the new style. */
   function setLabels(style: LabelStyle | undefined): Snapshot {
     const snapshot = snapshotNow();
@@ -692,8 +669,7 @@ export default function App() {
   }
 
   /** Whether to ask "Where was it?" at check-off in this store. */
-  // Auto-build stores place items on category areas from check-off order — no "Where was it?".
-  const askWhere = !display.noAskStores?.includes(layout.id) && !layout.auto?.enabled;
+  const askWhere = !display.noAskStores?.includes(layout.id);
   const setAskWhere = (on: boolean) => setDisplay((d) => ({
     ...d,
     noAskStores: on ? (d.noAskStores ?? []).filter((id) => id !== layout.id) : [...(d.noAskStores ?? []).filter((id) => id !== layout.id), layout.id],
@@ -764,6 +740,26 @@ export default function App() {
     };
     replaceLayout(clearFor(draft, [footprint(area)], { exceptIds: [placeId], gap: 1 }).layout);
     return true;
+  }
+
+  /**
+   * Stocks places by hand: changes what several places hold in one step (a section moved from one shelf to another
+   * changes both), and takes the saved spots off items that were put on a shelf for something no longer there (they
+   * go by their kind again), in the active store or the one named. Returns what Undo restores.
+   */
+  function stockPlaces(patches: Record<string, Partial<Place>>, forgetSpots: string[] = [], layoutId = layout.id): Snapshot {
+    const snapshot = snapshotNow();
+    const target = layouts.find((l) => l.id === layoutId) ?? layout;
+    replaceLayout({ ...target, places: target.places.map((p) => (patches[p.id] ? ({ ...p, ...patches[p.id] } as Place) : p)) });
+    if (forgetSpots.length) {
+      const gone = new Set(forgetSpots);
+      setProducts((prev) => prev.map((p) => {
+        if (!gone.has(p.id) || !p.locations?.[target.id]) return p;
+        const { [target.id]: _, ...locations } = p.locations;
+        return { ...p, locations };
+      }));
+    }
+    return snapshot;
   }
 
   /** Swaps a piece with the next one along its line (Meat ↔ Cheese on a wall); false if they can't swap. */
@@ -1132,7 +1128,7 @@ export default function App() {
   activeIdRef.current = activeId;
 
   /** A new, empty store where you're standing (it learns its layout as you shop). */
-  function newStoreHere(name: string, templateId = 'blank', aisles?: number, opts?: { mirror?: boolean }) {
+  function newStoreHere(name: string, templateId = DEFAULT_TEMPLATE_ID, aisles?: number, opts?: { mirror?: boolean }) {
     const fresh = { ...storeFromTemplate(name, templateId, aisles, opts), ...(here && { geo: here }) };
     setLayouts((prev) => [...prev, fresh]);
     setActiveId(fresh.id);
@@ -1146,7 +1142,7 @@ export default function App() {
     setNotice(`${layout.name} will be picked when you’re here.`);
   }
 
-  function startBlankStore(templateId = 'blank', aisles?: number, opts?: { mirror?: boolean }) {
+  function startStore(templateId = DEFAULT_TEMPLATE_ID, aisles?: number, opts?: { mirror?: boolean }) {
     const fresh = storeFromTemplate(`New store ${layouts.length + 1}`, templateId, aisles, opts);
     setLayouts((prev) => [...prev, fresh]);
     setActiveId(fresh.id);
@@ -1158,7 +1154,7 @@ export default function App() {
     return layout.places.filter((p) => /^g-dept-/.test(p.id)).length >= 2 && !layout.gen?.wallOrder ? 'departments' : undefined;
   }
 
-  /** Clears first-time setup on the active store (door / blank guide). */
+  /** Clears first-time setup on the active store (the door step). */
   function clearSetup() {
     setLayouts((prev) => prev.map((l) => {
       if (l.id !== layout.id || !l.gen?.setup) return l;
@@ -1565,7 +1561,7 @@ export default function App() {
     quickAdd,
     build: {
       pickUpHere, moveHereAndBuild, placeChosen, addShelves, turnShelfHere, renamePlace, addAreaHere, stepTo, markHere,
-      startBlankStore, clearSetup, updatePlace, swapPlace, movePlaceOnto, deletePlace, snapshot: snapshotNow, addPlaceAt, addArea, markAt, brushStep, brushBack, aisles: aisleApi,
+      startStore, clearSetup, updatePlace, stockPlaces, swapPlace, movePlaceOnto, deletePlace, snapshot: snapshotNow, addPlaceAt, addArea, markAt, brushStep, brushBack, aisles: aisleApi,
       store: {
         layouts, renameStore, resizeStore, copyStore, deleteStore, shareStore: () => openShare({ list: false, map: true }), resetDemo, isDemo: layout.id === demoLayout.id,
         gen: layout.gen, setGen, answers: products.filter((p) => p.clues?.[layout.id]).length, question: learned.question, answer: answerLayout, layoutHas, blocks: storeBlocks,
@@ -1907,6 +1903,7 @@ export default function App() {
           setProducts={setProducts}
           setCategories={setCategories}
           setLayouts={setLayouts}
+          onStock={(layoutId, patches, forget) => stockPlaces(patches, forget, layoutId)}
           onAddToList={addToList}
           onList={onList}
           inCartIds={new Set(allItems.filter((i) => i.done).map((i) => productFor(i, catalog)?.id).filter(Boolean) as string[])}

@@ -49,8 +49,9 @@ test('Describe…: Aisle, Wall and Open answers, with fridge/freezer', async ({ 
     Bread: { kind: 'wall', wall: 'right', part: 'back' },
     'Frozen peas': { kind: 'open', near: 'entrance', fixture: 'case', temp: 'frozen' },
   });
-  const layout = (await saved<any[]>(page, 'layouts')).find((l) => l.name === 'Corner');
-  expect(layout.places.map((p: any) => p.label)).toEqual(expect.arrayContaining(['Bakery', 'Freezer case']));
+  // The map is rebuilt from the answers a moment after the last one is saved.
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts')).find((l) => l.name === 'Corner').places.map((p: any) => p.label))
+    .toEqual(expect.arrayContaining(['Bakery', 'Freezer case']));
 });
 
 test('ask later, then review before you go', async ({ page }) => {
@@ -382,8 +383,8 @@ test('tap a shelf on the map to place an item', async ({ page }) => {
   await tapDairy();
   await expect(milkSheet).toHaveCount(0);
   const milk = (await saved<{ name: string; categoryId?: string }[]>(page, 'products')).find((p) => p.name === 'Milk')!;
-  const hw2 = (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw');
-  expect(hw2.categories).toEqual(expect.arrayContaining([batteries.categoryId, milk.categoryId]));
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw').categories)
+    .toEqual(expect.arrayContaining([batteries.categoryId, milk.categoryId]));
   ok();
 });
 

@@ -9,7 +9,8 @@ import { planBuild, type BuildChoice, type Direction } from '../core/build';
 import { addedRect, nextShelves, skippedShelves } from '../core/rows';
 import type { Catalog } from '../core/catalog';
 import { Floor } from '../core/floor';
-import { contains, exactKey, exactSpotAt, footprint, placeAt, stripFocus } from '../core/geometry';
+import { contains, exactKey, exactSpotAt, footprint, parseExactKey, placeAt, stripFocus } from '../core/geometry';
+import { restockOffer, strandedOn } from '../core/stock';
 import { endKey, pastEnd, type Extension } from '../core/extend';
 import { hereOptions, type HereOption } from '../core/here';
 import { TemplatePicker } from './TemplatePicker';
@@ -25,6 +26,7 @@ import { BrushPanel, BuildToolbar, StoreSettings, TOOLS, type BuildTool, type St
 import { DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, type Brush } from '../core/brush';
 import { nextAisleLabel, walkwayAt } from '../core/aisles';
 import { PlacePanel, clamp, handlePoint } from './PlacePanel';
+import { StockEditor } from './StockEditor';
 import { checkLayout } from '../core/validate';
 import { SpotPicker } from './SpotPicker';
 import { PlaceOnMap, type PlaceMapController } from './PlaceOnMap';
@@ -48,11 +50,10 @@ import { WhereList } from './WhereList';
 import { PlacementCard } from './PlacementCard';
 import { FixPartCard } from './FixPartCard';
 import { productCategoryIds } from '../core/productCategories';
-import { CategoryChips } from './CategoryChips';
-import { chipChoices, placedKeys, type ChipChoice } from '../core/chips';
+import { chipChoices, placedKeys } from '../core/chips';
 import { areaSpots } from '../core/spots';
 import { ConflictCaption, CueCaption, CueMarker } from './PlacementCue';
-import { CONFLICT_MS, conflictTap, CUE_MS, cueTap, KEPT_MS, type CueStatus } from '../core/cue';
+import { CONFLICT_MS, conflictTap, cueTap, KEPT_MS, pickedUpSince, type CueStatus } from '../core/cue';
 import { LabelStyleSheet } from './LabelStyleSheet';
 import { parseLabel, sequenceLabels, type LabelStyle } from '../core/labels';
 import { blockSubject, isBlock, pendingPlacements } from '../core/placement';
@@ -158,7 +159,7 @@ interface Props {
     setOrientation: (side: 'near' | 'far' | undefined) => void;
     /** The departments as arranged on the walls (undefined: skipped). Ends first-time setup. */
     setDepartments: (walls: WallOrder | undefined) => void;
-    /** Clears first-time setup (door / blank guide) on this store. */
+    /** Clears first-time setup (the door step) on this store. */
     clearSetup: () => void;
     /** Sets how this store labels its shelves ("B12"), or back to aisle numbers. Returns what Undo restores. */
     setLabels: (style: LabelStyle | undefined) => Snapshot;
@@ -187,11 +188,13 @@ export interface BuildApi {
   addAreaHere: () => { placeId: string; snapshot: Snapshot } | undefined;
   stepTo: (dir: Direction) => void;
   markHere: (which: 'entrance' | 'checkout') => Snapshot;
-  /** A new store in the editor, from a default map (or 'blank'). */
-  startBlankStore: (templateId: string, aisles?: number, opts?: { mirror?: boolean }) => void;
+  /** A new store in the editor, from a default map . */
+  startStore: (templateId: string, aisles?: number, opts?: { mirror?: boolean }) => void;
   /** Clears first-time setup on the active store. */
   clearSetup: () => void;
   updatePlace: (placeId: string, patch: Partial<Place>) => boolean;
+  /** Changes what several places stock in one step, and takes the saved spots off the items named. Returns what Undo restores. */
+  stockPlaces: (patches: Record<string, Partial<Place>>, forgetSpots?: string[], layoutId?: string) => Snapshot;
   /** Swaps a piece with the next one along its line; false if they can't swap. */
   swapPlace: (placeId: string, dx: number, dy: number) => boolean;
   /** A piece dragged onto another in its line (from where it started): takes its place. */
@@ -258,10 +261,6 @@ export function ShoppingView(props: Props) {
   const [menuFor, setMenuFor] = useState<ListItem | null>(null);
   const [note, setNote] = useState<BuildNote | null>(null);
   const setupKind = layout.gen?.setup;
-  const [blankStep, setBlankStep] = useState<'entrance' | 'shelf' | 'area'>('entrance');
-  useEffect(() => {
-    if (setupKind === 'blank') setBlankStep('entrance');
-  }, [layout.id, setupKind]);
   useEffect(() => {
     if (setupKind) props.setDisplay((d) => (resolveMapView(d) === 'full' ? d : { ...d, mapView: 'full' }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -278,6 +277,8 @@ export function ShoppingView(props: Props) {
   const editing = building ? layout.places.find((p) => p.id === editingId) : undefined;
   // "Fix this part": a part tapped on the Stores map picture (no map editor needed).
   const [fixId, setFixId] = useState<string>();
+  /** The Stores screen is stocking the shelves (categories dragged onto the map). */
+  const [stocking, setStocking] = useState(false);
   const fixing = role === 'stores' && !building ? layout.places.find((p) => p.id === fixId) : undefined;
   // Build mode: the aisle label being edited.
   const [editingAisleId, setEditingAisleId] = useState<string>();
@@ -708,8 +709,6 @@ export function ShoppingView(props: Props) {
   }
   /** Which department chips are already on the map. */
   const chipsOnMap = useMemo(() => placedKeys(layout.places, chipChoices(catalog.categories, props.looks)), [layout.places, catalog.categories, props.looks]);
-  /** The department chosen for the first area of a blank store (then a numbered spot is tapped). */
-  const [blankChoice, setBlankChoice] = useState<ChipChoice>();
   const ghosts: MapGhost[] = [];
   if (!building && setupKind === 'entrance') {
     for (const [i, f] of DOOR_SPOTS.entries()) {
@@ -719,43 +718,6 @@ export function ShoppingView(props: Props) {
         label: String(i + 1),
         onTap: () => props.where.setDoor(f),
       });
-    }
-  } else if (!building && setupKind === 'blank') {
-    if (blankStep === 'entrance') {
-      for (const [i, f] of DOOR_SPOTS.entries()) {
-        const x = Math.round(f * (layout.width - 1));
-        ghosts.push({
-          rect: { x: x - 1, y: layout.height - 2.4, w: 2.2, h: 2.2 },
-          kind: 'next',
-          label: String(i + 1),
-          onTap: () => {
-            props.build.markAt('entrance', { x, y: layout.height - 1 });
-            setPosition({ x, y: layout.height - 1 });
-            setBlankStep('shelf');
-          },
-        });
-      }
-    } else if (blankStep === 'shelf') {
-      const at = { x: Math.floor(layout.width / 2), y: Math.floor(layout.height / 2) };
-      ghosts.push({
-        rect: { x: at.x - 1, y: at.y - 3, w: 2, h: 6 },
-        kind: 'preview',
-        label: '▮',
-        onTap: () => {
-          props.build.addPlaceAt('shelf-v', at);
-          setBlankStep('area');
-        },
-      });
-    } else if (blankChoice) {
-      // The first department: numbered spots on the free floor.
-      areaSpots(layout).spots.forEach((rect, i) => ghosts.push({
-        rect, kind: 'next', label: String(i + 1),
-        onTap: () => {
-          props.build.addArea(rect, blankChoice.label, { categories: blankChoice.categories, temp: blankChoice.temp });
-          setBlankChoice(undefined);
-          props.where.clearSetup();
-        },
-      }));
     }
   } else if (building && tool === 'brush') {
     // The next step's walkway and what it will paint.
@@ -1233,12 +1195,22 @@ export function ShoppingView(props: Props) {
     props.setProductLocation(product.id, key);
     setCue({ ...cue, target: { spotKey: key }, status: 'moved' });
   }
-  // It fades by itself: sooner once kept. Gone if the map can no longer show it.
+  // Once kept it fades after a moment. Otherwise it stays (so there's time to see it) until the next item is picked up.
   useEffect(() => {
     if (!cue) return;
-    const t = window.setTimeout(() => setCue(null), cue.conflict ? CONFLICT_MS : cue.status === 'kept' ? KEPT_MS : CUE_MS);
+    // A kept marker fades after a moment, and the "are you here?" question after a while. A plain placement stays
+    // (so there's time to see it) until the next item is picked up.
+    if (!cue.conflict && cue.status !== 'kept') return;
+    const t = window.setTimeout(() => setCue(null), cue.conflict ? CONFLICT_MS : KEPT_MS);
     return () => window.clearTimeout(t);
   }, [cue]);
+  /** What was already in the cart when this cue appeared: something more in it means the next item was picked up. */
+  const cueBase = useRef<Set<string>>(new Set());
+  const doneIds = items.filter((i) => i.done).map((i) => i.id);
+  useEffect(() => { cueBase.current = new Set(doneIds); }, [cue?.itemId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (cue && pickedUpSince(cueBase.current, doneIds)) setCue(null);
+  }, [cue, doneIds.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (cue && (!cueSpot || (cue.conflict && !cueOldSpot))) setCue(null); }, [cue, cueSpot, cueOldSpot]);
   useEffect(() => { setCue(null); }, [layout.id]);
   /** No place of its own here (none saved or answered): worth a "Where was it?", even if the map has its kind. */
@@ -1540,6 +1512,31 @@ export function ShoppingView(props: Props) {
     return (el?.closest('[data-drop]') as HTMLElement | null)?.dataset.drop;
   };
 
+  /**
+   * An item put on a section of something else ("cereal" on the canned soup): offers to make that section its kind,
+   * with Undo. (Putting it there already saved it; this is only about what the shelf is called.)
+   */
+  function offerRestock(item: ListItem, key: string, productId?: string) {
+    const product = (productId && catalog.productById.get(productId)) || productFor(item, catalog);
+    const place = layout.places.find((p) => p.id === (parseExactKey(key)?.placeId ?? key.split(':')[0]));
+    const offer = place && restockOffer(place, key, product?.categoryId, catalog.parentFn);
+    if (!product || !place || !offer) return;
+    const kind = catalog.categoryById.get(product.categoryId!)?.name ?? 'this kind';
+    const was = catalog.categoryById.get(offer.was)?.name ?? 'something else';
+    setToast({
+      snapshot: props.build.snapshot(), added: [], mode: 'list',
+      note: `${product.name} is ${kind}, not ${was}.`,
+      action: {
+        label: `Make it ${kind}`,
+        run: () => {
+          const forget = strandedOn(layout.id, place, offer.patch.categories, catalog.products, catalog.parentFn).map((p) => p.id);
+          const snapshot = props.build.stockPlaces({ [place.id]: offer.patch }, forget);
+          setToast({ snapshot, added: [], mode: 'list', note: `${place.label || 'That part'}: ${kind} replaces ${was}.` });
+        },
+      },
+    });
+  }
+
   const dragHandlers = (item: ListItem) => ({
     onPointerDown(e: React.PointerEvent) {
       e.preventDefault();
@@ -1554,7 +1551,7 @@ export function ShoppingView(props: Props) {
       if (!drag) return;
       const key = dropKeyAt(e.clientX, e.clientY);
       const loc = locate(drag.item);
-      if (key && !(loc.kind === 'spot' && loc.spot.key === key)) setLocation(drag.item, key);
+      if (key && !(loc.kind === 'spot' && loc.spot.key === key)) { setLocation(drag.item, key); offerRestock(drag.item, key); }
       const past = droppedPast.current;
       if (key && past?.key === key) {
         props.shelves.notePastEnd({ placeId: past.placeId, end: past.end, to: past.to, item: productFor(drag.item, catalog)?.name ?? drag.item.name, at: Date.now() });
@@ -1983,17 +1980,34 @@ export function ShoppingView(props: Props) {
       )}
       {!building && role === 'stores' && (
         <div className="stores-setup">
-          {layout.places.length > 0 ? (
-            <div className="map-wrap shop-map store-preview">{storeMap}</div>
+          {stocking && layout.places.length > 0 ? (
+            <StockEditor
+              layout={layout}
+              products={catalog.products}
+              categories={catalog.categories}
+              looks={props.looks}
+              parent={catalog.parentFn}
+              onApply={(patches, note, forgetSpots) => {
+                const snapshot = props.build.stockPlaces(patches as Record<string, Partial<Place>>, forgetSpots);
+                setToast({ snapshot, added: [], mode: 'list', note });
+              }}
+              onDone={() => setStocking(false)}
+            />
           ) : (
-            <EmptyArt name="map" />
+            <>
+              {layout.places.length > 0 ? (
+                <div className="map-wrap shop-map store-preview">{storeMap}</div>
+              ) : (
+                <EmptyArt name="map" />
+              )}
+              <p className="muted small">
+                {layout.places.length > 0
+                  ? <>Tap any shelf or area to fix it, or <b>Stock shelves</b> to drag categories onto the map. The map also learns as you shop; use Edit map to draw it by hand.</>
+                  : <>This map is empty. It fills in as you check items off, or draw it yourself with Edit map.</>}
+              </p>
+            </>
           )}
-          <p className="muted small">
-            {layout.places.length > 0
-              ? <>Tap any shelf or area to fix it. The map also learns as you shop; use Edit map to draw it by hand.</>
-              : <>This map is empty. It fills in as you check items off, or draw it yourself with Edit map.</>}
-          </p>
-          {fixing && (
+          {fixing && !stocking && (
             <FixPartCard
               place={fixing}
               assumed={!!fixing.guess}
@@ -2019,7 +2033,12 @@ export function ShoppingView(props: Props) {
             </FixPartCard>
           )}
           <div className="stores-setup-actions">
-            <button type="button" className="btn primary" onClick={() => props.setDisplay((d) => ({ ...d, buildMode: true }))}
+            {layout.places.length > 0 && !stocking && (
+              <button type="button" className="btn primary" onClick={() => { setFixId(undefined); setStocking(true); }}>
+                <Icon name="paintbrush" /> Stock shelves
+              </button>
+            )}
+            <button type="button" className="btn" onClick={() => props.setDisplay((d) => ({ ...d, buildMode: true }))}
               aria-label="Edit map"><Icon name="map" /> Edit map</button>
             <button type="button" className="btn" onClick={() => props.onOpenStores?.()}>Change store</button>
             <button type="button" className="btn" onClick={() => props.build.store.shareStore()}><Icon name="share-2" /> Share this store</button>
@@ -2091,17 +2110,8 @@ export function ShoppingView(props: Props) {
             {setupKind && setupKind !== 'direction' && setupKind !== 'departments' && (
               <section className="card setup-card" aria-label="Set up the map">
                 <p>
-                  {setupKind === 'entrance'
-                    ? <><Icon name="door-open" /> Tap where the door is on the map</>
-                    : blankStep === 'entrance'
-                      ? <><Icon name="door-open" /> Tap where you came in</>
-                      : blankStep === 'shelf'
-                        ? <><span aria-hidden="true">▮ </span>Tap the ghost shelf to place your first aisle</>
-                        : <><span aria-hidden="true">▦ </span>{blankChoice ? 'Tap a numbered spot on the map.' : 'What’s the first department? Tap one, then a spot on the map.'}</>}
+                  <Icon name="door-open" /> Tap where the door is on the map
                 </p>
-                {setupKind === 'blank' && blankStep === 'area' && (
-                  <CategoryChips categories={catalog.categories} looks={props.looks} selected={blankChoice?.key} hideEmpty onPick={setBlankChoice} />
-                )}
                 <button type="button" className="link" onClick={() => props.where.clearSetup()}>Skip for now</button>
               </section>
             )}
@@ -2460,13 +2470,11 @@ export function ShoppingView(props: Props) {
       )}
       {newStoreOpen && (
         <TemplatePicker name="" onClose={() => setNewStoreOpen(false)} onCreate={(_name, id, aisles) => {
-          props.build.startBlankStore(id, aisles);
+          props.build.startStore(id, aisles);
           setEditingId(undefined);
           setNote({
             kind: 'message',
-            text: id === 'blank'
-              ? 'Blank store started — tap the door ghosts on the map to begin.'
-              : 'Store started from a default map. Tap the door on the map, then shop: dashed parts are guesses.',
+            text: 'Store started from a default map. Tap the door on the map, then shop: dashed parts are guesses.',
           });
         }} />
       )}
@@ -2655,8 +2663,10 @@ export function ShoppingView(props: Props) {
           onPick={(key) => {
             if (picking.productId) props.setProductLocation(picking.productId, key);
             else if (picking.item) setLocation(picking.item, key);
+            const pickedItem = picking.item ?? { id: '', name: picking.name, productId: picking.productId } as ListItem;
             setPicking(null);
             setToast(null);
+            offerRestock(pickedItem, key, picking.productId);
           }}
           extraActions={<>
             <button className="btn" onClick={() => {

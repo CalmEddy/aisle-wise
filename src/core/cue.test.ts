@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONFLICT_MS, conflictMessage, conflictTap, CUE_MS, cueMessage, cueTap, KEEP_RADIUS, KEPT_MS } from './cue';
+import { CONFLICT_MS, conflictMessage, conflictTap, cueMessage, cueTap, KEEP_RADIUS, KEPT_MS, pickedUpSince } from './cue';
 
 const cue = { placeId: 'produce', mark: { x: 10, y: 8 } };
 
@@ -34,11 +34,15 @@ describe('the message', () => {
   });
 });
 
-describe('timing', () => {
-  it('fades after a few seconds, and sooner once kept', () => {
-    expect(CUE_MS).toBeGreaterThanOrEqual(4000);
-    expect(CUE_MS).toBeLessThanOrEqual(6000);
-    expect(KEPT_MS).toBeLessThan(CUE_MS);
+describe('how long it stays', () => {
+  it('a kept marker fades after a moment', () => {
+    expect(KEPT_MS).toBeLessThanOrEqual(2000);
+  });
+  it('an unkept one stays until another item is picked up', () => {
+    const before = new Set(['milk']);
+    expect(pickedUpSince(before, ['milk'])).toBe(false);
+    expect(pickedUpSince(before, [])).toBe(false);
+    expect(pickedUpSince(before, ['milk', 'bread'])).toBe(true);
   });
 });
 
@@ -66,7 +70,7 @@ describe('the "saved there, are you here?" question', () => {
     expect(conflictMessage({ name: 'Oatmeal', savedLabel: 'Aisle 3', hereLabel: 'Aisle 5' }))
       .toBe('Oatmeal is in your cart, but it’s saved at Aisle 3. Is it here at Aisle 5?');
   });
-  it('takes longer to fade than a plain placement, and then keeps the saved place', () => {
-    expect(CONFLICT_MS).toBeGreaterThan(CUE_MS);
+  it('fades after a while, and then keeps the saved place', () => {
+    expect(CONFLICT_MS).toBeGreaterThanOrEqual(5000);
   });
 });

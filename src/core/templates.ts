@@ -1,4 +1,4 @@
-import { PIN_CONFIDENCE, templateById, type Seed, type StoreTemplate } from '../data/storeTemplates';
+import { DEFAULT_TEMPLATE_ID, PIN_CONFIDENCE, templateById, type Seed, type StoreTemplate } from '../data/storeTemplates';
 import { blankStore } from './build';
 import { buildModel, regenerate, SEED_PREFIX, type StoreModel } from './generate';
 import { parentOf, topOf } from './taxonomy';
@@ -72,18 +72,10 @@ export type FromTemplateOpts = {
   mirror?: boolean;
 };
 
-/** A new store from a template, with this many aisles (or 'blank': just the entrance and checkout). */
+/** A new store from a template, with this many aisles. */
 export function storeFromTemplate(name: string, templateId: string, aisles?: number, opts?: FromTemplateOpts): StoreLayout {
   const base = blankStore(name);
-  const t: StoreTemplate | undefined = templateById(templateId);
-  if (!t) {
-    // Blank: learn category areas from check-off order (serpentine walk).
-    return {
-      ...base,
-      auto: { enabled: true, ranks: {} },
-      gen: { enabled: false, entrance: 'left', locked: [] },
-    };
-  }
+  const t: StoreTemplate = templateById(templateId) ?? templateById(DEFAULT_TEMPLATE_ID)!;
   const layout: StoreLayout = {
     ...base,
     ...(t.labels && { labels: t.labels }),

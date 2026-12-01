@@ -47,13 +47,19 @@ test('tapping the marker keeps it: it settles, says so, and fades; nothing more 
   expect(after.clues?.[id]).toEqual(before.clues?.[id]);
 });
 
-test('ignored, the marker fades away by itself after a few seconds', async ({ page }) => {
+test('ignored, the marker stays until the next item is picked up', async ({ page }) => {
   await cornerStoreWithMilk(page);
+  await addItems(page, 'Bread');
   await tick(page, 'Milk');
   await expect(caption(page)).toBeVisible();
-  await expect(caption(page)).toHaveCount(0, { timeout: 9000 });
-  await expect(page.locator('svg.map .cue-marker')).toHaveCount(0);
-  // The place stays saved (and is still marked as a guess on the row once it's back on the list).
+  // Well past the old few seconds, it's still there.
+  await page.waitForTimeout(7000);
+  await expect(caption(page)).toBeVisible();
+  await expect(page.locator('svg.map .cue-marker')).toBeVisible();
+  // Picking up the next item ends it (or replaces it with that item's own).
+  await tick(page, 'Bread');
+  await expect(caption(page)).not.toContainText('Milk');
+  // The place stays saved.
   const id = await cornerId(page);
   const milk = await productOf(page, 'Milk');
   expect(milk.locations?.[id] ?? milk.clues?.[id]).toBeTruthy();
