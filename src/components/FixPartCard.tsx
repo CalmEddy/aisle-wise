@@ -7,7 +7,7 @@ import { Icon } from './Icon';
  * labelled buttons, without entering the map editor: turn it, nudge it, say
  * what's on it, or delete it. Every change can be undone from the toast.
  */
-export function FixPartCard({ place, assumed, onRotate, onMove, onDelete, onClose, children }: {
+export function FixPartCard({ place, assumed, onRotate, onMove, onDelete, onClose, onSections, children }: {
   place: Place;
   /** The map only assumed this part (drawn dashed). */
   assumed: boolean;
@@ -17,6 +17,8 @@ export function FixPartCard({ place, assumed, onRotate, onMove, onDelete, onClos
   onMove: (dx: number, dy: number) => boolean;
   onDelete: () => void;
   onClose: () => void;
+  /** Opens the Section Editor for this part. */
+  onSections?: () => void;
   /** The "What's here?" editor (what's stocked, which side, fridge or freezer). */
   children: ReactNode;
 }) {
@@ -58,6 +60,13 @@ export function FixPartCard({ place, assumed, onRotate, onMove, onDelete, onClos
           <span className="fix-pic" aria-hidden="true"><Icon name="tag" size="1.6rem" /></span>
           <button type="button" className="btn" aria-expanded={stock} onClick={() => setStock((s) => !s)}>What’s here?</button>
         </div>
+ 
+        {onSections && (
+          <div className="fix-tile">
+            <span className="fix-pic" aria-hidden="true"><Icon name="layout-list" size="1.6rem" /></span>
+            <button type="button" className="btn" onClick={onSections}>Sections…</button>
+          </div>
+        )}
         <div className="fix-tile">
           <span className="fix-pic danger" aria-hidden="true"><Icon name="trash-2" size="1.6rem" /></span>
           <button type="button" className="btn danger" onClick={onDelete}>Delete</button>

@@ -145,8 +145,8 @@ test('selecting an aisle selects its shelves; delete removes them', async ({ pag
   await expect(page.locator('.aisle-group-outline')).toHaveCount(1);
   const tools = page.getByRole('toolbar', { name: 'Change Aisle 1' });
   await expect(tools).toBeVisible();
-  // Palette: turn and delete.
-  await expect(tools.getByRole('button')).toHaveCount(2);
+  // Palette: turn, sections and delete.
+  await expect(tools.getByRole('button')).toHaveCount(3);
   await tools.getByRole('button', { name: 'Delete aisle and shelves' }).click();
   const l = await layout(page);
   expect(l.aisles).toHaveLength(0);

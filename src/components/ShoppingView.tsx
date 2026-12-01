@@ -27,6 +27,7 @@ import { DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, type Brush } from
 import { nextAisleLabel, walkwayAt } from '../core/aisles';
 import { PlacePanel, clamp, handlePoint } from './PlacePanel';
 import { StockEditor } from './StockEditor';
+import { SectionEditor, type EditorItem } from './SectionEditor';
 import { ZoomButtons } from './ZoomButtons';
 import { checkLayout } from '../core/validate';
 import { SpotPicker } from './SpotPicker';
@@ -278,6 +279,8 @@ export function ShoppingView(props: Props) {
   const editing = building ? layout.places.find((p) => p.id === editingId) : undefined;
   // "Fix this part": a part tapped on the Stores map picture (no map editor needed).
   const [fixId, setFixId] = useState<string>();
+  /** The shelf, area or aisle side open in the Section Editor. */
+  const [sectionsId, setSectionsId] = useState<string>();
   /** The Stores screen is stocking the shelves (categories dragged onto the map). */
   const [stocking, setStocking] = useState(false);
   const fixing = role === 'stores' && !building ? layout.places.find((p) => p.id === fixId) : undefined;
@@ -478,6 +481,12 @@ export function ShoppingView(props: Props) {
       rows: [[
         ...(canTurn ? [{ key: 'turn', icon: '⟳', label: onlyAisles ? `Turn ${what}` : `Turn ${title}`, onClick: turn }] : []),
         ...(onePlace ? [{ key: 'stock', icon: '🏷', label: `What’s here? (${title})`, onClick: () => { setSheetTab('tool'); setSheetOpen(true); } }] : []),
+        ...(onePlace || (onlyAisles && ids.length === 1)
+          ? [{ key: 'sections', icon: '▤', label: `Sections (${title})`, onClick: () => {
+            const aisle = layout.aisles?.find((a) => a.id === ids[0]);
+            setSectionsId(onePlace ? ids[0] : aisle?.lo?.[0] ?? aisle?.hi?.[0]);
+          } }]
+          : []),
         { key: 'delete', icon: '🗑', label: onlyAisles ? `Delete ${what} and shelves` : `Delete ${title}`, danger: true, onClick: () => {
           if (ids.length === 1 && layout.places.some((p) => p.id === ids[0]) && !layout.aisles?.some((a) => a.id === ids[0])) {
             const snapshot = props.build.snapshot();
@@ -2033,6 +2042,7 @@ export function ShoppingView(props: Props) {
                 setToast({ snapshot, added: [], mode: 'list', note: `Deleted “${fixing.label || 'part'}”` });
               }}
               onClose={() => setFixId(undefined)}
+              onSections={() => setSectionsId(fixing.id)}
             >
               <PlacePanel
                 place={fixing}
@@ -2437,6 +2447,37 @@ export function ShoppingView(props: Props) {
               </div>
             )}
           </section>
+        </div>
+      )}
+      {sectionsId && (
+        <div className="sec-ed-overlay">
+          <SectionEditor
+            layout={layout}
+            placeId={sectionsId}
+            products={catalog.products}
+            categories={catalog.categories}
+            looks={props.looks}
+            look={props.mapLook}
+            parent={catalog.parentFn}
+            listItems={items.filter((i) => !i.done).map((item): EditorItem => {
+              const product = productFor(item, catalog);
+              return { item, product, categoryId: product?.categoryId };
+            })}
+            onPlace={setSectionsId}
+            onChange={(c) => {
+              const snapshot = props.build.snapshot();
+              if (c.patch || c.forget) props.build.stockPlaces({ [sectionsId]: c.patch ?? {} }, c.forget);
+              if (c.save) setLocation(c.save.item, c.save.key);
+              return snapshot;
+            }}
+            onForgetItem={(productId) => {
+              const snapshot = props.build.snapshot();
+              props.setProductLocation(productId, null);
+              return snapshot;
+            }}
+            onUndo={(snapshot) => props.undo(snapshot as Snapshot)}
+            onDone={() => setSectionsId(undefined)}
+          />
         </div>
       )}
       {note && !drag && (
