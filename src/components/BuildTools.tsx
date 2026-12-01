@@ -13,24 +13,24 @@ import type { Category, GeneratedMap, SectionShape } from '../core/types';
 import { ARROW_ICON, Icon, type IconName } from './Icon';
 
 /** What tapping or dragging on the map does in build mode. */
-export type BuildTool = 'walk' | 'select' | 'brush' | 'shelf-v' | 'shelf-h' | 'block' | 'cut' | 'area' | 'entrance' | 'checkout';
+export type BuildTool = 'walk' | 'select' | 'sections' | 'brush' | 'block' | 'cut' | 'area' | 'entrance' | 'checkout' | 'map';
 
 export const TOOLS: { id: BuildTool; icon: string; iconName?: IconName; label: string; short: string; hint: string }[] = [
   { id: 'walk', icon: '📍', iconName: 'map-pin', label: 'Edit', short: 'Edit', hint: 'Tap a shelf, area or aisle to change it. Drag it to move it. Tap the floor to move your pin.' },
   { id: 'select', icon: '⬚', iconName: 'square-dashed', label: 'Select many', short: 'Select', hint: 'Drag a box or tap to select. Drag the selection to move it. Group so things move together.' },
+  { id: 'sections', icon: '▤', iconName: 'layout-list', label: 'Sections', short: 'Sections', hint: 'Opens the selected shelf, area or aisle to say what is on it. Nothing selected: the first shelf.' },
   { id: 'brush', icon: '🖌', iconName: 'paintbrush', label: 'Aisle brush', short: 'Brush', hint: 'Arrows paint your left and right side, 4 squares a step.' },
-  { id: 'shelf-v', icon: '▮↕', iconName: 'rectangle-vertical', label: 'Shelf ↕', short: 'Shelf ↕', hint: 'Tap the map to add an up-and-down shelf.' },
-  { id: 'shelf-h', icon: '▬↔', iconName: 'rectangle-horizontal', label: 'Shelf ↔', short: 'Shelf ↔', hint: 'Tap the map to add a side-to-side shelf.' },
   { id: 'block', icon: '▤', iconName: 'layout-list', label: 'Shelf block', short: 'Block', hint: 'Drag a rectangle once. Tap inside to move; drag corners to resize (along = length, across = how many shelves).' },
   { id: 'cut', icon: '✂', iconName: 'scissors', label: 'Cut aisles', short: 'Cut', hint: 'Drag a box across a block of aisles to make a cross aisle through them.' },
   { id: 'area', icon: '▦', iconName: 'layout-grid', label: 'Area', short: 'Area', hint: 'Drag a rectangle for a region without shelves (Produce, Bakery…). Move and resize like a shelf block.' },
   { id: 'entrance', icon: 'IN', label: 'Entrance', short: 'Door', hint: 'Tap where shoppers come in (or drag IN in Edit).' },
   { id: 'checkout', icon: '$', label: 'Checkout', short: 'Pay', hint: 'Tap where shoppers pay (or drag $ in Edit).' },
+  { id: 'map', icon: '⚙', iconName: 'sliders-horizontal', label: 'Map settings', short: 'Map', hint: 'The map’s size, numbering, walls and how it learns from trips.' },
 ];
 
 /** The build-mode tools under the map: one row of icons, with the chosen tool's name and a short hint. */
 /** The tools shown until "more" is opened: enough to lay out most stores. */
-const MAIN_TOOLS: BuildTool[] = ['walk', 'select', 'brush', 'block', 'area'];
+const MAIN_TOOLS: BuildTool[] = ['walk', 'select', 'sections', 'brush', 'block', 'area', 'map'];
 
 export function BuildToolbar({ tool, setTool, more, setMore, rail }: {
   tool: BuildTool;
@@ -55,7 +55,7 @@ export function BuildToolbar({ tool, setTool, more, setMore, rail }: {
           </button>
         ))}
         <button className="chip more-tools" aria-expanded={more} aria-label={more ? 'Fewer tools' : 'More tools'}
-          title={more ? 'Fewer tools' : 'More tools: single shelves, cut aisles, entrance, checkout'} onClick={() => setMore(!more)}>
+          title={more ? 'Fewer tools' : 'More tools: cut aisles, entrance, checkout'} onClick={() => setMore(!more)}>
           <Icon name={more ? 'chevron-left' : 'ellipsis'} />
           {rail && <span className="tool-label">{more ? 'Fewer' : 'More'}</span>}
         </button>
@@ -98,6 +98,13 @@ export interface StoreApi {
 type GenKey = 'entrance' | 'aisleOne' | 'produce' | 'backWall';
 
 /** A row of choices for one generated-map setting. Choosing one means the trips won't change it. */
+/** The settings block: collapsed under a summary on its own, or open as part of the map settings card. */
+function Wrap({ mapOnly, layout, children }: { mapOnly?: boolean; layout: StoreLayout; children: React.ReactNode }) {
+  return mapOnly
+    ? <section className="card store-settings"><h3>Size, shelf codes and trips</h3>{children}</section>
+    : <details className="card store-settings"><summary><b>Store settings</b> <span className="muted small">· {layout.name}, {layout.width} × {layout.height}</span></summary>{children}</details>;
+}
+
 function GenChoice({ store, setting, label, options, note, onUndoable }: {
   store: StoreApi;
   onUndoable: (text: string, snapshot: Snapshot) => void;
@@ -125,7 +132,9 @@ function GenChoice({ store, setting, label, options, note, onUndoable }: {
 }
 
 /** The collapsible "Store settings" section of the build panel. */
-export function StoreSettings({ layout, store, problems, onNewStore, onPickPlace, onUndoable, onLabels, onWalls, onPlaceBlock }: {
+export function StoreSettings({ layout, store, problems, onNewStore, onPickPlace, onUndoable, onLabels, onWalls, onPlaceBlock, mapOnly }: {
+  /** Only what's about the map (shelf codes, size, how it learns from trips): the store's own details are on the Stores screen. */
+  mapOnly?: boolean;
   layout: StoreLayout;
   store: StoreApi;
   /** Plain-language problems with the layout. */
@@ -150,12 +159,13 @@ export function StoreSettings({ layout, store, problems, onNewStore, onPickPlace
           <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
         </section>
       )}
-      <details className="card store-settings">
-        <summary><b>Store settings</b> <span className="muted small">· {layout.name}, {layout.width} × {layout.height}</span></summary>
-        <label className="field">
-          <span>Store name</span>
-          <input value={layout.name} onChange={(e) => store.renameStore(e.target.value)} />
-        </label>
+      <Wrap mapOnly={mapOnly} layout={layout}>
+        {!mapOnly && (
+          <label className="field">
+            <span>Store name</span>
+            <input value={layout.name} onChange={(e) => store.renameStore(e.target.value)} />
+          </label>
+        )}
         {onLabels && (
           <div className="field">
             <span>Shelf labels</span>
@@ -171,17 +181,19 @@ export function StoreSettings({ layout, store, problems, onNewStore, onPickPlace
           <NumberField label="Width" value={layout.width} min={10} onChange={(v) => store.resizeStore(v, layout.height)} />
           <NumberField label="Depth" value={layout.height} min={10} onChange={(v) => store.resizeStore(layout.width, v)} />
         </div>
-        <div className="store-actions">
-          <button className="btn" onClick={onNewStore}>New store</button>
-          <button className="btn" onClick={store.copyStore}>Copy</button>
-          <button className="btn" onClick={store.shareStore}>Share</button>
-          <button className="btn danger" onClick={store.deleteStore} disabled={store.layouts.length <= 1}>Delete</button>
-          {store.isDemo && (
-            <button className="btn" onClick={() => onUndoable('Demo store reset.', store.resetDemo())}>Reset demo</button>
-          )}
-        </div>
+        {!mapOnly && (
+          <div className="store-actions">
+            <button className="btn" onClick={onNewStore}>New store</button>
+            <button className="btn" onClick={store.copyStore}>Copy</button>
+            <button className="btn" onClick={store.shareStore}>Share</button>
+            <button className="btn danger" onClick={store.deleteStore} disabled={store.layouts.length <= 1}>Delete</button>
+            {store.isDemo && (
+              <button className="btn" onClick={() => onUndoable('Demo store reset.', store.resetDemo())}>Reset demo</button>
+            )}
+          </div>
+        )}
         <div className="field gen-field">
-          <span>Map from aisle answers</span>
+          <span>Let trips adjust the map</span>
           {store.gen?.enabled ? (
             <>
               <p className="muted small">
@@ -273,16 +285,18 @@ export function StoreSettings({ layout, store, problems, onNewStore, onPickPlace
             </>
           )}
         </div>
+        {!mapOnly && (
         <div className="field">
-          <span>Shelves and areas <span className="muted">(tap one to edit it)</span></span>
-          <div className="chips wrap">
-            {layout.places.map((p) => (
-              <button key={p.id} className="chip" onClick={() => onPickPlace(p.id)}>{p.label || 'Unnamed'}</button>
-            ))}
-            {layout.places.length === 0 && <span className="muted small">Nothing yet – check items off as you shop, or use the tools above the map.</span>}
+            <span>Shelves and areas <span className="muted">(tap one to edit it)</span></span>
+            <div className="chips wrap">
+              {layout.places.map((p) => (
+                <button key={p.id} className="chip" onClick={() => onPickPlace(p.id)}>{p.label || 'Unnamed'}</button>
+              ))}
+              {layout.places.length === 0 && <span className="muted small">Nothing yet – check items off as you shop, or use the tools above the map.</span>}
+            </div>
           </div>
-        </div>
-      </details>
+        )}
+      </Wrap>
     </>
   );
 }

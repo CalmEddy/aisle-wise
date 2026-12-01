@@ -5,8 +5,8 @@ import { AreaPanel, rectBetween, ShelfBlockPanel, useAreaDraft, useBlockDrag, us
 import { expandSelection } from '../core/groups';
 import type { LayoutQuestion } from '../core/learn';
 import type { BuildOutcome, QuickAddResult, Snapshot } from '../App';
-import { planBuild, type BuildChoice, type Direction } from '../core/build';
-import { addedRect, nextShelves, skippedShelves } from '../core/rows';
+import { type BuildChoice, type Direction } from '../core/build';
+import { skippedShelves } from '../core/rows';
 import type { Catalog } from '../core/catalog';
 import { Floor } from '../core/floor';
 import { contains, exactKey, exactSpotAt, footprint, parseExactKey, placeAt, stripFocus } from '../core/geometry';
@@ -19,12 +19,12 @@ import { groupIntoStops, locateItem, locateProduct, productFor, resolveSpot } fr
 import { groupVisits, planGroupedRoute } from '../core/route';
 import type { Clue, Dept, ListItem, Orientation, Place, Placement, Point, Product, Rect, Shelf, ShelfReach, Stop, StoreLayout, Temp, Wall } from '../core/types';
 import { resolveListSort, resolveMapView, type Display, type SectionLook } from '../display';
-import { DisplayToggles, ListSortToggle } from './DisplayToggles';
+import { ListSortToggle } from './DisplayToggles';
 import { EmptyArt } from './EmptyArt';
 import { Icon } from './Icon';
 import { BrushPanel, BuildToolbar, StoreSettings, TOOLS, type BuildTool, type StoreApi } from './BuildTools';
 import { DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, type Brush } from '../core/brush';
-import { nextAisleLabel, walkwayAt } from '../core/aisles';
+import { nextAisleLabel } from '../core/aisles';
 import { PlacePanel, clamp, handlePoint } from './PlacePanel';
 import { StockEditor } from './StockEditor';
 import { SectionEditor, type EditorItem } from './SectionEditor';
@@ -32,6 +32,7 @@ import { SetupChecklist } from './SetupChecklist';
 import { StoreCard } from './StoreCard';
 import { setupSteps, type Step } from '../core/checklist';
 import { plusPlans, type PlusBlock, type PlusPlan } from '../core/plus';
+import { sectionOrder } from '../core/sections';
 import { ZoomButtons } from './ZoomButtons';
 import { checkLayout } from '../core/validate';
 import { SpotPicker } from './SpotPicker';
@@ -48,10 +49,9 @@ import { ListsSheet, type ListsApi } from './ListsSheet';
 import { type Drag, ItemRows, type ItemPatch } from './ItemRows';
 import { type Toast, ToastBar } from './ToastBar';
 import { ItemMenu } from './ItemMenu';
-import { type BuildNote, BuildPanel, BuildBanner } from './BuildPanel';
+import { type BuildNote, BuildBanner } from './BuildPanel';
 import { locationTrust } from '../core/trust';
 import { noShelfText, typicalWhere, whereText } from './whereText';
-import { AisleEditor } from './AisleEditor';
 import { WhereList } from './WhereList';
 import { PlacementCard } from './PlacementCard';
 import { FixPartCard } from './FixPartCard';
@@ -65,7 +65,7 @@ import { parseLabel, sequenceLabels, type LabelStyle } from '../core/labels';
 import { blockSubject, isBlock, pendingPlacements } from '../core/placement';
 import { MapTools, type MapAction } from './MapTools';
 import { useMapZoom } from './useMapZoom';
-import { aisleShelves, runsUp, selectionRect } from '../core/aisles';
+import { aisleShelves, selectionRect } from '../core/aisles';
 import { clearFor } from '../core/expand';
 import { selectionOrder } from '../core/renumber';
 import { TripDoneCard } from './TripDoneCard';
@@ -288,6 +288,8 @@ export function ShoppingView(props: Props) {
   const [fixId, setFixId] = useState<string>();
   /** The shelf, area or aisle side open in the Section Editor. */
   const [sectionsId, setSectionsId] = useState<string>();
+  /** The map settings card (size, numbering, walls, trips) is open over the map. */
+  const [mapCardOpen, setMapCardOpen] = useState(false);
   /** The Stores screen is stocking the shelves (categories dragged onto the map). */
   const [stocking, setStocking] = useState(false);
   const fixing = role === 'stores' && !building ? layout.places.find((p) => p.id === fixId) : undefined;
@@ -297,12 +299,6 @@ export function ShoppingView(props: Props) {
   // A tap on an aisle label also lands on the map (moving you there); this says which label it was.
   const aisleTapped = useRef<string>();
 
-  // Build mode: the shelf "next shelf" copies – the one being edited, the one
-  // you're beside, or the last one built.
-  const [lastShelfId, setLastShelfId] = useState<string>();
-  useEffect(() => {
-    if (note && 'placeId' in note && layout.places.some((p) => p.id === note.placeId && p.kind === 'shelf')) setLastShelfId(note.placeId);
-  }, [note, layout]);
   const double = !!props.display.buildDouble;
   const lane = props.display.blockLane ?? 2;
   const setDouble = (d: boolean) => props.setDisplay((x) => ({ ...x, buildDouble: d }));
@@ -448,7 +444,17 @@ export function ShoppingView(props: Props) {
     setBrushResult(undefined);
   }
 
+  /** The Sections tool: opens the selected shelf, area or aisle in the Section Editor (or the first one). */
+  function openSections() {
+    const aisleShelf = editingAisle ? editingAisle.lo?.[0] ?? editingAisle.hi?.[0] : undefined;
+    const first = editing?.id ?? aisleShelf ?? sectionOrder(layout)[0];
+    if (!first) { say('Draw a shelf or an area first.'); return; }
+    setSectionsId(first);
+  }
   function setTool(t: BuildTool) {
+    // Sections and Map settings open something; they don't change what a tap on the map does.
+    if (t === 'sections') { openSections(); return; }
+    if (t === 'map') { setMapCardOpen((o) => !o); return; }
     setToolState(t);
     block.reset();
     areaDraft.reset();
@@ -459,7 +465,7 @@ export function ShoppingView(props: Props) {
     setCutWidth(undefined);
     setBrushSteps([]);
     if (t !== 'select') setRenumberMode(undefined);
-    if (t === 'brush' || t === 'block' || t === 'area' || t === 'cut') { setSheetTab('tool'); setSheetOpen(true); }
+    if (t === 'brush' || t === 'block' || t === 'area' || t === 'cut') setSheetOpen(true);
     if (t === 'block' || t === 'area' || t === 'cut' || t === 'select') {
       setEditingId(undefined);
       setNote(null);
@@ -487,13 +493,6 @@ export function ShoppingView(props: Props) {
       anchor, title,
       rows: [[
         ...(canTurn ? [{ key: 'turn', icon: '⟳', label: onlyAisles ? `Turn ${what}` : `Turn ${title}`, onClick: turn }] : []),
-        ...(onePlace ? [{ key: 'stock', icon: '🏷', label: `What’s here? (${title})`, onClick: () => { setSheetTab('tool'); setSheetOpen(true); } }] : []),
-        ...(onePlace || (onlyAisles && ids.length === 1)
-          ? [{ key: 'sections', icon: '▤', label: `Sections (${title})`, onClick: () => {
-            const aisle = layout.aisles?.find((a) => a.id === ids[0]);
-            setSectionsId(onePlace ? ids[0] : aisle?.lo?.[0] ?? aisle?.hi?.[0]);
-          } }]
-          : []),
         { key: 'delete', icon: '🗑', label: onlyAisles ? `Delete ${what} and shelves` : `Delete ${title}`, danger: true, onClick: () => {
           if (ids.length === 1 && layout.places.some((p) => p.id === ids[0]) && !layout.aisles?.some((a) => a.id === ids[0])) {
             const snapshot = props.build.snapshot();
@@ -552,10 +551,11 @@ export function ShoppingView(props: Props) {
   const showStep = (st: Step) => {
     setFlash({ places: st.show?.places ?? [], walkways: st.show?.walkways ?? [] });
     setSheetOpen(false);
+    setMapCardOpen(false);
   };
   const doStep = (st: Step) => {
-    if (st.id === 'door') { setTool('entrance'); setSheetOpen(false); }
-    else if (st.id === 'aisles') setTool('block');
+    if (st.id === 'door') { setMapCardOpen(false); setTool('entrance'); setSheetOpen(false); }
+    else if (st.id === 'aisles') { setMapCardOpen(false); setTool('block'); }
     else if (st.id === 'numbers' && st.show?.walkways) {
       const n = st.show.walkways.length;
       const snapshot = props.build.aisles.numberAll(st.show.walkways);
@@ -563,6 +563,7 @@ export function ShoppingView(props: Props) {
       setNote({ kind: 'message', text: `Numbered ${n} aisle${n === 1 ? '' : 's'}. Tap one to rename it.`, snapshot });
     } else if (st.id === 'stocked' && st.show?.places?.[0]) {
       setFlash(undefined);
+      setMapCardOpen(false);
       setSectionsId(st.show.places[0]);
     }
   };
@@ -598,7 +599,6 @@ export function ShoppingView(props: Props) {
     onGesture: () => { mapDrag.current = null; block.reset(); areaDraft.reset(); selectDrag.clear(); cutDrag.clear(); },
     onPanned: () => { ignoreTap.current = true; setTimeout(() => { ignoreTap.current = false; }, 0); },
   });
-  const [sheetTab, setSheetTab] = useState<'tool' | 'list' | 'store'>('tool');
   const [sheetOpen, setSheetOpen] = useState(false);
   /** What Undo in the editor's top bar steps back through (most recent last). */
   const [undoStack, setUndoStack] = useState<Snapshot[]>([]);
@@ -691,23 +691,6 @@ export function ShoppingView(props: Props) {
   function buildTap(x: number, y: number, place: Place | undefined) {
     if (ignoreTap.current) return;
     const cell = { x: clamp(Math.floor(x), 0, layout.width - 1), y: clamp(Math.floor(y), 0, layout.height - 1) };
-    if (tool === 'shelf-v' || tool === 'shelf-h') {
-      const r = props.build.addPlaceAt(tool, cell);
-      setEditingId(r.placeId);
-      setToolState('walk');
-      const extras = [
-        r.moved ? `Moved ${r.moved} to make room` : '',
-        r.grown ? 'Map grew' : '',
-      ].filter(Boolean).join(' · ');
-      setNote({
-        kind: 'message',
-        text: extras
-          ? `Added “${r.label}”. ${extras}.`
-          : `Added “${r.label}”. Drag it to move it, or change it below.`,
-        snapshot: r.snapshot,
-      });
-      return;
-    }
     if (tool === 'entrance' || tool === 'checkout') {
       const snapshot = props.build.snapshot();
       props.build.markAt(tool, cell);
@@ -725,22 +708,7 @@ export function ShoppingView(props: Props) {
     aisleTapped.current = undefined;
     setPosition(floor.snap(cell));
   }
-  // Standing in a walkway between shelves: label it, or edit the label that's already there.
-  const aisleHere = building ? layout.aisles?.find((a) => contains(a, position)) : undefined;
-  const walkwayHere = building && !aisleHere ? walkwayAt(layout, position) : undefined;
-  const aisleAction = aisleHere
-    ? { text: `Aisle “${aisleHere.label}”`, run: () => { setEditingId(undefined); setEditingAisleId(aisleHere.id); } }
-    : walkwayHere
-      ? { text: 'Label aisle', run: () => {
-          const r = props.build.aisles.add(walkwayHere, nextAisleLabel(layout));
-          setEditingId(undefined);
-          setEditingAisleId(r.id);
-          setNote({ kind: 'message', text: 'Aisle labelled – rename it below.', snapshot: r.snapshot });
-        } }
-      : undefined;
-  const buildPreview = building ? planBuild(layout, position, undefined, 'vertical', props.display.buildArea ? 'area' : 'shelf', double) : undefined;
   const findShelf = (id?: string) => layout.places.find((p): p is Shelf => p.id === id && p.kind === 'shelf');
-  const baseShelf = findShelf(editing?.id) ?? findShelf(buildPreview?.action === 'onShelf' ? buildPreview.placeId : undefined) ?? findShelf(lastShelfId);
   // Shelves probably walked past on the way to a shelf that was just made.
   const justMade = note?.kind === 'built' && note.action === 'create' ? findShelf(note.placeId) : undefined;
   const justPair = note?.kind === 'built' ? findShelf(note.pairId) : undefined;
@@ -754,10 +722,6 @@ export function ShoppingView(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [building, justMade, justPair, layout, double],
   );
-  const nextOptions = building && !blocking && baseShelf && !skipped.length
-    ? ([-1, 1] as const).map((side) => ({ side, shelves: nextShelves(layout, baseShelf, side, double) })).filter((o) => o.shelves.length > 0 && clearOfAisles(o.shelves))
-    : [];
-
   function stampShelves(shelves: Shelf[], filled: boolean) {
     const r = props.build.addShelves(shelves);
     const last = r.placeIds[r.placeIds.length - 1];
@@ -882,16 +846,6 @@ export function ShoppingView(props: Props) {
     });
   } else if (cut) {
     for (const r of cut.removed) ghosts.push({ rect: r, kind: 'cut' });
-  } else if (building) {
-    const added = buildPreview && buildPreview.action !== 'onShelf' && buildPreview.action !== 'inArea'
-      ? addedRect(layout, buildPreview.layout, buildPreview.placeId) : undefined;
-    if (added) ghosts.push({ rect: added, kind: 'preview' });
-    const pairGhost = buildPreview?.pairId ? buildPreview.layout.places.find((p) => p.id === buildPreview.pairId) : undefined;
-    if (pairGhost) ghosts.push({ rect: footprint(pairGhost), kind: 'preview' });
-    for (const o of nextOptions) {
-      for (const sh of o.shelves) ghosts.push({ rect: footprint(sh), kind: 'next', label: '+', onTap: () => stampShelves(o.shelves, false) });
-    }
-    for (const s of skipped) ghosts.push({ rect: footprint(s), kind: 'fill', onTap: () => stampShelves(skipped, true) });
   }
 
   function markAvailable(item: ListItem, available: boolean) {
@@ -1678,11 +1632,9 @@ export function ShoppingView(props: Props) {
   const mapPreview = role === 'stores' && !building;
 
   const toolInfo = TOOLS.find((t) => t.id === tool)!;
-  const toolTitle = editing ? (editing.label || (editing.kind === 'shelf' ? 'Shelf' : 'Area'))
-    : editingAisle ? (editingAisle.label || 'Aisle')
-      : chosenAisles.length ? selectionTitle(chosenAisles)
-        : toolInfo.label;
-  const toolHint = editing || editingAisle ? 'Name, what’s stocked, fridge or freezer: tap to open.' : toolInfo.hint;
+  /** A tool that has options to set: they get the bottom sheet. */
+  const drawing = building && (blocking || draftingArea || cutting || tool === 'brush');
+  const toolHint = editing || editingAisle ? 'Drag to move. + adds the next block. Sections says what is on it.' : toolInfo.hint;
 
   const storeMap = (
           <StoreMap
@@ -2322,55 +2274,22 @@ export function ShoppingView(props: Props) {
                 );
               })}
             </StoreMap>
-              {mapTools && <MapTools svgRef={svgRef} viewKey={zoom.rect ? `${zoom.rect.x},${zoom.rect.y},${zoom.rect.w}` : 'all'} {...mapTools} />}
+              {mapTools && <MapTools docked svgRef={svgRef} viewKey={zoom.rect ? `${zoom.rect.x},${zoom.rect.y},${zoom.rect.w}` : 'all'} {...mapTools} />}
             </div>
             <BuildToolbar rail tool={tool} setTool={setTool} more={!!props.display.buildMoreTools}
               setMore={(more) => props.setDisplay((d) => ({ ...d, buildMoreTools: more }))} />
             <ZoomButtons scale={zoom.scale} onOut={zoom.zoomOut} onFit={zoom.fit}
               onIn={() => zoom.zoomIn(mapTools ? { x: mapTools.anchor.x + mapTools.anchor.w / 2, y: mapTools.anchor.y + mapTools.anchor.h / 2 } : undefined)} />
           </div>
-          <section className={`build-sheet${sheetOpen ? ' open' : ''}`} aria-label="Editor details">
-            <div className="build-sheet-head">
-              <div className="segmented mini-seg" role="tablist" aria-label="Editor">
-                {([['tool', toolTitle], ['list', `List${items.filter((i) => !i.done).length ? ` (${items.filter((i) => !i.done).length})` : ''}`], ['store', 'Store']] as const).map(([t, text]) => (
-                  <button key={t} role="tab" aria-selected={sheetTab === t} className={sheetTab === t ? 'active' : ''}
-                    onClick={() => { if (sheetTab === t) setSheetOpen((o) => !o); else { setSheetTab(t); setSheetOpen(true); } }}>
-                    {text}
-                    {t === 'store' && stepsLeft > 0 && (
-                      <span className="tab-badge" role="img" aria-label={`${stepsLeft} setup ${stepsLeft === 1 ? 'step' : 'steps'} left`}>{stepsLeft}</span>
-                    )}
-                  </button>
-                ))}
+          {drawing ? (
+            <section className={`build-sheet${sheetOpen ? ' open' : ''}`} aria-label="Editor details">
+              <div className="build-sheet-head">
+                <b className="build-sheet-title">{toolInfo.label}</b>
+                <button className="icon sheet-toggle" onClick={() => setSheetOpen((o) => !o)} aria-expanded={sheetOpen} aria-label={sheetOpen ? 'Smaller' : 'Bigger'}><Icon name={sheetOpen ? 'chevron-down' : 'chevron-up'} size="1.3rem" /></button>
               </div>
-              <button className="icon sheet-toggle" onClick={() => setSheetOpen((o) => !o)} aria-expanded={sheetOpen} aria-label={sheetOpen ? 'Smaller' : 'Bigger'}><Icon name={sheetOpen ? 'chevron-down' : 'chevron-up'} size="1.3rem" /></button>
-            </div>
-            {!sheetOpen && <p className="build-sheet-peek muted small" onClick={() => setSheetOpen(true)}>{toolHint}</p>}
-            {sheetOpen && (
-              <div className="build-sheet-body">
-                {sheetTab === 'tool' && (
-                  <>
-          {stepsLeft > 0 && !editing && !editingAisle && !chosenAisles.length && tool === 'walk' && checklist}
-          {editingAisle && (
-            <AisleEditor aisle={editingAisle} api={props.build.aisles} onDone={() => setEditingAisleId(undefined)} onNote={setNote} />
-          )}
-          {editing && (
-            <div className="build-edit">
-              <div className="build-edit-head">
-                <h3>Editing “{editing.label || (editing.kind === 'shelf' ? 'shelf' : 'area')}”</h3>
-                <button className="btn primary" onClick={() => setEditingId(undefined)}>Done</button>
-              </div>
-              <PlacePanel
-                place={editing}
-                due={props.shelves.due.find((d) => d.placeId === editing.id)}
-                onExtend={(d) => { const snapshot = props.shelves.extend(d); if (snapshot) say(`Extended ${d.by} square${d.by === 1 ? '' : 's'} ${d.way}.`, snapshot); }}
-                onKeep={(d) => props.shelves.keep(d)}
-                onChange={(patch) => props.build.updatePlace(editing.id, patch as Partial<Place>)}
-                usedElsewhere={(catId) => layout.places.find((p) => p.id !== editing.id && p.categories.includes(catId))?.label}
-                categories={catalog.categories}
-                looks={props.looks}
-              />
-            </div>
-          )}
+              {!sheetOpen && <p className="build-sheet-peek muted small" onClick={() => setSheetOpen(true)}>{toolInfo.hint}</p>}
+              {sheetOpen && (
+                <div className="build-sheet-body">
           {blocking && (
             <ShelfBlockPanel
               rect={block.rect}
@@ -2401,38 +2320,6 @@ export function ShoppingView(props: Props) {
               onAdd={() => { if (areaDraft.rect) addDraftArea(areaDraft.rect); }}
               onCancel={() => setTool('walk')}
             />
-          )}
-          {renumberMode && selecting && (
-            <section className="card block-panel renumber-panel" aria-label="Renumber selection">
-              <div className="block-head">
-                <b>123 Renumber</b>
-                <span className="muted small">Tap a shelf or aisle on the map to make it first. Labels update live.</span>
-              </div>
-              <label className="lane-field first-label-field">
-                <span>First</span>
-                <input
-                  value={renumberMode.start}
-                  onChange={(e) => setRenumberMode({ ...renumberMode, start: e.target.value })}
-                  placeholder="B1"
-                  aria-label="First label"
-                  inputMode="text"
-                  autoCapitalize="characters"
-                  style={{ fontSize: 16 }}
-                />
-              </label>
-              <div className="sheet-actions">
-                <button className="btn" onClick={() => setRenumberMode(undefined)}>Cancel</button>
-                <span style={{ flex: 1 }} />
-                <button className="btn" onClick={() => setRenumberMode({ ...renumberMode, flip: !renumberMode.flip })}>
-                  <Icon name={runsUp(layout, renumberMode.ids) ? 'arrow-left-right' : 'arrow-up-down'} /> Flip
-                </button>
-                <button className="btn primary" onClick={() => {
-                  const snapshot = props.build.aisles.renumberFrom(renumberMode.ids, renumberMode.start || '1', renumberMode.flip);
-                  setRenumberMode(undefined);
-                  say(`Renumbered ${selectionTitle(renumberMode.ids)}.`, snapshot);
-                }}>Apply</button>
-              </div>
-            </section>
           )}
           {cutting && (
             <CutPanel
@@ -2470,50 +2357,57 @@ export function ShoppingView(props: Props) {
               lastResult={brushResult}
             />
           )}
-          {building && !blocking && !draftingArea && !cutting && tool !== 'brush' && (
-            <BuildPanel
-              layout={layout}
-              position={position}
-              target={props.display.buildArea ? 'area' : 'shelf'}
-              setTarget={(t) => props.setDisplay((d) => ({ ...d, buildArea: t === 'area' }))}
-              build={props.build}
-              preview={buildPreview!}
-              turnId={baseShelf?.id}
-              nextOptions={nextOptions}
-              onNext={(shelves) => stampShelves(shelves, false)}
-              aisleAction={aisleAction}
-              double={double}
-              setDouble={setDouble}
-              onNote={setNote}
-            />
+                </div>
+              )}
+            </section>
+          ) : (
+            <section className="build-bar" aria-label="Editor hint">
+              <p className="muted small">{toolHint}</p>
+              {stepsLeft > 0 && (
+                <button type="button" className="chip setup-chip" onClick={() => setMapCardOpen(true)}>
+                  Setup {steps.length - stepsLeft} of {steps.length}
+                </button>
+              )}
+            </section>
           )}
-                  </>
-                )}
-                {sheetTab === 'list' && listMain}
-                {sheetTab === 'store' && (
-                  <>
-          {checklist}
-          {building && (
-            <StoreSettings
-              layout={layout}
-              store={props.build.store}
-              onLabels={() => setLabelSetup({})}
-              onWalls={() => setWallsOpen('settings')}
-              onPlaceBlock={(ref) => { setPlaceAsked(ref); setSheetOpen(false); }}
-              problems={problems}
-              onNewStore={() => setNewStoreOpen(true)}
-              onPickPlace={(id) => { setToolState('walk'); setEditingId(id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-              onUndoable={(text, snapshot) => setNote({ kind: 'message', text, snapshot })}
-            />
-          )}
-                    <div className="view-menu" role="group" aria-label="View settings">
-                      <DisplayToggles display={props.display} setDisplay={props.setDisplay} show={['mapColors', 'mapIcons', 'listColors', 'listIcons']} />
-                    </div>
-                  </>
-                )}
+          {mapCardOpen && (
+            <section className="map-card" role="dialog" aria-label="Map settings">
+              <div className="map-card-head">
+                <h3>Map settings</h3>
+                <button type="button" className="btn primary" onClick={() => setMapCardOpen(false)}>Done</button>
               </div>
-            )}
-          </section>
+              <div className="map-card-body">
+                {checklist}
+                <section className="card map-door">
+                  <h3>Door and checkout</h3>
+                  <p className="muted small">Or drag IN and $ on the map.</p>
+                  <div className="store-actions">
+                    <button type="button" className="btn" onClick={() => { setMapCardOpen(false); setTool('entrance'); }}>Set the door</button>
+                    <button type="button" className="btn" onClick={() => { setMapCardOpen(false); setTool('checkout'); }}>Set the checkout</button>
+                  </div>
+                </section>
+                <section className="card map-numbering">
+                  <h3>Aisle numbers</h3>
+                  <div className="store-actions">
+                    <button type="button" className="btn" disabled={!layout.aisles?.length}
+                      onClick={() => { const snapshot = props.build.aisles.renumber(); say('Aisles renumbered 1, 2, 3… from the back, door side first.', snapshot); }}>Renumber all aisles</button>
+                  </div>
+                </section>
+                <StoreSettings
+                  mapOnly
+                  layout={layout}
+                  store={props.build.store}
+                  onLabels={() => setLabelSetup({})}
+                  onWalls={() => setWallsOpen('settings')}
+                  onPlaceBlock={(ref) => { setPlaceAsked(ref); setMapCardOpen(false); }}
+                  problems={problems.filter((x) => !x.startsWith('Not stocked anywhere'))}
+                  onNewStore={() => setNewStoreOpen(true)}
+                  onPickPlace={() => {}}
+                  onUndoable={(text, snapshot) => setNote({ kind: 'message', text, snapshot })}
+                />
+              </div>
+            </section>
+          )}
         </div>
       )}
       {sectionsId && (
@@ -2531,7 +2425,15 @@ export function ShoppingView(props: Props) {
               return { item, product, categoryId: product?.categoryId };
             })}
             onPlace={setSectionsId}
+            due={props.shelves.due.find((d) => d.placeId === sectionsId)}
+            onExtend={(d) => { const snapshot = props.shelves.extend(d); if (snapshot) say(`Extended ${d.by} square${d.by === 1 ? '' : 's'} ${d.way}.`, snapshot); }}
+            onKeep={(d) => props.shelves.keep(d)}
             onChange={(c) => {
+              if (c.aisle) {
+                if (c.aisle.remove) return props.build.aisles.remove(c.aisle.id);
+                if (c.aisle.label !== undefined) props.build.aisles.rename(c.aisle.id, c.aisle.label);
+                return undefined;
+              }
               const snapshot = props.build.snapshot();
               if (c.patch || c.forget) props.build.stockPlaces({ [sectionsId]: c.patch ?? {} }, c.forget);
               if (c.save) setLocation(c.save.item, c.save.key);

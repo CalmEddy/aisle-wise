@@ -303,17 +303,18 @@ test('a shelf holds the category of what’s saved on it: named for it, and more
   expect((await saved<any[]>(page, 'layouts'))[0].places[0].categories).toEqual([]);
   await enterBuildMode(page);
   await tapMap(page, 5, 5);
-  await page.getByRole('button', { name: 'Bigger' }).click();
-  const panel = page.locator('.build-sheet-body');
+  await page.getByRole('button', { name: 'Sections', exact: true }).click();
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Tools' }).click();
+  const panel = page.locator('.sec-ed');
   await expect(panel.getByLabel(/Shelf label/)).toHaveValue('Shelf 1');
-  await expect(panel.locator('.holds')).toContainText('Pasta');
-  await panel.getByRole('button', { name: /^Keep Pasta/ }).click();
+  await expect(panel.locator('.holds-list')).toContainText('Pasta');
+  await panel.getByRole('button', { name: /^Make .* a section/ }).click();
   await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0].categories).toEqual(['pasta_dry']);
-  await expect(panel.locator('.holds')).toHaveCount(0);
-  // Taking it off: tap its (filled) chip.
-  await panel.getByRole('button', { name: /Pasta/, pressed: true }).click();
+  await expect(panel.locator('.holds-list')).toHaveCount(0);
+  // Taking it off: the × on its chip.
+  await panel.getByRole('button', { name: /^Take Pasta .* off / }).click();
   await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0]).toMatchObject({ categories: [], hides: ['pasta_dry'] });
-  await expect(panel.locator('.holds')).toHaveCount(0);
+  await expect(panel.locator('.holds-list')).toHaveCount(0);
 });
 
 test('answered "Aisle 1" in a store drawn by hand: the shelf there holds the item’s kind, and more of it go there', async ({ page }) => {
@@ -488,8 +489,7 @@ test('shelf labels like B12: set up by example via Describe…', async ({ page }
   const corner0 = async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner');
   await expect.poll(async () => { const c = await corner0(); const f = (lb: string) => c.places.find((x: any) => x.label === lb); return f('C1') && f('B1') ? f('B1').x - f('C1').x : -1; }).toBeGreaterThan(0);
   await enterBuildMode(page);
-  await page.locator('.build-sheet').getByRole('tab', { name: /^Store/ }).click();
-  await page.locator('.store-settings summary').click();
+  await page.getByRole('button', { name: 'Map settings' }).click();
   await page.locator('.gen-choice', { hasText: 'Section C' }).getByRole('button', { name: 'Place…' }).click();
   const card = page.getByRole('group', { name: 'Where’s Section C?' });
   await card.locator('.placement-options .chip', { hasText: 'In front of section B' }).click();
