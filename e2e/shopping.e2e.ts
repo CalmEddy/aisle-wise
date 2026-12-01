@@ -141,34 +141,28 @@ test('Shop: Buy again starts empty and collapsed; list sits under the map', asyn
   expect(colKids.findIndex((c) => c.includes('shop-compose'))).toBeGreaterThan(colKids.findIndex((c) => /^MAIN\b/i.test(c)));
 });
 
-test('sort sits by the search box; the phone map starts small and can grow or hide', async ({ page }) => {
+test('sort sits by the search box; the phone map is the whole map, and one switch hides it', async ({ page }) => {
   await addItems(page, 'apples, bread, milk');
   await expect(page.locator('.add-tools')).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Sort' })).toBeVisible();
-  // Phone shows a small map near you by default.
-  const strip = page.locator('.map-wrap svg.map.strip');
-  await expect(strip).toBeVisible();
-  const small = (await strip.boundingBox())!.height;
-  // The List / Map switch grows it to the whole map…
-  const view = page.getByRole('group', { name: 'View' });
-  await expect(view.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
-  await view.getByRole('button', { name: 'Map' }).click();
-  await expect(view.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(strip).toHaveCount(0);
-  const big = (await page.locator('.map-wrap svg.map').boundingBox())!.height;
-  expect(big).toBeGreaterThan(small);
-  // …and the Map switch in List options hides it, then brings it back.
+  // The whole map is on by default (no small strip), as large as fits.
+  const map = page.locator('.map-wrap svg.map');
+  await expect(map).toBeVisible();
+  await expect(page.locator('.map-wrap svg.map.strip')).toHaveCount(0);
+  expect((await map.boundingBox())!.height).toBeGreaterThan(200);
+  // The switch hides it, and brings it back.
+  const sw = page.getByRole('switch', { name: 'Map' });
+  await sw.click();
+  await expect(map).toHaveCount(0);
+  await sw.click();
+  await expect(map).toBeVisible();
+  // List options has the same choice.
   await toggleListOptions(page);
   await page.getByRole('radio', { name: 'Hide the map' }).click();
-  await expect(page.locator('.map-wrap svg.map')).toHaveCount(0);
-  await page.getByRole('radio', { name: 'Show a small map near you' }).click();
-  await expect(strip).toBeVisible();
+  await expect(map).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Show the whole map' }).click();
+  await expect(map).toBeVisible();
   await toggleListOptions(page);
-  // A hidden map leaves one "Show map" button.
-  await page.getByRole('button', { name: 'Hide the map' }).click();
-  await expect(page.getByRole('button', { name: 'Show map' })).toBeVisible();
-  await page.getByRole('button', { name: 'Show map' }).click();
-  await expect(strip).toBeVisible();
 });
 
 test('Unplaced Items: place button opens the map for double-tap exact placement', async ({ page }) => {

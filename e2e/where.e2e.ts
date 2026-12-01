@@ -569,7 +569,6 @@ test('things put just past a shelf’s end: the shelf is offered longer at the e
     products: [{ id: 'jam', name: 'Jam', categoryId: 'breakfast_spreads', locations: { s1: 'sh1@0.5,0.5' } }],
   });
   await addItems(page, 'Zorbo, Quibble');
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Map' }).click();
   const dropPast = async (name: string, gy: number) => {
     const handle = page.getByLabel(new RegExp(`^Drag ${name}`)).first();
     // Trip chrome can push rows below the fold; the drag must start on-screen.
@@ -638,7 +637,6 @@ test('“Where I’m standing” keeps the pin and moves the item to where you a
   const ok = noPageErrors(page);
   await fresh(page);
   await addItems(page, 'milk');
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Map' }).click();
   await tapMap(page, 6, 20);
   const before = await saved<{ layoutId: string; point: { x: number; y: number } }>(page, 'position.v2');
   expect(before.point).toEqual({ x: 6, y: 20 });
@@ -668,7 +666,6 @@ test('“Where I’m standing”: below aisle 3 past the walkway, the aisle carr
     activeLayout: 's1',
   });
   await addItems(page, 'Pickles');
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Map' }).click();
   await tapMap(page, 8, 15);
   await tick(page, 'Pickles');
   const sheet = placeSheet(page, 'Pickles');
@@ -684,7 +681,7 @@ test('“Where I’m standing”: below aisle 3 past the walkway, the aisle carr
   ok();
 });
 
-test('phone shows a small map; placing opens the whole map; aisle tap is not open floor', async ({ page }) => {
+test('phone shows the whole map; placing keeps it; aisle tap is not open floor', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page, {
     layouts: [{ id: 's1', name: 'Drawn', width: 20, height: 16, entrance: { x: 1, y: 15 }, checkout: { x: 5, y: 15 },
@@ -697,8 +694,9 @@ test('phone shows a small map; placing opens the whole map; aisle tap is not ope
     activeLayout: 's1',
   });
   await addItems(page, 'Crackers');
-  // Browsing: a small map strip on phone.
-  await expect(page.locator('.map-wrap svg.map.strip')).toBeVisible();
+  // Browsing: the whole map on phone (no small strip).
+  await expect(page.locator('.map-wrap svg.map')).toBeVisible();
+  await expect(page.locator('.map-wrap svg.map.strip')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Add to the map here' })).toHaveCount(0);
   // The row has one ⋯ button; Remove from list lives in its menu (and on swipe).
   await expect(page.getByRole('button', { name: 'Remove Crackers from list' })).toHaveCount(0);

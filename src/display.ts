@@ -5,7 +5,7 @@ export type ListSort = 'nearest' | 'category' | 'alpha';
 export type ItemsSort = 'category' | 'alpha';
 
 /** How Setup → Lists orders a list being edited (no nearest — not shopping). */
-export type ListsEditSort = 'category' | 'alpha' | 'entry';
+export type ListsEditSort = 'category' | 'alpha' | 'entry' | 'walk';
 
 /** Per-phone display choices. */
 export interface Display {
@@ -28,6 +28,8 @@ export interface Display {
   itemsSort?: ItemsSort;
   /** How to order Setup → Lists while editing (category / A–Z / entry order). Default entry. */
   listsEditSort?: ListsEditSort;
+  /** The store whose walking order the Lists screen sorts by (the one being shopped, if not set). */
+  listsWalkStore?: string;
   /** Show items' categories and subcategories in the shopping list (beside where it is). */
   listCategories?: boolean;
   /** Group shopping-list rows under category headings. */
@@ -75,7 +77,8 @@ export type MapView = 'strip' | 'full' | 'off';
 
 /** Resolve the Shop map setting (older saves only have `mapFull`). */
 export function resolveMapView(d: Pick<Display, 'mapView' | 'mapFull'>): MapView {
-  return d.mapView ?? (d.mapFull ? 'full' : 'strip');
+  // The map is on (the whole map, as large as fits) or off; an older saved 'strip' counts as on.
+  return d.mapView === 'off' ? 'off' : 'full';
 }
 
 /** Resolve the list order from new `listSort` or the older `groupList` flag. */
@@ -93,7 +96,7 @@ export function resolveItemsSort(d: Pick<Display, 'itemsSort'>): ItemsSort {
 
 /** Resolve Setup → Lists edit order (default: order of entry). */
 export function resolveListsEditSort(d: Pick<Display, 'listsEditSort'>): ListsEditSort {
-  if (d.listsEditSort === 'category' || d.listsEditSort === 'alpha') return d.listsEditSort;
+  if (d.listsEditSort === 'category' || d.listsEditSort === 'alpha' || d.listsEditSort === 'walk') return d.listsEditSort;
   return 'entry';
 }
 

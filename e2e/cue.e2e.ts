@@ -78,7 +78,6 @@ test('the undo icon takes the place back', async ({ page }) => {
 
 test('tapping another shelf moves the item there', async ({ page }) => {
   await cornerStoreWithMilk(page);
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Map' }).click();
   await tick(page, 'Milk');
   await expect(caption(page)).toBeVisible();
   const layout = (await saved<any[]>(page, 'layouts')).find((l) => l.name === 'Corner');
@@ -94,7 +93,7 @@ test('tapping another shelf moves the item there', async ({ page }) => {
 
 test('with the map hidden, the old one-line message is used instead (nothing is lost)', async ({ page }) => {
   await cornerStoreWithMilk(page);
-  await page.getByRole('button', { name: 'Hide the map' }).click();
+  await page.getByRole('switch', { name: 'Map' }).click();
   await tick(page, 'Milk');
   await expect(caption(page)).toHaveCount(0);
   await expect(page.locator('.toast')).toContainText(/Milk: saved at/i);
@@ -117,9 +116,8 @@ const twoAreas = () => ({
 /** Stand in an area (tap it on the whole map), then put a thing straight in the cart with Got it. */
 async function gotItAt(page: Page, gx: number, gy: number, name: string, opts: { hideMap?: boolean } = {}) {
   // (Something is already on the list, so the View switch is there.)
-  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Map' }).click();
   await tapMap(page, gx, gy);
-  if (opts.hideMap) await page.getByRole('button', { name: 'Hide the map' }).click();
+  if (opts.hideMap) await page.getByRole('switch', { name: 'Map' }).click();
   await page.getByLabel('Item to add').fill(name);
   await page.locator('.suggestions .suggestion', { hasText: name }).first().locator('.s-btn.cart').click();
 }

@@ -60,7 +60,8 @@ test('Lists and Items have no store or More controls; Share sits with the list a
   }
   // Lists: Share opens the sheet with the list ticked and the map not.
   await tabs.getByRole('tab', { name: 'Lists' }).click();
-  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await page.getByRole('button', { name: /^More for / }).click();
+  await page.getByRole('menuitem', { name: 'Share', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Share' });
   // With live sharing set up, a one-time copy is tucked behind a link; otherwise it's shown straight away.
   const copyLink = sheet.getByRole('button', { name: /Send a copy instead/ });

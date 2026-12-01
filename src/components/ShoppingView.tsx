@@ -2141,13 +2141,11 @@ export function ShoppingView(props: Props) {
       {!building && role === 'shop' && (
         <div className="shop-columns">
           <div className="shop-map-slot is-open">
-            {!wideShop && !mapForced && mapOpen && items.length > 0 && layout.places.length > 0 && (
-              <div className="segmented view-switch" role="group" aria-label="View">
-                <button type="button" className={mapView !== 'full' ? 'active' : ''} aria-pressed={mapView !== 'full'}
-                  onClick={() => props.setDisplay((d) => ({ ...d, mapView: 'strip' }))}><Icon name="list-checks" /> List</button>
-                <button type="button" className={mapView === 'full' ? 'active' : ''} aria-pressed={mapView === 'full'}
-                  onClick={() => props.setDisplay((d) => ({ ...d, mapView: 'full' }))}><Icon name="map" /> Map</button>
-              </div>
+            {!wideShop && !mapForced && items.length > 0 && layout.places.length > 0 && (
+              <button type="button" role="switch" aria-checked={mapView !== 'off'} className="map-switch"
+                onClick={() => props.setDisplay((d) => ({ ...d, mapView: mapView === 'off' ? 'full' : 'off' }))}>
+                <Icon name="map" /> <span>Map</span> <span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span>
+              </button>
             )}
             {setupKind !== 'direction' && setupKind !== 'departments' && (items.length > 0 || !!setupKind) && (layout.places.length > 0 || !!setupKind) && (
               mapOpen ? (
@@ -2162,25 +2160,11 @@ export function ShoppingView(props: Props) {
                     <CueCaption status={cue.status} name={cue.name} label={cueSpot.label} top={cueSpot.mark.y > layout.height * 0.55} onKeep={keepCue} onUndo={undoCue}
                       onChange={() => { const it = cueItem; setCue(null); if (it) setWhereBarFor(it); }} />
                   )}
-                  {!mapForced && !wideShop && (
-                    <div className="map-ctl" role="group" aria-label="Map size">
-                      <button
-                        type="button"
-                        className="map-tool"
-                        onClick={() => props.setDisplay((d) => ({ ...d, mapView: 'off' }))}
-                        aria-label="Hide the map"
-                      ><Icon name="x" /></button>
-                    </div>
-                  )}
                   {hereLabel && items.length > 0 && (
                     <p className="you-at muted small" aria-live="polite">You’re at {hereLabel}</p>
                   )}
                 </div>
-              ) : (
-                <button type="button" className="link map-show" onClick={() => props.setDisplay((d) => ({ ...d, mapView: 'strip' }))}>
-                  <Icon name="map" /> Show map
-                </button>
-              )
+              ) : null
             )}
             {setupKind === 'direction' && (
               <OrientationCard layout={layout} products={catalog.products} onPick={props.where.setOrientation} onSkip={() => props.where.setOrientation(undefined)} />

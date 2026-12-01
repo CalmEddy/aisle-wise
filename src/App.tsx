@@ -1972,9 +1972,9 @@ export default function App() {
           {...shoppingProps}
         />
       )}
-      {view === 'setup' && (setupTab === 'lists' || setupTab === 'items') && (
+      {view === 'setup' && setupTab === 'items' && (
         <div className="tab-title">
-          <h1>{setupTab === 'lists' ? 'Lists' : 'Items'}</h1>
+          <h1>Items</h1>
           <HelpButton onClick={() => setHelpOpen(true)} />
         </div>
       )}
@@ -1985,6 +1985,8 @@ export default function App() {
           lists={listsApi}
           catalog={catalog}
           layout={layout}
+          layouts={layouts}
+          helpSlot={<HelpButton onClick={() => setHelpOpen(true)} />}
           looks={looks}
           allItems={allItems}
           purchases={purchases}

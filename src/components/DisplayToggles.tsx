@@ -113,11 +113,10 @@ export function ItemsViewToggle({ display, setDisplay }: {
 
 const MAP_VIEWS: SortOption<MapView>[] = [
   { id: 'off', icon: 'x', word: 'Off', label: 'Hide the map' },
-  { id: 'strip', icon: 'locate-fixed', word: 'Mini', label: 'Show a small map near you' },
   { id: 'full', icon: 'map', word: 'Whole', label: 'Show the whole map' },
 ];
 
-/** Shop map on a phone: hidden, a strip around you and the next stop, or the whole store. */
+/** Shop map on a phone: hidden, or the whole store. */
 export function MapViewToggle({ display, setDisplay }: {
   display: Display;
   setDisplay: (fn: (d: Display) => Display) => void;
@@ -133,6 +132,7 @@ const LISTS_EDIT_SORTS: SortOption<ListsEditSort>[] = [
   { id: 'entry', icon: 'list-ordered', word: 'Added', label: 'Sort by order of entry' },
   { id: 'category', icon: 'tag', word: 'Category', label: 'Sort by category' },
   { id: 'alpha', icon: 'arrow-down-a-z', word: 'A–Z', label: 'Sort alphabetically' },
+  { id: 'walk', icon: 'map-pin', word: 'Walk', label: 'Sort in walking order for a store' },
 ];
 
 /** Setup → Lists edit order: order added, category or A–Z. */

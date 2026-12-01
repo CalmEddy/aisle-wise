@@ -6,6 +6,10 @@ import type { Catalog } from '../core/catalog';
 import { itemsOn } from '../core/lists';
 import { productFor } from '../core/locate';
 import { orderOf } from '../core/taxonomy';
+import { Floor } from '../core/floor';
+import { withHoldings } from '../core/holdings';
+import { groupIntoStops, locateItem } from '../core/locate';
+import { planGroupedRoute } from '../core/route';
 import type { QuickAddResult, Snapshot } from '../App';
 import { resolveListsEditSort, type Display } from '../display';
 import { AddItemsSheet } from './AddItemsSheet';
@@ -25,7 +29,7 @@ const NEW_LIST = '__new__';
  * (qty / rename / remove) without cart check-off.
  * Selecting a list here does not change the Shop trip list.
  */
-export function ListsManageView({ onShare, onImportItems, lists, catalog, layout, looks, allItems, purchases, setListItems, onListIds, inCartIds, onAnyListIds, quickAddTo, undo, snapshot, display, setDisplay }: {
+export function ListsManageView({ onShare, onImportItems, lists, catalog, layout, layouts, helpSlot, looks, allItems, purchases, setListItems, onListIds, inCartIds, onAnyListIds, quickAddTo, undo, snapshot, display, setDisplay }: {
   /** Opens the share sheet for the list being edited. */
   onShare: (listId: string) => void;
   /** Adds pasted items (e.g. from Listonic) to a list; returns counts. */
@@ -33,6 +37,10 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
   lists: ListsApi;
   catalog: Catalog;
   layout: StoreLayout;
+  /** Every store, for sorting in a store's walking order. */
+  layouts: StoreLayout[];
+  /** A help button, kept beside the list picker. */
+  helpSlot?: React.ReactNode;
   looks: Map<string, { icon?: string; color?: string }>;
   allItems: ListItem[];
   /** Past purchases (for Buy again). */
@@ -59,6 +67,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [importing, setImporting] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!toast) return;
@@ -78,8 +87,26 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
   const sort = resolveListsEditSort(display);
   const waiting = useMemo(() => items.filter((i) => !i.done), [items]);
 
+  // Walking order: the order you would pick things up in the chosen store (items it can't place come last).
+  const walkId = layouts.some((l) => l.id === display.listsWalkStore) ? display.listsWalkStore! : layout.id;
+  const walkLayout = useMemo(() => {
+    const l = layouts.find((x) => x.id === walkId) ?? layout;
+    return withHoldings(l, catalog.products, new Map(catalog.categories.map((c) => [c.id, c.name])));
+  }, [layouts, walkId, layout, catalog]);
+
   const sorted = useMemo(() => {
     if (sort === 'entry') return waiting;
+    if (sort === 'walk') {
+      const floor = new Floor(walkLayout);
+      const { stops, unplaced, notSold, byClue } = groupIntoStops(waiting, (item) => locateItem(item, walkLayout, catalog));
+      const route = planGroupedRoute(walkLayout.entrance, stops, walkLayout.checkout, floor.distance, (st) => {
+        const place = walkLayout.places.find((p) => p.id === st.placeId);
+        if (!place) return 0;
+        const alongX = place.kind === 'shelf' ? place.orientation === 'horizontal' : place.w >= place.h;
+        return alongX ? st.point.x * 1000 + st.point.y : st.point.y * 1000 + st.point.x;
+      });
+      return [...route.flatMap((st) => st.items), ...byClue.map((c) => c.item), ...unplaced, ...notSold];
+    }
     const withCat = waiting.map((item, index) => {
       const p = productFor(item, catalog);
       const catId = p?.categoryId ?? '';
@@ -92,7 +119,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
       return oa - ob || a.name.localeCompare(b.name) || a.index - b.index;
     });
     return withCat.map((x) => x.item);
-  }, [waiting, sort, catalog]);
+  }, [waiting, sort, catalog, walkLayout]);
 
   const showCatHeads = sort === 'category';
   const catsOf = useMemo(() => {
@@ -155,10 +182,6 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
 
   return (
     <div className="lists-manage">
-      <p className="muted small lists-manage-lead">
-        Build lists here. On Shop, pick which list to shop and use the cart.
-      </p>
-
       <div className="lists-manage-pick">
         <label className="lists-select-label">
           <span className="sr-only">Which list</span>
@@ -181,15 +204,24 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
             type="button"
             className="icon"
             aria-label={`More for ${current.name}`}
-            aria-expanded={renaming || confirmDelete}
-            onClick={() => {
-              setConfirmDelete(false);
-              setRenaming((v) => !v);
-              setRenameText(current.name);
-            }}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => { setConfirmDelete(false); setRenaming(false); setMenuOpen((v) => !v); }}
           >⋯</button>
         )}
+        {helpSlot}
       </div>
+
+      {!creating && menuOpen && (
+        <div className="lists-menu" role="menu" aria-label={`More for ${current.name}`}>
+          <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setRenaming(true); setRenameText(current.name); }}>Rename</button>
+          <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onShare(current.id); }}><Icon name={current.shared ? 'users' : 'share-2'} /> {current.shared ? 'Shared' : 'Share'}</button>
+          <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setImporting(true); }}>Import</button>
+          {current.id !== MAIN_LIST && (
+            <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); setConfirmDelete(true); }}>Delete…</button>
+          )}
+        </div>
+      )}
 
       {creating && (
         <form className="lists-create-form" onSubmit={(e) => { e.preventDefault(); createList(); }}>
@@ -229,12 +261,16 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
       )}
 
       {!creating && !renaming && (
-        <div className="lists-manage-actions" role="group" aria-label={`Actions for ${current.name}`}>
+        <div className="lists-manage-actions" role="group" aria-label={`Sort ${current.name}`}>
           <ListsEditSortToggle display={display} setDisplay={setDisplay} />
-          <button type="button" className="btn" onClick={() => onShare(current.id)}><Icon name={current.shared ? 'users' : 'share-2'} /> {current.shared ? 'Shared' : 'Share'}</button>
-          <button type="button" className="btn" onClick={() => setImporting(true)}>Import</button>
-          {current.id !== MAIN_LIST && (
-            <button type="button" className="btn danger" onClick={() => setConfirmDelete(true)}>Delete</button>
+          {sort === 'walk' && (
+            <label className="walk-store">
+              <span className="muted small">Walk</span>
+              <select aria-label="Store for walking order" value={walkId}
+                onChange={(e) => setDisplay((d) => ({ ...d, listsWalkStore: e.target.value }))}>
+                {layouts.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </label>
           )}
         </div>
       )}
