@@ -1,4 +1,3 @@
-import { DEPTS } from './clues';
 import { parentOf, topOf } from './taxonomy';
 import type { Category, Temp } from './types';
 
@@ -9,18 +8,18 @@ import type { Category, Temp } from './types';
  */
 
 export interface ChipChoice {
-  /** Stable key ("dept:produce", "cat:snacks"). */
+  /** Stable key ("cat:snacks"). */
   key: string;
   /** What the part is called on the map. */
   label: string;
-  /** Category ids it stocks (a department can stock more than one). */
+  /** Category ids it stocks. */
   categories: string[];
   /** Fridge or freezer, when the kind says so. */
   temp?: Temp;
   icon?: string;
   /** CSS colour of the kind. */
   color?: string;
-  kind: 'dept' | 'category';
+  kind: 'category';
 }
 
 /** Cold or not, from what's stocked. */
@@ -40,25 +39,14 @@ export function choiceForCategory(cat: Category, looks: ReadonlyMap<string, Look
 }
 
 /**
- * The chips: the departments (Produce, Bakery, Meat, Dairy, Floral…), then the top-level
- * categories no department already covers (Snacks, Pasta, Household…).
+ * The chips: one for each top-level category, in store order (Produce, Bakery & Bread, Deli, Meat & Seafood, Dairy &
+ * Eggs, Cheese… Snacks, Pasta, Household…). Subcategories are reached through "More…" or the subcategory chips.
  */
 export function chipChoices(categories: readonly Category[], looks: ReadonlyMap<string, Look>): ChipChoice[] {
-  const covered = new Set(DEPTS.flatMap((d) => d.categories));
-  const depts: ChipChoice[] = DEPTS.map((d) => ({
-    key: `dept:${d.id}`,
-    label: d.name,
-    categories: [...d.categories],
-    temp: tempFor(d.categories),
-    icon: d.icon,
-    color: looks.get(d.categories[0] ?? '')?.color,
-    kind: 'dept' as const,
-  }));
-  const tops = categories
-    .filter((c) => !c.parent && !covered.has(c.id))
+  return categories
+    .filter((c) => !c.parent)
     .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
     .map((c) => choiceForCategory(c, looks));
-  return [...depts, ...tops];
 }
 
 /** Whether a chip is "on" for a part that stocks these categories (all of the chip's categories are there). */

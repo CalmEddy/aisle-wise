@@ -97,7 +97,7 @@ export const STORE_TEMPLATES: StoreTemplate[] = [
   {
     id: 'small',
     name: 'Urban / neighborhood',
-    description: 'A city market or Trader Joe’s–style store: same departments, a few short aisles.',
+    description: 'A city market or Trader Joe’s–style store: same categories along the walls, a few short aisles.',
     icon: '🏪',
     aisles: 6,
     aisleRange: [3, 10],

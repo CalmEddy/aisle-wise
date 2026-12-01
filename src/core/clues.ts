@@ -9,6 +9,10 @@ import type { Across, AisleLabel, AislePos, AisleSide, Clue, Dept, OpenNear, Pla
  * labels or departments.
  */
 
+/**
+ * The names the map uses for what runs along the walls (and saved "Where was it?" answers use). Internal: the app calls
+ * these categories, and each one stands for the categories listed.
+ */
 export const DEPTS: { id: Dept; name: string; icon: string; categories: string[] }[] = [
   // Categories and subcategories of the taxonomy (a department stocks all of a category's subcategories).
   { id: 'produce', name: 'Produce', icon: '🥬', categories: ['produce'] },

@@ -26,7 +26,7 @@ export function TripDoneCard({ inCart, minutes, elsewhere, toPlace, onReview, qu
   door?: ReactNode;
   /** "Is this shelf longer?" */
   extend?: ReactNode;
-  /** Offer the departments screen (once a few departments are known). */
+  /** Offer the walls screen (once a few wall sections are known). */
   walls?: () => void;
 }) {
   return (
@@ -50,7 +50,7 @@ export function TripDoneCard({ inCart, minutes, elsewhere, toPlace, onReview, qu
           {question && <LayoutQuestionCard compact question={question} onAnswer={onAnswer} />}
           {door}
           {extend}
-          {walls && <button className="btn wide" onClick={walls}><Icon name="map" /> Fine-tune departments on the map</button>}
+          {walls && <button className="btn wide" onClick={walls}><Icon name="map" /> Fine-tune the walls on the map</button>}
         </div>
       )}
       {otherLists.length > 0 && onShopList && (

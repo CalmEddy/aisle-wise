@@ -320,7 +320,7 @@ export function AreaPanel({ rect, label, setLabel, choice, onPick, categories, l
             ? `${rect.w} × ${rect.h} squares · drag to move · corners to resize`
             : choice
               ? (spotCount ? 'Tap a numbered spot on the map, or drag your own rectangle.' : 'No free spot: drag a rectangle on the map (it makes room).')
-              : 'Tap a department, then a numbered spot on the map. Or drag your own rectangle.'}
+              : 'Tap a category, then a numbered spot on the map. Or drag your own rectangle.'}
         </span>
       </div>
       <p className="small area-what"><b>What is it?</b> Tap one, and it stocks that kind of thing.</p>

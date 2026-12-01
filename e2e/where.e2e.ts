@@ -64,11 +64,11 @@ test('ask later, then review before you go', async ({ page }) => {
   const list = page.getByRole('dialog', { name: 'Where were these?' });
   await expect(list.locator('.place-on-map')).toHaveCount(1);
   await expect(list).toContainText('Bread');
-  await list.getByRole('button', { name: 'Aisle / department…' }).click();
-  await page.locator('.where-panel').getByRole('tab', { name: 'Department' }).click();
+  await list.getByRole('button', { name: 'Aisle or category…' }).click();
+  await page.locator('.where-panel').getByRole('tab', { name: 'Category' }).click();
   await page.locator('.where-panel').getByRole('button', { name: /Bakery/ }).click();
   await expect(list.locator('.place-on-map')).toContainText('Jam');
-  await list.getByRole('button', { name: 'Aisle / department…' }).click();
+  await list.getByRole('button', { name: 'Aisle or category…' }).click();
   await page.getByRole('tab', { name: 'End-cap' }).click();
   await page.getByLabel('Aisle number').fill('4');
   await page.getByRole('button', { name: 'Front end' }).click();
@@ -166,12 +166,12 @@ test('the map already has its kind: quiet-saves the spot; or all at checkout in 
   await page.locator('.trip-done-card').getByRole('button', { name: /Say where 3 things were/ }).click();
   await expect(list.locator('.place-on-map')).toHaveCount(1);
   await expect(list).toContainText('Jam');
-  await list.getByRole('button', { name: 'Aisle / department…' }).click();
+  await list.getByRole('button', { name: 'Aisle or category…' }).click();
   await page.locator('.where-panel').getByRole('tab', { name: 'Aisle' }).click();
   await page.getByLabel('Aisle number').fill('6');
   await page.getByRole('button', { name: /^Save/ }).click();
   await expect(list.locator('.place-on-map')).toContainText('Tea');
-  await list.getByRole('button', { name: 'Aisle / department…' }).click();
+  await list.getByRole('button', { name: 'Aisle or category…' }).click();
   await page.locator('.where-panel').getByRole('tab', { name: 'Aisle' }).click();
   await page.getByLabel('Aisle number').fill('7');
   await page.getByRole('button', { name: /^Save/ }).click();
@@ -380,6 +380,8 @@ test('tap a shelf on the map to place an item', async ({ page }) => {
     svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x, clientY: r.y }));
   }, [15, 5]);
   await tapDairy();
+  // Wait for the first tap to select before the second confirms (back-to-back taps raced).
+  await expect(milkSheet).toContainText(/Selected/i);
   await tapDairy();
   await expect(milkSheet).toHaveCount(0);
   const milk = (await saved<{ name: string; categoryId?: string }[]>(page, 'products')).find((p) => p.name === 'Milk')!;
@@ -431,8 +433,8 @@ test('departments set out along the walls: drag one, tap-to-place another', asyn
   await tick(page, 'Bread');
   await describeDept(page, /Bakery/);
   await expect(page.getByRole('group', { name: 'Where’s Bakery?' })).toHaveCount(0);
-  await page.getByRole('button', { name: /Fine-tune departments on the map/ }).click();
-  const sheet = page.getByRole('dialog', { name: 'Departments on the walls' });
+  await page.getByRole('button', { name: /Fine-tune the walls on the map/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Along the walls' });
   const left = sheet.getByRole('group', { name: 'Left wall' });
   const back = sheet.getByRole('group', { name: 'Back wall' });
   const bakery = sheet.getByRole('button', { name: 'Bakery', exact: true });

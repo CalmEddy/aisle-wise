@@ -131,7 +131,7 @@ export function StoreSettings({ layout, store, problems, onNewStore, onPickPlace
   onUndoable: (text: string, snapshot: Snapshot) => void;
   /** Set up how the store labels its shelves. */
   onLabels?: () => void;
-  /** Open the departments screen (what's along each wall). */
+  /** Open the walls screen (what's along each wall). */
   onWalls?: () => void;
   /** Place a block of shelving on the mini-map (next to, in front of or behind another). */
   onPlaceBlock?: (ref: string) => void;
@@ -200,7 +200,7 @@ export function StoreSettings({ layout, store, problems, onNewStore, onPickPlace
               <p className="muted small">The back of the store is the top of the map, with the entrance in the middle of the front. Trips teach the map which way round things are; what you pick here stays put.</p>
               {onWalls && (
                 <div className="gen-choice">
-                  <span className="gen-choice-label">Departments on the walls</span>
+                  <span className="gen-choice-label">Along the walls</span>
                   <button className="btn" onClick={onWalls}>{store.gen.wallOrder ? 'Change…' : 'Set out…'}</button>
                 </div>
               )}

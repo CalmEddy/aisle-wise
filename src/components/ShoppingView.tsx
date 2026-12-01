@@ -2120,8 +2120,8 @@ export function ShoppingView(props: Props) {
               <DeptWallsSheet
                 inline
                 layout={layout}
-                title="Where are the departments?"
-                hint="Looks right? Tap Done. If not, drag each department to where it is in your store. The top is the back of the store."
+                title="What’s along the walls?"
+                hint="Looks right? Tap Done. If not, drag each category to where it is in your store. The top is the back of the store."
                 saveLabel="Done"
                 closeLabel="Skip"
                 onSave={props.where.setDepartments}
@@ -2539,7 +2539,7 @@ export function ShoppingView(props: Props) {
             const locked = (props.build.store.gen?.locked ?? []).filter((id) => !/^g-(dept|wall)-/.test(id));
             const snapshot = props.build.store.setGen({ wallOrder, wallsOffered: true, locked });
             setWallsOpen(null);
-            const note = 'Departments set out along the walls.';
+            const note = 'Walls set out.';
             if (building) setNote({ kind: 'message', text: note, snapshot });
             else setToast({ snapshot, added: [], mode: 'list', note });
           }}
