@@ -58,13 +58,37 @@ it (with **Undo** / **Change**); when it isn’t sure it asks “Where was it?�
 Answers redraw the map (`src/core/generate.ts`). Door and shelf-length
 guesses apply quietly at the end of a trip.
 
-A **Blank** store starts empty and builds itself from check-off order
-(`src/core/autoBuild.ts`): category areas are laid along a serpentine walk
-from the lower right toward the lower left, updating live as you tick items,
-and refining across trips. Hand-editing the map turns that off. A blank store has
-no first-time guide (no door / picture / departments steps): it opens straight
-on Shop, and the map fills in as you check items off. For a guided start, pick one
-of the typical layouts under **Setting up a new store** below.
+### Stocking the shelves on the map
+
+**Stores → Stock shelves** is for correcting the guess without opening any editor.
+The map shows each shelf in coloured sections with icons, and the categories wait
+in a tray under it (departments, then aisle goods, **More…** for any other).
+
+- **Drag a category onto a shelf.** Over the middle of a section it **replaces**
+  that section (drop Cereal on Soup & Broth and that part becomes Cereal); near
+  where two sections meet, or at an end, it is **added** there. While you hold it,
+  the map outlines the section it would take (or draws a bar between sections) and
+  a line says exactly what will happen. A category already on the shelf moves
+  rather than appearing twice; a cold one (Dairy, Frozen) also marks the shelf as
+  a fridge or freezer.
+- **Or tap, then tap.** Tap a category, then tap shelves one after another to
+  paint it on; tap the chip again to stop. Picking one up outlines where it
+  already lives, and dashed chips are not on the map yet.
+- **Move what is there.** Drag a section onto another section to swap them (on the
+  same shelf, to reorder; on another shelf, to trade places), or between sections
+  to move it. Tap a section for its card: ◀ ▶ reorder, **Move…**, **Take off**; drop a
+  section on the tray to take it off.
+- **Zoom** with pinch, the + / − buttons, or the wheel; one finger pans when it
+  starts on bare floor.
+
+What it does for the rest of the app (`src/core/stock.ts`): the sections you see
+are written back as set by hand, what you took out stays out even if items of it
+were put there, and a part the map only guessed stops being dashed. Items saved
+on that shelf for a kind that is no longer there lose that saved spot and go by
+their kind again (you are told how many). Every change has **Undo**. And the other
+way round: putting an item on a section of another kind (Change place, or dragging
+it in Edit map) offers **Make it Cereal**, with Undo. Edits to a generated map are
+kept when it is rebuilt from answers.
 
 **Edit map** (the “Edit store map” row in Shop’s **List options** menu) is for drawing shelves by
 hand while you walk. Check items off or tap 🛒 Cart where you stand; the map
@@ -378,15 +402,16 @@ src/core/demoLayout.ts            Example store
 src/core/geometry.ts              Shelf/area shapes and pick-up spots
 src/core/migrate.ts               Converting old aisles to shelves
 src/core/build.ts                 Build mode: growing the map from where you shop
-src/core/autoBuild.ts             Blank stores: category areas from check-off order
 src/core/floor.ts                 Walkable grid and walking distances
 src/core/locate.ts                Grocery item → spot in a store
 src/core/route.ts                 Route planning (shortest walk)
+src/core/stock.ts                 Stocking shelves by hand: drops, swaps, what it means for items
 src/core/validate.ts              Layout warnings
 src/components/ShoppingView.tsx   Shopping list with suggestions and drag-and-drop
 src/components/ItemsView.tsx      Grocery items and categories editor
 src/components/LayoutEditor.tsx   Store layout editor
 src/components/StoreMap.tsx       Store map used by both
+src/components/StockEditor.tsx    Stock shelves: category tray, drag and tap onto the map
 src/components/ListShareSheet.tsx Sharing one list: household switch or a copy
 src/components/ShareSheets.tsx    Copy-link and import screens
 src/core/share.ts                 Packing lists/stores into links, and importing them

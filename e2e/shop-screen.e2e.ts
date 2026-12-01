@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { emptyMap } from './helpers';
 
 async function start(page: import('@playwright/test').Page) {
   await page.goto('/');
@@ -47,13 +48,12 @@ test('an item already on the list offers "Add one more" and "Edit" in the search
 
 test('an item the map has no shelf for yet has a "Tap where it is" button', async ({ page }) => {
   await start(page);
-  // A blank store: nothing is on the map, so the item falls back to the usual order.
+  // A store with an empty map: nothing is on the map, so the item falls back to the usual order.
   await page.getByRole('button', { name: /Sample store/ }).click();
   await page.getByRole('button', { name: 'Add a store' }).click();
   await page.getByLabel('New store name').fill('Corner');
-  await page.getByRole('button', { name: 'More layouts or blank…' }).click();
-  await page.getByRole('radio', { name: /Blank/ }).click();
-  await page.getByRole('button', { name: 'Create store' }).click();
+  await page.getByRole('button', { name: 'Create typical store' }).click();
+  await emptyMap(page, 'Corner');
   await page.getByRole('button', { name: 'Add your first item' }).click();
   await add(page, ['cereal']);
   const place = page.getByRole('button', { name: 'Place Cereal on the map' });

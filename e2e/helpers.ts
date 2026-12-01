@@ -70,30 +70,29 @@ export async function enterBuildMode(page: Page) {
 }
 
 /**
- * Starts a new blank store right here.
- * By default turns off check-off auto-build and drops `gen`, so "Where was it?"
- * answers can grow the map (where.e2e). Pass `{ autoBuild: true }` to keep the
- * live category-area builder.
+ * Empties a store's map (no shelves, aisles or generated settings), as if it were drawn from nothing,
+ * so aisle answers ("where.e2e") or hand-drawing start from a clean floor. The page is reloaded.
  */
-export async function newStore(page: Page, name: string, opts?: { autoBuild?: boolean }) {
+export async function emptyMap(page: Page, storeName: string) {
+  await page.evaluate((name) => {
+    const layouts = JSON.parse(localStorage.getItem('aw.layouts') ?? '[]') as { name: string; gen?: unknown; places: unknown[]; aisles?: unknown[] }[];
+    localStorage.setItem('aw.layouts', JSON.stringify(layouts.map((l) => {
+      if (!l.name.startsWith(name)) return l;
+      const { gen: _g, aisles: _a, ...rest } = l;
+      // The size and door of a freshly drawn store.
+      return { ...rest, places: [], width: 30, height: 24, entrance: { x: 2, y: 23 }, checkout: { x: 15, y: 23 } };
+    })));
+  }, storeName);
+  await page.reload();
+}
+
+/** Starts a new store right here from the typical supermarket, then empties its map (see emptyMap). */
+export async function newStore(page: Page, name: string) {
   await page.getByRole('button', { name: /Change store/ }).click();
   await page.getByRole('button', { name: 'Add a store' }).click();
   await page.getByLabel('New store name').fill(name);
-  await page.getByRole('button', { name: 'More layouts or blank…' }).click();
-  await page.getByRole('radio', { name: /Blank/ }).click();
-  await page.getByRole('button', { name: 'Create store' }).click();
-  if (opts?.autoBuild) return;
-  // Blank stores enable auto-build by default; strip it (and inert gen) so aisle
-  // answers regenerate the map the way where.e2e expects.
-  await page.evaluate((storeName) => {
-    const layouts = JSON.parse(localStorage.getItem('aw.layouts') ?? '[]') as { name: string; auto?: unknown; gen?: unknown }[];
-    localStorage.setItem('aw.layouts', JSON.stringify(layouts.map((l) => {
-      if (l.name !== storeName) return l;
-      const { auto: _a, gen: _g, ...rest } = l;
-      return rest;
-    })));
-  }, name);
-  await page.reload();
+  await page.getByRole('button', { name: 'Create typical store' }).click();
+  await emptyMap(page, name);
 }
 
 /** The text of the toasts showing. */

@@ -4,11 +4,9 @@ import { storeFromTemplate, type FromTemplateOpts } from '../core/templates';
 import { NumberField } from './PlacePanel';
 import { StoreMap } from './StoreMap';
 
-const BLANK = { id: 'blank', name: 'Blank', icon: '⬜', description: 'Empty map — category areas appear as you check items off, in walk order.' };
-
 const FEATURED = new Set<string>(FEATURED_TEMPLATE_IDS);
 
-/** What a new store starts as: map gallery first; Blank and Supercenter under More. */
+/** What a new store starts as: map gallery first; the rarer layouts under More. */
 export function TemplatePicker({ name: initialName, onCreate, onBack, onClose }: {
   /** What the store is called to start with (editable here). */
   name: string;
@@ -75,25 +73,11 @@ export function TemplatePicker({ name: initialName, onCreate, onBack, onClose }:
         <div className="template-gallery-grid" role="radiogroup" aria-label="Kind of store">
           {featured.map((x) => card(x, featuredPreviews.get(x.id)))}
           {more && extra.map((x) => card(x, undefined))}
-          {more && (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={templateId === 'blank'}
-              className={`template-card blank${templateId === 'blank' ? ' active' : ''}`}
-              onClick={() => pick('blank')}
-            >
-              <div className="template-card-blank" aria-hidden="true">
-                <span>{BLANK.icon}</span>
-              </div>
-              <span className="template-card-label">{BLANK.name}</span>
-            </button>
-          )}
         </div>
         {!more && (
-          <button type="button" className="link" onClick={() => setMore(true)}>More layouts or blank…</button>
+          <button type="button" className="link" onClick={() => setMore(true)}>More layouts…</button>
         )}
-        <p className="small">{(t ?? BLANK).description}</p>
+        <p className="small">{t?.description}</p>
         {t && t.aisles > 0 && (
           <details className="template-adjust">
             <summary>Adjust</summary>

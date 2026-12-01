@@ -21,7 +21,7 @@ export function StoreSheet({ layouts, activeId, here, locating, listTotals, onPi
   /** Estimated list cost per store (from remembered product prices). */
   listTotals?: StoreListTotal[];
   onPick: (id: string) => void;
-  /** A new store: its name, the default map it starts from ('blank': just the door and checkout) and how many aisles. */
+  /** A new store: its name, the default map it starts from and how many aisles. */
   onNew: (name: string, templateId: string, aisles?: number) => void;
   onSaveHere: () => void;
   onClose: () => void;
