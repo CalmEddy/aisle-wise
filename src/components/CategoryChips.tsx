@@ -4,14 +4,13 @@ import type { Category } from '../core/types';
 import { CategoryPicker } from './CategoryPicker';
 
 /**
- * "What is it?": tap a department or category to name a part of the store. The
- * departments come first, then the aisle categories; **More…** opens the full
- * list for a subcategory.
+ * "What is it?": tap a category to name a part of the store, in store order;
+ * **More…** opens the full list for a subcategory.
  */
 export function CategoryChips({ categories, looks, selected, selectedKeys, placedKeys, extras, hideEmpty, onPick }: {
   categories: readonly Category[];
   looks: ReadonlyMap<string, { color?: string; icon?: string }>;
-  /** The chosen chip's key ("dept:produce", "cat:snacks"), when one is chosen. */
+  /** The chosen chip's key ("cat:snacks"), when one is chosen. */
   selected?: string;
   /** Chips that are on, when several can be (saying what's on a shelf). */
   selectedKeys?: ReadonlySet<string>;
@@ -24,8 +23,6 @@ export function CategoryChips({ categories, looks, selected, selectedKeys, place
   onPick: (choice: ChipChoice) => void;
 }) {
   const choices = useMemo(() => chipChoices(categories, looks).filter((c) => !hideEmpty || c.categories.length > 0), [categories, looks, hideEmpty]);
-  const depts = choices.filter((c) => c.kind === 'dept');
-  const cats = choices.filter((c) => c.kind === 'category');
   const [more, setMore] = useState(false);
   const isOn = (c: ChipChoice) => selected === c.key || !!selectedKeys?.has(c.key);
   const chip = (c: ChipChoice, on = isOn(c)) => (
@@ -38,11 +35,8 @@ export function CategoryChips({ categories, looks, selected, selectedKeys, place
   );
   return (
     <div className="category-chips">
-      <p className="muted small chips-head">Departments</p>
-      <div className="chips wrap" role="group" aria-label="Departments">{depts.map((c) => chip(c))}</div>
-      <p className="muted small chips-head">Aisle goods</p>
-      <div className="chips wrap" role="group" aria-label="Aisle goods">
-        {cats.map((c) => chip(c))}
+      <div className="chips wrap" role="group" aria-label="Categories">
+        {choices.map((c) => chip(c))}
         {extras?.map((c) => chip(c, true))}
         <button type="button" className="cat-chip-btn more" aria-expanded={more} onClick={() => setMore((m) => !m)}>More…</button>
       </div>

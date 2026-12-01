@@ -1,0 +1,583 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { exactKey, parseExactKey, runsAlongX } from '../core/geometry';
+import { placeIdOf } from '../core/holdings';
+import { tempFor } from '../core/chips';
+import {
+  chipsOf, groupMiddle, groupStack, otherSide, planDrop, sectionAt, sectionOrder, stackOf,
+  type Group, type Plan, type Source, type Target,
+} from '../core/sections';
+import { patchFor, strandedOn } from '../core/stock';
+import { stocks, type ParentFn } from '../core/taxonomy';
+import type { Category, ListItem, Place, Product, StoreLayout } from '../core/types';
+import type { SectionLook } from '../display';
+import { CategoryPicker } from './CategoryPicker';
+import { Icon } from './Icon';
+import { StoreMap } from './StoreMap';
+
+/** An item on the shopping list, as the editor needs it. */
+export interface EditorItem {
+  item: ListItem;
+  product?: Product;
+  categoryId?: string;
+}
+
+/** What the editor asks the app to change, in one step (so one Undo covers it). */
+export interface SectionChange {
+  /** Changes to the place being edited. */
+  patch?: Partial<Place>;
+  /** Items saved on something no longer stocked: they go by their kind again. */
+  forget?: string[];
+  /** An item saved at a spot on the place. */
+  save?: { item: ListItem; key: string };
+}
+
+type Tab = 'cats' | 'tools' | 'list' | 'map';
+type Drag = { src: Source; x: number; y: number; over?: Target };
+
+/**
+ * One shelf, area or aisle side, enlarged and laid out left to right: its sections as coloured bands with the
+ * subcategories listed under them. Categories and list items are dragged on from the drawers below (or tapped, then
+ * tapped on the strip). Dropped between sections they make a new one; on a section they are added to it. Items never
+ * go in the cart from here, and an item can go on any section: one that doesn't belong shows as a chip of its own.
+ */
+interface Props {
+  /** The store as the app reads it. */
+  layout: StoreLayout;
+  placeId: string;
+  products: readonly Product[];
+  categories: readonly Category[];
+  looks: ReadonlyMap<string, { color: string; icon: string }>;
+  look?: SectionLook;
+  parent: ParentFn;
+  /** What's still to buy on the active list. */
+  listItems: readonly EditorItem[];
+  onPlace: (id: string) => void;
+  /** Makes a change and returns what Undo restores. */
+  onChange: (change: SectionChange) => unknown;
+  /** Takes a saved spot off an item. */
+  onForgetItem: (productId: string) => unknown;
+  onUndo: (snapshot: unknown) => void;
+  onDone: () => void;
+}
+
+export function SectionEditor(props: Props) {
+  const place = props.layout.places.find((p) => p.id === props.placeId);
+  if (!place) {
+    return (
+      <section className="card sec-ed" aria-label="Sections">
+        <p className="muted">That part is gone.</p>
+        <button type="button" className="btn primary" onClick={props.onDone}>Done</button>
+      </section>
+    );
+  }
+  return <Editor {...props} place={place} />;
+}
+
+function Editor({ layout, place, products, categories, looks, look, parent, listItems, onPlace, onChange, onForgetItem, onUndo, onDone }: Props & { place: Place }) {
+  const order = useMemo(() => sectionOrder(layout), [layout]);
+  const [tab, setTab] = useState<Tab | null>('cats');
+  const [picked, setPicked] = useState<Source>();
+  const [drag, setDrag] = useState<Drag>();
+  const [sel, setSel] = useState<number>();
+  const [more, setMore] = useState<string>();
+  const [toast, setToast] = useState<{ text: string; snapshot?: unknown }>();
+  const [hint, setHint] = useState<{ text: string; ok: boolean }>();
+  const [query, setQuery] = useState('');
+
+  const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? 'Deleted category';
+  const colorOf = (id: string) => looks.get(parent(id) ?? id)?.color ?? looks.get(id)?.color;
+  const iconOf = (id: string) => looks.get(id)?.icon ?? looks.get(parent(id) ?? id)?.icon;
+
+  const stack = place.own ?? place.categories;
+  const groups = useMemo(() => groupStack(stack, parent), [stack, parent]);
+  const side = otherSide(layout, place.id);
+
+  // Where each product saved on this place sits, and whether this place stocks its kind.
+  const onShelf = useMemo(() => {
+    return products.flatMap((p) => {
+      const key = p.locations?.[layout.id];
+      if (!key || placeIdOf(key) !== place.id) return [];
+      const exact = parseExactKey(key);
+      const along = exact ? (place.kind === 'shelf' || runsAlongX(place) ? exact.spot.u : exact.spot.v) : undefined;
+      const section = along === undefined ? undefined : sectionAt(groups, along);
+      // Out of place: the section it is on doesn't stock its kind (or, with no spot, the place doesn't).
+      const odd = !!p.categoryId && !stocks(section === undefined ? stack : groups[section].ids, p.categoryId, parent);
+      return [{ product: p, section, odd }];
+    });
+  }, [products, layout.id, place, groups, stack, parent]);
+
+  const live = useRef({ groups, picked, plan: (_s: Source, _t: Target | undefined): Plan | undefined => undefined, apply: (_s: Source, _t: Target) => {} });
+  live.current.groups = groups;
+  live.current.picked = picked;
+  const press = useRef<{ src: Source | undefined; x: number; y: number; id: number; dragging: boolean; band?: number } | null>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const scrollTimer = useRef<number>();
+  const last = useRef<{ x: number; y: number }>();
+
+  const itemOf = (src: Source) => (src.kind === 'item' ? listItems.find((i) => i.item.id === src.itemId) : undefined);
+  const labelOf = (src: Source): string => {
+    if (src.kind === 'item') return itemOf(src)?.item.name ?? 'Item';
+    if (src.kind === 'section') return groups[src.index] ? nameOf(groups[src.index].top) : '';
+    if (src.kind === 'sub') return nameOf(src.id);
+    return src.ids.map(nameOf).join(' + ');
+  };
+  const colorFor = (src: Source): string | undefined => {
+    if (src.kind === 'item') { const c = itemOf(src)?.categoryId; return c ? colorOf(c) : undefined; }
+    if (src.kind === 'section') return groups[src.index] ? colorOf(groups[src.index].top) : undefined;
+    return colorOf(src.kind === 'sub' ? src.id : src.ids[0]);
+  };
+
+  live.current.plan = (src, t) => {
+    if (!t) return undefined;
+    const it = itemOf(src);
+    const source: Source = src.kind === 'item' ? { kind: 'item', itemId: src.itemId, categoryId: it?.categoryId } : src;
+    return planDrop(live.current.groups, source, t, parent, nameOf, it?.item.name);
+  };
+
+  /** Where along this place a section's middle is, as a saved spot. */
+  const spotKey = (gs: readonly Group[], index: number) => {
+    const t = groupMiddle(gs, index);
+    return exactKey(place.id, place.kind === 'area' && !runsAlongX(place) ? { u: 0.5, v: t } : { u: t, v: 0.5 });
+  };
+
+  const say = (text: string, snapshot?: unknown) => setToast({ text, snapshot });
+
+  /** Does what a drop (or a tap on the strip) plans. */
+  const apply = (src: Source, target: Target) => {
+    const p = live.current.plan(src, target);
+    if (!p) return;
+    if (!p.ok) { if (p.text) say(p.text); return; }
+    const next = stackOf(p.groups);
+    const changed = next.join('|') !== stack.join('|');
+    const patch: Partial<Place> = {};
+    let forget: string[] = [];
+    if (changed) {
+      Object.assign(patch, patchFor(place, next, src.kind === 'cat' ? tempFor(src.ids) : src.kind === 'sub' ? tempFor([src.id]) : undefined));
+      forget = strandedOn(layout.id, place, next, products, parent).map((x) => x.id);
+    }
+    let save: SectionChange['save'];
+    let note = p.text.replace(/^(New section|Move|Add|Save)/, (m) => ({ 'New section': 'Section added:', Move: 'Moved:', Add: 'Added:', Save: 'Saved:' }[m] ?? m));
+    if (src.kind === 'item') {
+      const it = itemOf(src);
+      if (it && p.saveOn !== undefined) {
+        save = { item: it.item, key: spotKey(p.groups, p.saveOn) };
+        // The editor shows items as chips, so the shelf doesn't also learn a section of its kind from this one.
+        if (it.categoryId && !next.includes(it.categoryId) && !(patch.hides ?? place.hides ?? []).includes(it.categoryId)) {
+          patch.hides = [...(patch.hides ?? place.hides ?? []), it.categoryId];
+        }
+        note = `${it.item.name} saved on ${nameOf(p.groups[p.saveOn].top)}. Still on your list.`;
+      }
+    }
+    const snapshot = onChange({ ...(Object.keys(patch).length && { patch }), ...(forget.length && { forget }), ...(save && { save }) });
+    say(note, snapshot);
+    setPicked(undefined);
+    setSel(src.kind === 'section' ? undefined : sel);
+  };
+
+  live.current.apply = apply;
+
+  // ----- pointer: drag, or tap -----
+  const targetAt = (x: number, y: number): Target | undefined => {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return undefined;
+    const gap = el.closest('[data-gap]') as HTMLElement | null;
+    if (gap) return { type: 'gap', index: Number(gap.dataset.gap) };
+    const sec = el.closest('[data-sec]') as HTMLElement | null;
+    if (sec) {
+      const r = sec.getBoundingClientRect();
+      const f = (x - r.left) / r.width;
+      return { type: 'sec', index: Number(sec.dataset.sec), zone: f < 0.5 ? 'left' : 'right', edge: f < 0.22 || f > 0.78 };
+    }
+    if (el.closest('[data-strip]') && !live.current.groups.length) return { type: 'gap', index: 0 };
+    return undefined;
+  };
+  const sourceOf = (el: HTMLElement): Source | undefined => {
+    const [kind, ...rest] = (el.dataset.src ?? '').split(':');
+    const v = rest.join(':');
+    if (kind === 'cat') return { kind: 'cat', ids: v.split(',') };
+    if (kind === 'sub') return { kind: 'sub', id: v };
+    if (kind === 'item') return { kind: 'item', itemId: v };
+    if (kind === 'section') return { kind: 'section', index: Number(v) };
+    return undefined;
+  };
+  const same = (a?: Source, b?: Source) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+
+  const showTarget = (src: Source, t: Target | undefined) => {
+    const p = live.current.plan(src, t);
+    setHint(p ? { text: p.text || 'Drop it on the strip.', ok: p.ok } : { text: 'Drop it on the strip.', ok: false });
+    setDrag((d) => (d ? { ...d, over: t } : d));
+  };
+
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const p = press.current;
+      if (!p || p.id !== e.pointerId) return;
+      if (!p.dragging && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 8) return;
+      if (!p.src) return;
+      p.dragging = true;
+      last.current = { x: e.clientX, y: e.clientY };
+      setDrag((d) => ({ src: p.src!, x: e.clientX, y: e.clientY, over: d?.over }));
+      showTarget(p.src, targetAt(e.clientX, e.clientY));
+    };
+    const up = (e: PointerEvent) => {
+      const p = press.current;
+      if (!p || p.id !== e.pointerId) return;
+      press.current = null;
+      if (p.dragging) {
+        const t = targetAt(e.clientX, e.clientY);
+        setDrag(undefined);
+        setHint(undefined);
+        if (t && p.src) live.current.apply(p.src, t);
+        return;
+      }
+      // A tap: pick it up, or (a section) select it, or put down what's picked.
+      const src = p.src;
+      if (!src) return;
+      if (src.kind === 'section') {
+        if (live.current.picked) live.current.apply(live.current.picked, { type: 'sec', index: src.index, zone: 'right', edge: false });
+        else setSel((s) => (s === src.index ? undefined : src.index));
+        return;
+      }
+      setPicked((cur) => (same(cur, src) ? undefined : src));
+    };
+    const cancel = () => { press.current = null; setDrag(undefined); setHint(undefined); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Holding a dragged chip near an end of the strip scrolls it, so every section can be reached.
+  useEffect(() => {
+    if (!drag) return;
+    scrollTimer.current = window.setInterval(() => {
+      const strip = stripRef.current;
+      const at = last.current;
+      if (!strip || !at) return;
+      const r = strip.getBoundingClientRect();
+      const edge = 56;
+      let v = 0;
+      if (at.y > r.top - 30 && at.y < r.bottom + 30) {
+        if (at.x < r.left + edge) v = -Math.ceil((r.left + edge - at.x) / 5);
+        else if (at.x > r.right - edge) v = Math.ceil((at.x - (r.right - edge)) / 5);
+      }
+      if (v) { strip.scrollLeft += v; if (press.current?.src) showTarget(press.current.src, targetAt(at.x, at.y)); }
+    }, 16);
+    return () => window.clearInterval(scrollTimer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!drag]);
+
+  const begin = (src: Source, e: React.PointerEvent) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    press.current = { src, x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false };
+  };
+  const press$ = (e: React.PointerEvent) => {
+    const el = (e.target as HTMLElement).closest('[data-src]') as HTMLElement | null;
+    const src = el && sourceOf(el);
+    if (src) begin(src, e);
+  };
+
+  // Tap what's picked, then the strip (a gap, or a section).
+  const tapStrip = (e: React.MouseEvent) => {
+    if (!picked || (e.target as HTMLElement).closest('[data-src^="section:"]')) return;
+    const gap = (e.target as HTMLElement).closest('[data-gap]') as HTMLElement | null;
+    const sec = (e.target as HTMLElement).closest('[data-sec]') as HTMLElement | null;
+    if (gap) apply(picked, { type: 'gap', index: Number(gap.dataset.gap) });
+    else if (sec) {
+      const r = sec.getBoundingClientRect();
+      apply(picked, { type: 'sec', index: Number(sec.dataset.sec), zone: (e.clientX - r.left) / r.width < 0.5 ? 'left' : 'right', edge: false });
+    } else if (!groups.length) apply(picked, { type: 'gap', index: 0 });
+  };
+
+  // ----- navigation -----
+  const at = order.indexOf(place.id);
+  const go = (d: number) => { const id = order[at + d]; if (id) { setSel(undefined); setPicked(undefined); onPlace(id); } };
+  const title = side ? `${side.aisle} – ${side.side === 'left' ? 'Left' : 'Right'} side` : place.label || (place.kind === 'shelf' ? 'Shelf' : 'Area');
+
+  // ----- the strip -----
+  const overPlan = drag ? live.current.plan(drag.src, drag.over) : undefined;
+  const overSection = overPlan?.ok ? overPlan.section : undefined;
+  const overGap = overPlan?.ok ? overPlan.gap : undefined;
+  const odd = new Map<number, Product[]>();
+  const counts = new Map<number, number>();
+  for (const o of onShelf) {
+    if (o.section === undefined) continue;
+    if (o.odd) odd.set(o.section, [...(odd.get(o.section) ?? []), o.product]);
+    else counts.set(o.section, (counts.get(o.section) ?? 0) + 1);
+  }
+  const loose = onShelf.filter((o) => o.section === undefined || groups.length === 0);
+  const gap = (i: number) => (
+    <div key={`g${i}`} className={`sec-ed-gap${overGap === i ? ' over' : ''}`} data-gap={i} aria-hidden="true" />
+  );
+  const secStyle = (id: string) => ({ '--c': colorOf(id) ?? 'var(--muted)' }) as React.CSSProperties;
+
+  const strip = (
+    <div className={`sec-ed-strip-wrap${drag ? ' dragging' : ''}`} ref={stripRef} data-strip="" onPointerDown={press$} onClick={tapStrip}>
+      <div className="sec-ed-strip">
+        {gap(0)}
+        {!groups.length && <div className="sec-ed-empty">Nothing here yet. Drag a category here, or tap one below and then tap here.</div>}
+        {groups.map((g, i) => {
+          const chips = chipsOf(g);
+          const strays = odd.get(i) ?? [];
+          const n = counts.get(i) ?? 0;
+          const lifted = drag?.src.kind === 'section' && drag.src.index === i;
+          return (
+            <div key={`${g.top}:${i}`} className="sec-ed-secwrap">
+              <div className={`sec-ed-sec${sel === i ? ' selected' : ''}${overSection === i ? ' drop-on' : ''}${lifted ? ' lifted' : ''}`} data-sec={i}>
+                <button type="button" className="sec-ed-band" data-src={`section:${i}`} style={secStyle(g.top)} aria-label={`${nameOf(g.top)} section`}>
+                  <span aria-hidden="true">{iconOf(g.top)} </span>{nameOf(g.top)}
+                  {(n + strays.length) > 0 && <span className="sec-ed-badge">{n + strays.length} saved</span>}
+                </button>
+                <div className="sec-ed-chips">
+                  {chips.map((c) => (
+                    <span key={c} className="sec-ed-chip">
+                      {nameOf(c)}
+                      <button type="button" aria-label={`Take ${nameOf(c)} off ${nameOf(g.top)}`} onClick={(e) => {
+                        e.stopPropagation();
+                        const rest = stack.filter((x) => x !== c);
+                        const snapshot = onChange({ patch: patchFor(place, rest) as Partial<Place>, forget: strandedOn(layout.id, place, rest, products, parent).map((x) => x.id) });
+                        say(`${nameOf(c)} taken off ${nameOf(g.top)}.`, snapshot);
+                      }}><Icon name="x" /></button>
+                    </span>
+                  ))}
+                  {strays.map((p) => (
+                    <span key={p.id} className="sec-ed-chip stray" style={secStyle(p.categoryId ?? '')} title={`${p.name} is ${p.categoryId ? nameOf(p.categoryId) : 'unsorted'}, shelved here`}>
+                      <i className="tag">{p.categoryId ? nameOf(parent(p.categoryId) ?? p.categoryId) : '?'}</i>
+                      {p.name}
+                      <button type="button" aria-label={`Take ${p.name} off this section`} onClick={(e) => { e.stopPropagation(); say(`${p.name} taken off.`, onForgetItem(p.id)); }}><Icon name="x" /></button>
+                    </span>
+                  ))}
+                  {!chips.length && !strays.length && <span className="sec-ed-all">covers all of {nameOf(g.top).toLowerCase()}</span>}
+                </div>
+              </div>
+              {gap(i + 1)}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  // ----- the drawers -----
+  const tops = categories.filter((c) => !c.parent).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+  const subsOf = (id: string) => categories.filter((c) => c.parent === id);
+  const catChip = (id: string, sub: boolean) => {
+    const src: Source = sub ? { kind: 'sub', id } : { kind: 'cat', ids: [id] };
+    const on = same(picked, src);
+    const here = !sub && groups.some((g) => g.top === id);
+    return (
+      <button key={`${sub ? 's' : 'c'}${id}`} type="button" data-src={`${sub ? 'sub' : 'cat'}:${id}`} style={secStyle(id)} aria-pressed={on}
+        className={`sec-ed-dchip ${sub ? 'sub' : 'cat'}${on ? ' picked' : ''}${here ? ' here' : ''}`}>
+        <span aria-hidden="true">{iconOf(id)}</span> {nameOf(id)}
+      </button>
+    );
+  };
+  const savedWhere = (it: EditorItem): string | undefined => {
+    const key = it.product?.locations?.[layout.id];
+    if (!key) return undefined;
+    const pl = layout.places.find((p) => p.id === placeIdOf(key));
+    if (!pl) return undefined;
+    const exact = parseExactKey(key);
+    let text = pl.label || 'a shelf';
+    if (pl.id === place.id && exact) {
+      const sec = sectionAt(groups, pl.kind === 'shelf' || runsAlongX(pl) ? exact.spot.u : exact.spot.v);
+      if (sec !== undefined) text += ` · ${nameOf(groups[sec].top)}${it.categoryId && !stocks(stack, it.categoryId, parent) ? ' (out of place)' : ''}`;
+    }
+    return text;
+  };
+
+  // The list: what still needs a place first; items whose kind is on this shelf (outlined in its colour) last.
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return listItems
+      .map((it) => ({ it, here: !!it.categoryId && groups.some((g) => stocks(g.ids, it.categoryId!, parent)) }))
+      .filter((r) => !q || r.it.item.name.toLowerCase().includes(q))
+      .sort((a, b) => Number(a.here) - Number(b.here));
+  }, [listItems, groups, parent, query]);
+
+  const drawer = tab === 'cats' ? (
+    <div className="sec-ed-body" role="tabpanel" aria-label="Categories" onPointerDown={press$}>
+      <CategoryPicker
+        categories={categories as Category[]}
+        onPick={(id) => { if (id) setPicked((cur) => { const c = categories.find((x) => x.id === id); const src: Source = c?.parent ? { kind: 'sub', id } : { kind: 'cat', ids: [id] }; return same(cur, src) ? undefined : src; }); }}
+        iconOf={iconOf}
+        label="Find another category"
+        placeholder="Find a category…"
+        clearOnPick
+      />
+      {tops.map((c) => {
+        const subs = subsOf(c.id);
+        const open = more === c.id;
+        return (
+          <div key={c.id} className="sec-ed-catrow">
+            {catChip(c.id, false)}
+            {subs.length > 0 && (
+              <button type="button" className="sec-ed-more" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} ${nameOf(c.id)} subcategories`} onClick={() => setMore(open ? undefined : c.id)}>
+                {subs.length} <Icon name={open ? 'chevron-up' : 'chevron-down'} />
+              </button>
+            )}
+            {open && <div className="sec-ed-subs">{subs.map((s) => catChip(s.id, true))}</div>}
+          </div>
+        );
+      })}
+      <p className="muted small">Between sections: a new section. A subcategory there starts its category’s section with the subcategory listed under it. Chips describe a section; they never limit what can go in it.</p>
+    </div>
+  ) : tab === 'tools' ? (
+    <div className="sec-ed-body" role="tabpanel" aria-label="Tools">
+      <label className="field">
+        <span>{place.kind === 'shelf' ? 'Shelf label' : 'Area label'}</span>
+        <input value={place.baseLabel ?? place.label} onChange={(e) => onChange({ patch: { label: e.target.value } })} />
+      </label>
+      <div className="sec-ed-tools">
+        <button type="button" className="btn" onClick={() => { setTab('cats'); say('Drag a category between sections, or tap one and then tap the strip.'); }}>Add a section</button>
+        <button type="button" className="btn" disabled={sel === undefined} onClick={() => {
+          if (sel === undefined || !groups[sel]) return;
+          const rest = stackOf(groups.filter((_, i) => i !== sel));
+          say(`${nameOf(groups[sel].top)} removed.`, onChange({ patch: patchFor(place, rest) as Partial<Place>, forget: strandedOn(layout.id, place, rest, products, parent).map((x) => x.id) }));
+          setSel(undefined);
+        }}>Remove section</button>
+        <button type="button" className="btn danger" disabled={!groups.length} onClick={() => {
+          say('Shelf cleared.', onChange({ patch: patchFor(place, []) as Partial<Place>, forget: strandedOn(layout.id, place, [], products, parent).map((x) => x.id) }));
+          setSel(undefined);
+        }}>Clear all</button>
+        <button type="button" className="btn" disabled={!side?.other} onClick={() => side?.other && onPlace(side.other.id)}>Other side</button>
+      </div>
+      <div className="field">
+        <span>Kept</span>
+        <div className="segmented" role="group" aria-label="Kept">
+          {([undefined, 'chilled', 'frozen'] as const).map((t) => (
+            <button key={String(t)} type="button" className={place.temp === t ? 'active' : ''} aria-pressed={place.temp === t} onClick={() => onChange({ patch: { temp: t } })}>
+              {t === undefined ? 'Room temperature' : <><Icon name={t === 'chilled' ? 'refrigerator' : 'snowflake'} /> {t === 'chilled' ? 'Fridge' : 'Freezer'}</>}
+            </button>
+          ))}
+        </div>
+      </div>
+      {place.kind === 'shelf' && (
+        <div className="field">
+          <span>Stocked from</span>
+          <div className="segmented" role="group" aria-label="Stocked from">
+            {([undefined, 1, -1] as const).map((back) => {
+              const v = place.orientation === 'vertical';
+              const text = back === undefined ? 'Both sides' : back === 1 ? (v ? 'Left only' : 'Top only') : (v ? 'Right only' : 'Bottom only');
+              return <button key={String(back)} type="button" className={place.back === back ? 'active' : ''} aria-pressed={place.back === back} onClick={() => onChange({ patch: { back } as Partial<Place> })}>{text}</button>;
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  ) : tab === 'list' ? (
+    <div className="sec-ed-body" role="tabpanel" aria-label="List" onPointerDown={press$}>
+      <div className="sec-ed-search">
+        <Icon name="search" />
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your list" aria-label="Search your list" />
+        {query && <button type="button" className="icon" aria-label="Clear search" onClick={() => setQuery('')}><Icon name="x" /></button>}
+      </div>
+      {listItems.length === 0 && <p className="muted small">Nothing on the list.</p>}
+      {listItems.length > 0 && rows.length === 0 && <p className="muted small">No items match “{query}”.</p>}
+      <ul className="sec-ed-items">
+        {rows.map(({ it, here }) => {
+          const where = savedWhere(it);
+          const src: Source = { kind: 'item', itemId: it.item.id };
+          const top = it.categoryId ? parent(it.categoryId) ?? it.categoryId : undefined;
+          return (
+            <li key={it.item.id}>
+              <input type="checkbox" disabled aria-label={`${it.item.name}: items are not checked off from this screen`} title="Items are not put in the cart from this screen" />
+              <button type="button" className={`sec-ed-grab${here ? ' here' : ''}${same(picked, src) ? ' picked' : ''}`} data-src={`item:${it.item.id}`} aria-pressed={same(picked, src)}
+                style={here && top ? secStyle(top) : undefined} title={here ? 'Its kind is on this shelf' : undefined}>
+                <b>{it.item.name}</b>
+                <small className={where ? 'saved' : undefined}>{where ? `Saved: ${where}` : it.categoryId ? nameOf(it.categoryId) : 'No kind yet'}</small>
+              </button>
+              {where && it.product && <button type="button" className="link" onClick={() => say(`Forgot where ${it.item.name} is.`, onForgetItem(it.product!.id))}>Forget</button>}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted small">Drag an item onto any section to say where it is, even one where it doesn’t belong. Outlined items are kinds this shelf already stocks, listed last. Nothing goes in the cart from here.</p>
+    </div>
+  ) : tab === 'map' ? (
+    <div className="sec-ed-body" role="tabpanel" aria-label="Map">
+      <div className="sec-ed-minimap">
+        <StoreMap layout={layout} look={look} selectedId={place.id} onPlaceTap={(p) => { setSel(undefined); onPlace(p.id); }} />
+      </div>
+      <p className="muted small">The highlighted part is the one you’re editing. Tap another to jump to it.</p>
+    </div>
+  ) : null;
+
+  const hintText = hint?.text
+    ?? (picked ? `Tap the strip to put ${labelOf(picked)} there. Tap it again to cancel.`
+      : 'Drag a category between sections to add a section. Drop a subcategory on its section to add a chip. Tap a section to select it.');
+  const selGroup = sel !== undefined ? groups[sel] : undefined;
+
+  return (
+    <section className={`sec-ed${drag ? ' dragging' : ''}`} aria-label="Sections">
+      <div className="sec-ed-top">
+        <button type="button" className="btn primary" onClick={onDone}>Done</button>
+        <span className="sec-ed-name">{place.label || 'Sections'}</span>
+        <span className="sec-ed-cart" title="Items are never put in the cart from here">Cart unchanged</span>
+      </div>
+      <div className="sec-ed-titlebar">
+        <button type="button" className="sec-ed-step" aria-label="Previous shelf" disabled={at <= 0} onClick={() => go(-1)}>‹</button>
+        <h3 aria-live="polite">{title}{place.temp && <small> · {place.temp === 'frozen' ? 'Freezer' : 'Fridge'}</small>}</h3>
+        <button type="button" className="sec-ed-step" aria-label="Next shelf" disabled={at < 0 || at >= order.length - 1} onClick={() => go(1)}>›</button>
+      </div>
+      {side && (
+        <div className="segmented sec-ed-side" role="group" aria-label="Side of the aisle">
+          {(['left', 'right'] as const).map((s) => (
+            <button key={s} type="button" aria-pressed={side.side === s} className={side.side === s ? 'active' : ''} disabled={side.side !== s && !side.other}
+              onClick={() => { if (side.side !== s && side.other) { setSel(undefined); onPlace(side.other.id); } }}>
+              {s === 'left' ? 'Left side' : 'Right side'}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="sec-ed-stage">
+        {strip}
+        <p className={`sec-ed-hint${hint ? (hint.ok ? ' live' : ' warn') : ''}`} role="status" aria-live="polite">{hintText}</p>
+        {loose.length > 0 && (
+          <p className="sec-ed-loose muted small">
+            Also saved on this {place.kind === 'shelf' ? 'shelf' : 'area'}: {loose.map((o) => o.product.name).join(', ')}
+          </p>
+        )}
+        {selGroup && sel !== undefined && (
+          <div className="sec-ed-card" role="group" aria-label="Selected section">
+            <span className="grow"><b>{nameOf(selGroup.top)}</b> · {chipsOf(selGroup).length ? `${chipsOf(selGroup).length} listed` : 'whole category'}</span>
+            <button type="button" className="icon" aria-label={`Move ${nameOf(selGroup.top)} earlier`} disabled={sel === 0} onClick={() => apply({ kind: 'section', index: sel }, { type: 'gap', index: sel - 1 })}><Icon name="arrow-left" /></button>
+            <button type="button" className="icon" aria-label={`Move ${nameOf(selGroup.top)} later`} disabled={sel >= groups.length - 1} onClick={() => apply({ kind: 'section', index: sel }, { type: 'gap', index: sel + 2 })}><Icon name="arrow-right" /></button>
+            <button type="button" className="btn danger" onClick={() => {
+              const rest = stackOf(groups.filter((_, i) => i !== sel));
+              say(`${nameOf(selGroup.top)} removed.`, onChange({ patch: patchFor(place, rest) as Partial<Place>, forget: strandedOn(layout.id, place, rest, products, parent).map((x) => x.id) }));
+              setSel(undefined);
+            }}>Remove</button>
+          </div>
+        )}
+      </div>
+      <div className="sec-ed-drawers">
+        <div className="sec-ed-tabs" role="tablist" aria-label="Editor drawers">
+          {([['cats', 'Categories'], ['tools', 'Tools'], ['list', 'List'], ['map', 'Map']] as const).map(([t, text]) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab((cur) => (cur === t ? null : t))}>
+              {text} <Icon name={tab === t ? 'chevron-down' : 'chevron-up'} size="0.9rem" />
+            </button>
+          ))}
+        </div>
+        {drawer}
+      </div>
+      {toast && (
+        <div className="sec-ed-toast" role="status">
+          <span>{toast.text}</span>
+          {toast.snapshot !== undefined && <button type="button" onClick={() => { onUndo(toast.snapshot); setToast(undefined); }}>Undo</button>}
+          <button type="button" className="icon" aria-label="Dismiss" onClick={() => setToast(undefined)}><Icon name="x" /></button>
+        </div>
+      )}
+      {drag && (
+        <div className="sec-ed-ghost" style={{ left: drag.x, top: drag.y, '--c': colorFor(drag.src) ?? 'var(--surface)' } as React.CSSProperties} aria-hidden="true">
+          {labelOf(drag.src)}
+        </div>
+      )}
+    </section>
+  );
+}

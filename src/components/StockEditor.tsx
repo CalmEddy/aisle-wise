@@ -253,8 +253,6 @@ export function StockEditor({ layout, products, categories, looks, parent, onApp
       </button>
     );
   };
-  const depts = choices.filter((c) => c.kind === 'dept');
-  const cats = choices.filter((c) => c.kind === 'category');
 
   return (
     <section className="card stock-editor" aria-label="Stock the shelves">
@@ -311,11 +309,8 @@ export function StockEditor({ layout, products, categories, looks, parent, onApp
         </div>
       )}
       <div className={`stock-tray${drag?.source.kind === 'section' && drag.over?.kind === 'tray' ? ' drop-off' : ''}`} data-stock-tray="" role="group" aria-label="Categories">
-        <p className="muted small chips-head">Departments</p>
-        <div className="chips wrap">{depts.map(chip)}</div>
-        <p className="muted small chips-head">Aisle goods</p>
         <div className="chips wrap">
-          {cats.map(chip)}
+          {choices.map(chip)}
           <button type="button" className="cat-chip-btn more" aria-expanded={more} onClick={() => setMore((m) => !m)}>More…</button>
         </div>
         {more && (

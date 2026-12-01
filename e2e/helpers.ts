@@ -143,7 +143,7 @@ export const placeSheet = (page: Page, name?: string) =>
 
 /** Opens Describe… on the current place sheet (WherePanel). */
 export async function openDescribe(page: Page, itemName?: string) {
-  await placeSheet(page, itemName).getByRole('button', { name: 'Aisle / department…' }).click();
+  await placeSheet(page, itemName).getByRole('button', { name: 'Aisle or category…' }).click();
 }
 
 /** Answer via Describe… → Aisle tab (number + optional side/temp). */
@@ -161,11 +161,11 @@ export async function describeAisle(page: Page, aisle: string, opts: { side?: 'L
   await panel.getByRole('button', { name: /^Save/ }).click();
 }
 
-/** Answer via Describe… → Department. */
+/** Answer via Describe… → Category. */
 export async function describeDept(page: Page, dept: string | RegExp) {
   await openDescribe(page);
   const panel = page.locator('.where-panel');
-  await panel.getByRole('tab', { name: 'Department' }).click();
+  await panel.getByRole('tab', { name: 'Category' }).click();
   await panel.getByRole('button', { name: dept }).click();
 }
 

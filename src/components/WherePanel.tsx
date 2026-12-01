@@ -12,7 +12,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'aisle', label: 'Aisle' },
   { id: 'wall', label: 'Wall' },
   { id: 'open', label: 'Open' },
-  { id: 'dept', label: 'Department' },
+  { id: 'dept', label: 'Category' },
   { id: 'endcap', label: 'End-cap' },
   { id: 'checkout', label: 'Checkout' },
 ];
@@ -29,7 +29,7 @@ function tabFor(c: Clue): Tab {
 
 /**
  * "Where was it?" – asked when an item with no known place in this store is
- * checked off. Most answers take one or two taps: a department, or an aisle
+ * checked off. Most answers take one or two taps: a category, or an aisle
  * number (recent ones are chips) with optional side and how far along.
  */
 export function WherePanel({ itemName, categoryId, storeName, labels, onNeedLabels, layout, recentAisles, lastClue, current, onSave, onLater, onSkip, onStopAsking, queued }: {

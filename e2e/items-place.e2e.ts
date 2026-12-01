@@ -33,7 +33,7 @@ test('Needs a place: a Where? button on the row opens the map, with the shelves 
   await expect(ghosts(page)).toHaveCount(0);
   // Another kind: its shelves are numbered on the map, in reading order.
   await dlg.getByRole('button', { name: 'Another kind…' }).click();
-  await dlg.getByRole('group', { name: 'Aisle goods' }).getByRole('button', { name: /Snacks/ }).click();
+  await dlg.getByRole('group', { name: 'Categories' }).getByRole('button', { name: /Snacks/ }).click();
   await expect(ghosts(page)).toHaveCount(2);
   await expect(ghosts(page).first().locator('text')).toHaveText('1');
   await expect(ghosts(page).nth(1).locator('text')).toHaveText('2');

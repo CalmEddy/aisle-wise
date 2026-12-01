@@ -24,7 +24,7 @@ test('a new store: name and map on one screen, tap the door, pick the picture, s
   await expect(which).toHaveCount(0);
 
   // 3. Departments as chips on the walls of a little store: Done keeps them as drawn.
-  const depts = page.getByRole('region', { name: 'Departments on the walls' });
+  const depts = page.getByRole('region', { name: 'Along the walls' });
   await expect(depts).toBeVisible();
   await expect(depts.getByRole('button', { name: 'Produce' })).toBeVisible();
   const readLayout = () => page.evaluate(() => (JSON.parse(localStorage.getItem('aw.layouts')!) as any[]).find((l) => l.name === 'Kroger Main St'));

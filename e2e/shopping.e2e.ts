@@ -111,7 +111,7 @@ test('cart items have the ⋯ menu for place, aisle and price', async ({ page })
   await cart.getByRole('button', { name: /More options for Milk/ }).click();
   const menu = page.getByRole('dialog', { name: /Options for Milk/ });
   await expect(menu.getByRole('button', { name: /Change place on the map/ })).toBeVisible();
-  await expect(menu.getByRole('button', { name: /Aisle \/ department/ })).toBeVisible();
+  await expect(menu.getByRole('button', { name: /Aisle or category/ })).toBeVisible();
   await menu.getByLabel('Price for Milk').fill('2.49');
   await menu.getByRole('button', { name: 'Done' }).click();
   const items = await saved<{ name: string; done?: boolean; price?: number }[]>(page, 'items');

@@ -15,8 +15,8 @@ function placeAt(walls: WallOrder, key: string, wall: Wall | undefined, index: n
 }
 
 /**
- * The departments screen: the store as a box, with what's on its left, back
- * and right walls. Drag a department to where it is (or tap it, then tap
+ * The walls screen: the store as a box, with what's on its left, back
+ * and right walls. Drag a category to where it is (or tap it, then tap
  * where it goes); the ones not seen here yet wait in the tray below.
  */
 export function DeptWallsSheet({ layout, onSave, onClose, inline, title = 'Whatâ€™s along the walls?', hint, saveLabel = 'Save', closeLabel = 'Cancel' }: {
@@ -98,7 +98,7 @@ export function DeptWallsSheet({ layout, onSave, onClose, inline, title = 'Whatâ
   const body = (
     <>
         <h2>{title}</h2>
-        <p className="muted small">{hint ?? 'Drag each department to where it is, or tap one and then tap where it goes. The top is the back of the store.'}</p>
+        <p className="muted small">{hint ?? 'Drag each category to where it is, or tap one and then tap where it goes. The top is the back of the store.'}</p>
         <div className="dept-store">
           {wallBox('back')}
           <div className="dept-sides">
@@ -113,7 +113,7 @@ export function DeptWallsSheet({ layout, onSave, onClose, inline, title = 'Whatâ
           <div className="dept-tray chips wrap" data-tray="" role="group" aria-label="Not on a wall"
             onClick={(e) => { if (picked && e.target === e.currentTarget) put(picked, { index: 0 }); }}>
             {tray.map((k) => chip(k, undefined, 0))}
-            {!tray.length && <span className="muted small">Every department is placed.</span>}
+            {!tray.length && <span className="muted small">Everything is placed.</span>}
           </div>
         </div>
         <div className="sheet-actions">
@@ -128,10 +128,10 @@ export function DeptWallsSheet({ layout, onSave, onClose, inline, title = 'Whatâ
         )}
     </>
   );
-  if (inline) return <section className="card setup-card dept-inline" aria-label="Departments on the walls">{body}</section>;
+  if (inline) return <section className="card setup-card dept-inline" aria-label="Along the walls">{body}</section>;
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet dept-walls-sheet" role="dialog" aria-label="Departments on the walls" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet dept-walls-sheet" role="dialog" aria-label="Along the walls" onClick={(e) => e.stopPropagation()}>
         {body}
       </div>
     </div>
