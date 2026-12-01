@@ -73,6 +73,17 @@ describe('sharing a list', () => {
   });
 });
 
+describe('a store card’s details in a share', () => {
+  it('keeps the address and place but never the private notes', () => {
+    const layout = { ...demoLayout, address: '1 Main St', notes: 'Use the side door', geo: { lat: 1, lon: 2 } };
+    const share = buildStoreShare(layout, new Catalog(defaultProducts, defaultCategories));
+    expect(share.layout.address).toBe('1 Main St');
+    expect(share.layout.geo).toEqual({ lat: 1, lon: 2 });
+    expect('notes' in share.layout).toBe(false);
+    expect(layout.notes).toBe('Use the side door');
+  });
+});
+
 describe('sharing a store', () => {
   const senderProducts: Product[] = defaultProducts.map((p) =>
     p.name === 'Milk' ? { ...p, locations: { demo: 'a3' } } : p.name === 'Pretzels' ? { ...p, notAt: ['demo'] } : p);

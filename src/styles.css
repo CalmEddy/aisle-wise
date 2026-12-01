@@ -1871,3 +1871,9 @@ details[open] > summary::before { transform: rotate(90deg); }
 .plus-handle .plus-mark { stroke: #fff; stroke-width: 0.26; stroke-linecap: round; fill: none; pointer-events: none; }
 .plus-handle:hover .plus-dot, .plus-handle:focus-visible .plus-dot { fill: color-mix(in srgb, var(--accent) 80%, #000); }
 .plus-handle:focus { outline: none; }
+
+/* ---- Store card (Stores screen): name, address, location, notes ---- */
+.store-card h3 { margin: 0 0 4px; font-size: 1rem; }
+.store-card .field textarea { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 16px; resize: vertical; }
+.store-geo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text); }
+.store-delete { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text); }

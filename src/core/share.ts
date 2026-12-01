@@ -86,7 +86,9 @@ export function buildStoreShare(layout: StoreLayout, catalog: Catalog): StoreSha
     });
   }
   const used = new Set(layout.places.flatMap((p) => p.categories));
-  return { v: 1, kind: 'store', layout, categories: catalog.categories.filter((c) => used.has(c.id)), items };
+  // Notes are the shopper's own: not part of a shared store.
+  const { notes: _notes, ...shared } = layout;
+  return { v: 1, kind: 'store', layout: shared, categories: catalog.categories.filter((c) => used.has(c.id)), items };
 }
 
 /** One link with both the shopping list and the store map. */

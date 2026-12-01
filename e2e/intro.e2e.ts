@@ -69,11 +69,11 @@ test('Lists and Items have no store or More controls; Share sits with the list a
   await expect(sheet.getByRole('checkbox', { name: /store’s map/ })).not.toBeChecked();
   await page.keyboard.press('Escape');
   await page.mouse.click(5, 5);
-  // Stores: store name stays, Share this store opens it with the map ticked.
+  // Stores: store name stays, the store card's Share opens it with the map ticked.
   await tabs.getByRole('tab', { name: 'Stores' }).click();
   const done = page.getByRole('button', { name: 'Done', exact: true });
   if (await done.count()) await done.click();
   await expect(page.getByRole('button', { name: /^Store:/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Share this store' }).click();
+  await page.getByRole('region', { name: 'Store details' }).getByRole('button', { name: 'Share', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Share' }).getByRole('checkbox', { name: /store’s map/ })).toBeChecked();
 });

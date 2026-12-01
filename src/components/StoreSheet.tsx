@@ -56,6 +56,7 @@ export function StoreSheet({ layouts, activeId, here, locating, listTotals, onPi
                   <span className="radio" aria-hidden="true">{layout.id === activeId ? '●' : '○'}</span>
                   <span className="store-row-main">
                     <span className="name">{layout.name}{isCheapest ? ' · best price' : ''}</span>
+                    {layout.address && <span className="muted small">{layout.address}</span>}
                     <span className="muted small">
                       {metres !== undefined ? (metres <= AT_STORE_METRES ? 'You’re here' : distanceText(metres)) : layout.geo ? '' : 'no location'}
                       {total && total.itemCount > 0 && (

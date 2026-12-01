@@ -491,9 +491,11 @@ test('Stores tab is a normal screen: the map as a picture, the editor only on Ed
   // Tabs stay reachable and the map ignores taps (no "you are here" marker).
   await expect(page.getByRole('tablist', { name: 'Main' })).toBeVisible();
   await expect(page.locator('.store-preview .you, .store-preview [data-you]')).toHaveCount(0);
-  for (const name of ['Edit map', 'Change store', 'Share this store']) {
+  for (const name of ['Edit map', 'Change store']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
   }
+  // The store's own details and actions are in the store card.
+  await expect(page.getByRole('region', { name: 'Store details' }).getByRole('button', { name: 'Share', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Edit map', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Edit map' })).toBeVisible();
   await page.getByRole('button', { name: 'Done', exact: true }).click();

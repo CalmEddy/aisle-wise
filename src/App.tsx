@@ -228,6 +228,8 @@ export default function App() {
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<Share | 'error' | null>(null);
   const [notice, setNotice] = useState('');
+  /** A store just deleted, so Undo can bring it back (the Stores screen remounts when the store changes, so this lives here). */
+  const [deletedStore, setDeletedStore] = useState<{ id: string; name: string; snapshot: Snapshot }>();
   const [confirmClearWhere, setConfirmClearWhere] = useState(false);
   useEffect(() => { if (!listOptsOpen) setConfirmClearWhere(false); }, [listOptsOpen]);
   useEffect(() => {
@@ -248,6 +250,11 @@ export default function App() {
     window.addEventListener('hashchange', check);
     return () => window.removeEventListener('hashchange', check);
   }, []);
+  useEffect(() => {
+    if (!deletedStore) return;
+    const t = setTimeout(() => setDeletedStore(undefined), 9000);
+    return () => clearTimeout(t);
+  }, [deletedStore]);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(''), 5000);
@@ -1085,11 +1092,40 @@ export default function App() {
     setActiveId(id);
   }
 
-  /** Deletes the current store (not the last one). Returns false if it wasn't deleted. */
+  /** Name, address and notes (the store card). An empty address or note is taken off. */
+  function setStoreDetails(patch: Partial<Pick<StoreLayout, 'name' | 'address' | 'notes'>>) {
+    const next = { ...layout, ...patch };
+    if (!next.address?.trim()) delete next.address;
+    if (!next.notes?.trim()) delete next.notes;
+    replaceLayout(next);
+  }
+
+  /** Remembers where the store is: from the phone (asked only now, because the shopper tapped), or forgets it. */
+  function setStoreLocation(mode: 'here' | 'clear') {
+    if (mode === 'clear') {
+      const { geo: _g, ...rest } = layout;
+      replaceLayout(rest);
+      return;
+    }
+    locate((p) => {
+      setLayouts((prev) => prev.map((l) => (l.id === layout.id ? { ...l, geo: p } : l)));
+      setNotice(`${layout.name} will be picked when you’re here.`);
+    }, () => setNotice('Location isn’t available. Check that this site may use your location.'));
+  }
+
+  /** Deletes the current store (not the last one), after asking. Returns false if it wasn't deleted. */
   function deleteStore(): boolean {
     if (layouts.length <= 1) return false;
     if (!confirm(`Delete “${layout.name}”? This can’t be undone.`)) return false;
+    return !!deleteStoreNow();
+  }
+
+  /** Deletes the current store (not the last one) and what was saved for it; returns what Undo restores. */
+  function deleteStoreNow(): Snapshot | undefined {
+    if (layouts.length <= 1) return undefined;
+    const snapshot = snapshotNow();
     const gone = layout.id;
+    setDeletedStore({ id: gone, name: layout.name, snapshot });
     const rest = layouts.filter((l) => l.id !== gone);
     setLayouts(() => rest);
     setActiveId(rest[0].id);
@@ -1110,7 +1146,7 @@ export default function App() {
         notAt: notAt?.length ? notAt : undefined,
       };
     }));
-    return true;
+    return snapshot;
   }
 
   function resetDemo(): Snapshot {
@@ -1152,9 +1188,10 @@ export default function App() {
   const [here, setHere] = useState<GeoPoint>();
   const [locating, setLocating] = useState<'finding' | 'off' | 'ok'>('off');
   /** Asks the phone where we are (it may ask permission the first time). */
-  function locate(then?: (p: GeoPoint) => void) {
+  function locate(then?: (p: GeoPoint) => void, fail?: () => void) {
     if (!('geolocation' in navigator)) {
       setLocating('off');
+      fail?.();
       return;
     }
     setLocating('finding');
@@ -1165,7 +1202,7 @@ export default function App() {
         setLocating('ok');
         then?.(p);
       },
-      () => setLocating('off'),
+      () => { setLocating('off'); fail?.(); },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     );
   }
@@ -1630,7 +1667,7 @@ export default function App() {
       pickUpHere, moveHereAndBuild, placeChosen, addShelves, addBlock, turnShelfHere, renamePlace, addAreaHere, stepTo, markHere,
       startStore, clearSetup, updatePlace, stockPlaces, swapPlace, movePlaceOnto, deletePlace, snapshot: snapshotNow, addPlaceAt, addArea, markAt, brushStep, brushBack, aisles: aisleApi,
       store: {
-        layouts, renameStore, resizeStore, copyStore, deleteStore, shareStore: () => openShare({ list: false, map: true }), resetDemo, isDemo: layout.id === demoLayout.id,
+        layouts, renameStore, resizeStore, copyStore, deleteStore, setDetails: setStoreDetails, setLocation: setStoreLocation, deleteNow: deleteStoreNow, shareStore: () => openShare({ list: false, map: true }), resetDemo, isDemo: layout.id === demoLayout.id,
         gen: layout.gen, setGen, answers: products.filter((p) => p.clues?.[layout.id]).length, question: learned.question, answer: answerLayout, layoutHas, blocks: storeBlocks,
       },
     },
@@ -2100,6 +2137,13 @@ export default function App() {
         </div>
       )}
       {household.status !== 'outdated' && notice && <div className="toast top" role="status"><span className="toast-text">{notice}</span></div>}
+      {deletedStore && (
+        <div className="toast" role="status">
+          <span className="toast-text">Deleted “{deletedStore.name}”.</span>
+          <button className="toast-btn" onClick={() => { undo(deletedStore.snapshot); setActiveId(deletedStore.id); setDeletedStore(undefined); }}>Undo</button>
+          <button className="icon" onClick={() => setDeletedStore(undefined)} aria-label="Dismiss"><Icon name="x" /></button>
+        </div>
+      )}
     </div>
   );
 }

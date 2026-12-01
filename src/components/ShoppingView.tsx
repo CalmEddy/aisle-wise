@@ -29,6 +29,7 @@ import { PlacePanel, clamp, handlePoint } from './PlacePanel';
 import { StockEditor } from './StockEditor';
 import { SectionEditor, type EditorItem } from './SectionEditor';
 import { SetupChecklist } from './SetupChecklist';
+import { StoreCard } from './StoreCard';
 import { setupSteps, type Step } from '../core/checklist';
 import { plusPlans, type PlusBlock, type PlusPlan } from '../core/plus';
 import { ZoomButtons } from './ZoomButtons';
@@ -2119,8 +2120,19 @@ export function ShoppingView(props: Props) {
             <button type="button" className="btn" onClick={() => props.setDisplay((d) => ({ ...d, buildMode: true }))}
               aria-label="Edit map"><Icon name="map" /> Edit map</button>
             <button type="button" className="btn" onClick={() => props.onOpenStores?.()}>Change store</button>
-            <button type="button" className="btn" onClick={() => props.build.store.shareStore()}><Icon name="share-2" /> Share this store</button>
           </div>
+          {!stocking && (
+            <StoreCard
+              layout={layout}
+              canDelete={props.build.store.layouts.length > 1}
+              onDetails={props.build.store.setDetails}
+              onLocation={props.build.store.setLocation}
+              onNew={() => setNewStoreOpen(true)}
+              onCopy={props.build.store.copyStore}
+              onShare={props.build.store.shareStore}
+              onDelete={() => { props.build.store.deleteNow(); }}
+            />
+          )}
         </div>
       )}
       {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && !toast && !placing && !props.tourAdding && (
