@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CUE_MS, cueMessage, cueTap, KEEP_RADIUS, KEPT_MS } from './cue';
+import { cueMessage, cueTap, KEEP_RADIUS, KEPT_MS, pickedUpSince } from './cue';
 
 const cue = { placeId: 'produce', mark: { x: 10, y: 8 } };
 
@@ -34,10 +34,14 @@ describe('the message', () => {
   });
 });
 
-describe('timing', () => {
-  it('fades after a few seconds, and sooner once kept', () => {
-    expect(CUE_MS).toBeGreaterThanOrEqual(4000);
-    expect(CUE_MS).toBeLessThanOrEqual(6000);
-    expect(KEPT_MS).toBeLessThan(CUE_MS);
+describe('how long it stays', () => {
+  it('a kept marker fades after a moment', () => {
+    expect(KEPT_MS).toBeLessThanOrEqual(2000);
+  });
+  it('an unkept one stays until another item is picked up', () => {
+    const before = new Set(['milk']);
+    expect(pickedUpSince(before, ['milk'])).toBe(false);
+    expect(pickedUpSince(before, [])).toBe(false);
+    expect(pickedUpSince(before, ['milk', 'bread'])).toBe(true);
   });
 });

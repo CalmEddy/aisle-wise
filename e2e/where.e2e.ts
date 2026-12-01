@@ -49,8 +49,9 @@ test('Describe…: Aisle, Wall and Open answers, with fridge/freezer', async ({ 
     Bread: { kind: 'wall', wall: 'right', part: 'back' },
     'Frozen peas': { kind: 'open', near: 'entrance', fixture: 'case', temp: 'frozen' },
   });
-  const layout = (await saved<any[]>(page, 'layouts')).find((l) => l.name === 'Corner');
-  expect(layout.places.map((p: any) => p.label)).toEqual(expect.arrayContaining(['Bakery', 'Freezer case']));
+  // The map is rebuilt from the answers a moment after the last one is saved.
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts')).find((l) => l.name === 'Corner').places.map((p: any) => p.label))
+    .toEqual(expect.arrayContaining(['Bakery', 'Freezer case']));
 });
 
 test('ask later, then review before you go', async ({ page }) => {

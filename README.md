@@ -182,7 +182,7 @@ is a fine start; the number of aisles is under **Adjust**). Then:
   shows a pulsing marker with the item's icon, outlines the shelf, and a small
   message says what happened. **Tap the marker** to keep it (it stops pulsing and
   fades; nothing more is saved, the place was already saved), or **tap another
-  shelf** to move the item there. The marker fades by itself after a few seconds.
+  shelf** to move the item there. The marker stays until you pick up the next item, so there is time to see it.
   The message has three icon buttons: ✓ keep, ✎ say where it is another way (a
   stand, a wall, where you're standing), ↶ undo. With the map hidden, the old
   one-line message is used instead.

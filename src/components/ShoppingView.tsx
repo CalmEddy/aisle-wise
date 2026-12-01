@@ -50,7 +50,7 @@ import { WhereList } from './WhereList';
 import { PlacementCard } from './PlacementCard';
 import { FixPartCard } from './FixPartCard';
 import { CueCaption, CueMarker } from './PlacementCue';
-import { CUE_MS, cueTap, KEPT_MS, type CueStatus } from '../core/cue';
+import { cueTap, KEPT_MS, pickedUpSince, type CueStatus } from '../core/cue';
 import { LabelStyleSheet } from './LabelStyleSheet';
 import { parseLabel, sequenceLabels, type LabelStyle } from '../core/labels';
 import { blockSubject, isBlock, pendingPlacements } from '../core/placement';
@@ -1136,12 +1136,19 @@ export function ShoppingView(props: Props) {
     props.setProductLocation(product.id, key);
     setCue({ ...cue, target: { spotKey: key }, status: 'moved' });
   }
-  // It fades by itself: sooner once kept. Gone if the map can no longer show it.
+  // Once kept it fades after a moment. Otherwise it stays (so there's time to see it) until the next item is picked up.
   useEffect(() => {
-    if (!cue) return;
-    const t = window.setTimeout(() => setCue(null), cue.status === 'kept' ? KEPT_MS : CUE_MS);
+    if (cue?.status !== 'kept') return;
+    const t = window.setTimeout(() => setCue(null), KEPT_MS);
     return () => window.clearTimeout(t);
   }, [cue]);
+  /** What was already in the cart when this cue appeared: something more in it means the next item was picked up. */
+  const cueBase = useRef<Set<string>>(new Set());
+  const doneIds = items.filter((i) => i.done).map((i) => i.id);
+  useEffect(() => { cueBase.current = new Set(doneIds); }, [cue?.itemId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (cue && pickedUpSince(cueBase.current, doneIds)) setCue(null);
+  }, [cue, doneIds.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (cue && !cueSpot) setCue(null); }, [cue, cueSpot]);
   useEffect(() => { setCue(null); }, [layout.id]);
   /** No place of its own here (none saved or answered): worth a "Where was it?", even if the map has its kind. */
