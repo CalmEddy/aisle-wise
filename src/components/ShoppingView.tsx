@@ -10,7 +10,7 @@ import { addedRect, nextShelves, skippedShelves } from '../core/rows';
 import type { Catalog } from '../core/catalog';
 import { Floor } from '../core/floor';
 import { contains, exactKey, exactSpotAt, footprint, parseExactKey, placeAt, stripFocus } from '../core/geometry';
-import { restockOffer, strandedOn } from '../core/stock';
+import { restockOffer } from '../core/stock';
 import { endKey, pastEnd, type Extension } from '../core/extend';
 import { hereOptions, type HereOption } from '../core/here';
 import { TemplatePicker } from './TemplatePicker';
@@ -28,6 +28,8 @@ import { nextAisleLabel, walkwayAt } from '../core/aisles';
 import { PlacePanel, clamp, handlePoint } from './PlacePanel';
 import { StockEditor } from './StockEditor';
 import { SectionEditor, type EditorItem } from './SectionEditor';
+import { SetupChecklist } from './SetupChecklist';
+import { setupSteps, type Step } from '../core/checklist';
 import { ZoomButtons } from './ZoomButtons';
 import { checkLayout } from '../core/validate';
 import { SpotPicker } from './SpotPicker';
@@ -215,6 +217,7 @@ export interface BuildApi {
   /** Aisle labels: add over a walkway, rename, remove. */
   aisles: {
     add: (rect: Rect, label: string) => { id: string; snapshot: Snapshot };
+    numberAll: (rects: Rect[]) => Snapshot;
     rename: (id: string, label: string) => void;
     remove: (id: string) => Snapshot;
     renumber: () => Snapshot;
@@ -530,6 +533,36 @@ export function ShoppingView(props: Props) {
   }, [props.mapChanges]);
 
   const problems = useMemo(() => (building ? checkLayout(layout, floor, catalog.categories) : []), [building, layout, floor, catalog.categories]);
+
+  // ---- Setup checklist (door, aisles drawn, aisles numbered, shelves stocked) ----
+  const steps = useMemo(() => (building ? setupSteps(layout) : []), [building, layout]);
+  const stepsLeft = steps.filter((st) => !st.done).length;
+  /** What "Show me" is pointing at on the map for a few seconds. */
+  const [flash, setFlash] = useState<{ places: string[]; walkways: Rect[] }>();
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(undefined), 6000);
+    return () => clearTimeout(t);
+  }, [flash]);
+  useEffect(() => { if (!building) setFlash(undefined); }, [building]);
+  const showStep = (st: Step) => {
+    setFlash({ places: st.show?.places ?? [], walkways: st.show?.walkways ?? [] });
+    setSheetOpen(false);
+  };
+  const doStep = (st: Step) => {
+    if (st.id === 'door') { setTool('entrance'); setSheetOpen(false); }
+    else if (st.id === 'aisles') setTool('block');
+    else if (st.id === 'numbers' && st.show?.walkways) {
+      const n = st.show.walkways.length;
+      const snapshot = props.build.aisles.numberAll(st.show.walkways);
+      setFlash(undefined);
+      setNote({ kind: 'message', text: `Numbered ${n} aisle${n === 1 ? '' : 's'}. Tap one to rename it.`, snapshot });
+    } else if (st.id === 'stocked' && st.show?.places?.[0]) {
+      setFlash(undefined);
+      setSectionsId(st.show.places[0]);
+    }
+  };
+  const checklist = <SetupChecklist steps={steps} onShow={showStep} onAct={doStep} />;
 
   // Walk tool: drag the selected shelf/area (or its resize handle), or the entrance/checkout markers.
   const svgRef = useRef<SVGSVGElement>(null);
@@ -1533,8 +1566,8 @@ export function ShoppingView(props: Props) {
   };
 
   /**
-   * An item put on a section of something else ("cereal" on the canned soup): offers to make that section its kind,
-   * with Undo. (Putting it there already saved it; this is only about what the shelf is called.)
+   * An item put on a section of something else ("cereal" on the canned soup): it shows there as a chip, and this offers
+   * to add a section of its kind beside that one, with Undo. (Putting it there already saved it.)
    */
   function offerRestock(item: ListItem, key: string, productId?: string) {
     const product = (productId && catalog.productById.get(productId)) || productFor(item, catalog);
@@ -1545,13 +1578,12 @@ export function ShoppingView(props: Props) {
     const was = catalog.categoryById.get(offer.was)?.name ?? 'something else';
     setToast({
       snapshot: props.build.snapshot(), added: [], mode: 'list',
-      note: `${product.name} is ${kind}, not ${was}.`,
+      note: `${product.name} is ${kind}, shelved with ${was}.`,
       action: {
-        label: `Make it ${kind}`,
+        label: 'Make it a section',
         run: () => {
-          const forget = strandedOn(layout.id, place, offer.patch.categories, catalog.products, catalog.parentFn).map((p) => p.id);
-          const snapshot = props.build.stockPlaces({ [place.id]: offer.patch }, forget);
-          setToast({ snapshot, added: [], mode: 'list', note: `${place.label || 'That part'}: ${kind} replaces ${was}.` });
+          const snapshot = props.build.stockPlaces({ [place.id]: offer.patch }, []);
+          setToast({ snapshot, added: [], mode: 'list', note: `${place.label || 'That part'}: ${kind} added beside ${was}.` });
         },
       },
     });
@@ -2181,7 +2213,8 @@ export function ShoppingView(props: Props) {
               focus={!building && mapStrip ? (changeFocus ? stripFocus(layout, changeFocus.a, changeFocus.b) : stripFocus(layout, position, route[0]?.point)) : undefined}
               dots={mapDots}
               pins={pins}
-              ghosts={ghosts}
+              ghosts={flash?.walkways.length ? [...ghosts, ...flash.walkways.map((r): MapGhost => ({ rect: r, kind: 'lane', label: 'No number' }))] : ghosts}
+              changedIds={flash?.places.length ? flash.places : undefined}
               look={props.mapLook}
               showGrid={building}
               highlightId={here?.id}
@@ -2271,8 +2304,8 @@ export function ShoppingView(props: Props) {
                   <button key={t} role="tab" aria-selected={sheetTab === t} className={sheetTab === t ? 'active' : ''}
                     onClick={() => { if (sheetTab === t) setSheetOpen((o) => !o); else { setSheetTab(t); setSheetOpen(true); } }}>
                     {text}
-                    {t === 'store' && problems.length > 0 && !layout.gen?.enabled && (
-                      <span className="tab-badge" role="img" aria-label={`${problems.length} things to check`}>{problems.length}</span>
+                    {t === 'store' && stepsLeft > 0 && (
+                      <span className="tab-badge" role="img" aria-label={`${stepsLeft} setup ${stepsLeft === 1 ? 'step' : 'steps'} left`}>{stepsLeft}</span>
                     )}
                   </button>
                 ))}
@@ -2284,6 +2317,7 @@ export function ShoppingView(props: Props) {
               <div className="build-sheet-body">
                 {sheetTab === 'tool' && (
                   <>
+          {stepsLeft > 0 && !editing && !editingAisle && !chosenAisles.length && tool === 'walk' && checklist}
           {editingAisle && (
             <AisleEditor aisle={editingAisle} api={props.build.aisles} onDone={() => setEditingAisleId(undefined)} onNote={setNote} />
           )}
@@ -2426,6 +2460,7 @@ export function ShoppingView(props: Props) {
                 {sheetTab === 'list' && listMain}
                 {sheetTab === 'store' && (
                   <>
+          {checklist}
           {building && (
             <StoreSettings
               layout={layout}

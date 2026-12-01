@@ -1,5 +1,5 @@
 import { shelvesAcross } from './build';
-import { contains } from './geometry';
+import { contains, placeAt } from './geometry';
 import type { AisleLabel, Place, Point, Rect, Shelf, StoreLayout } from './types';
 
 /**
@@ -40,6 +40,30 @@ export function walkwayAt(l: StoreLayout, p: { x: number; y: number }, maxWidth 
 export function isAisleFloor(l: StoreLayout, p: Point): boolean {
   if ((l.aisles ?? []).some((a) => contains(a, p))) return true;
   return !!walkwayAt(l, p);
+}
+
+/**
+ * Walkways between facing shelves that no aisle label covers, in the order they'd be numbered: up-and-down ones left to
+ * right, then side-to-side ones top to bottom.
+ */
+export function unlabeledWalkways(l: StoreLayout): Rect[] {
+  const found = new Map<string, Rect>();
+  const covered = (r: Rect) => (l.aisles ?? []).some((a) => overlaps(a, r));
+  for (const p of l.places) {
+    if (p.kind !== 'shelf') continue;
+    const mid = Math.floor(p.length / 2);
+    const cells: Point[] = p.orientation === 'vertical'
+      ? [{ x: p.x - 1, y: p.y + mid }, { x: p.x + 1, y: p.y + mid }]
+      : [{ x: p.x + mid, y: p.y - 1 }, { x: p.x + mid, y: p.y + 1 }];
+    for (const c of cells) {
+      if (placeAt(l, c)) continue;
+      const w = walkwayAt(l, c);
+      if (!w || covered(w)) continue;
+      found.set(`${w.x},${w.y},${w.w},${w.h}`, w);
+    }
+  }
+  const up = (r: Rect) => r.h >= r.w;
+  return [...found.values()].sort((a, b) => (up(a) === up(b) ? (up(a) ? a.x - b.x || a.y - b.y : a.y - b.y || a.x - b.x) : up(a) ? -1 : 1));
 }
 
 /** Adds an aisle label over `rect`, replacing any label already on that floor. */
@@ -355,4 +379,9 @@ export function moveShelf(l: StoreLayout, id: string, patch: Partial<Shelf>): { 
     },
     ok: true,
   };
+}
+
+/** Labels every rect with the next free "Aisle N", in order, as one change. */
+export function numberWalkways(l: StoreLayout, rects: Rect[]): StoreLayout {
+  return rects.reduce((cur, r) => addAisle(cur, r, nextAisleLabel(cur)).layout, l);
 }

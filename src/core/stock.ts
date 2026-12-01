@@ -192,16 +192,17 @@ export interface RestockOffer {
   /** The section it would change, and what it was. */
   index: number;
   was: string;
-  /** The change that makes that section the item's kind. */
+  /** The change that adds a section of the item's kind beside the one it was put on. */
   patch: StockPatch;
 }
 
 /**
  * An item of `kind` saved at spot `key` (on the place as the app reads it, before the item was put there): the offer
- * to make that section its kind, when the spot is an exact one on a section of something else.
+ * to add a section of its kind next to that one, when the spot is an exact one on a section of something else. The
+ * section it was put on stays; the item shows there as a chip until the offer is taken.
  */
 export function restockOffer(place: Place, key: string, kind: string | undefined, parent: ParentFn = parentOf): RestockOffer | undefined {
   const t = savedAlong(place, key);
   const m = t === undefined || !kind ? undefined : mismatchAt(place, t, kind, parent);
-  return m && kind ? { ...m, patch: putOn(place, { kind: 'replace', index: m.index }, [kind]) } : undefined;
+  return m && kind ? { ...m, patch: putOn(place, { kind: 'insert', index: m.index + 1 }, [kind]) } : undefined;
 }
