@@ -641,8 +641,10 @@ export function ShoppingView(props: Props) {
     // Walk: tapping a shelf, area or aisle label opens it for editing (and puts you there).
     if (place && props.mapChanges.includes(place.id)) props.onSeenChange(place.id);
     if (!place && aisleTapped.current && props.mapChanges.includes(aisleTapped.current)) props.onSeenChange(aisleTapped.current);
-    setEditingId(place?.id);
-    setEditingAisleId(place ? undefined : aisleTapped.current);
+    // The aisle's sign or walkway, if that's what was tapped, wins over a shelf alongside it.
+    const aisleId = aisleTapped.current;
+    setEditingId(aisleId ? undefined : place?.id);
+    setEditingAisleId(aisleId);
     aisleTapped.current = undefined;
     setPosition(floor.snap(cell));
   }

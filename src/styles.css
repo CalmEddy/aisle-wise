@@ -840,8 +840,15 @@ button { cursor: pointer; }
 .aisle-label.tappable .aisle-area { fill: color-mix(in srgb, var(--muted) 6%, transparent); }
 .aisle-label.selected .aisle-area { stroke: var(--you); stroke-width: 0.15; stroke-dasharray: 0.4 0.3; }
 .aisle-label text { fill: var(--muted); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.85; }
-.aisle-label.tappable { pointer-events: none; }
-.aisle-label.tappable text { pointer-events: auto; cursor: pointer; }
+.aisle-label.tappable .aisle-area { pointer-events: auto; cursor: pointer; }
+/* The aisle's sign: a chip at the back end of the walkway, drawn over everything on the floor */
+.aisle-sign .sign-hit { fill: transparent; pointer-events: none; }
+.aisle-sign .sign { fill: var(--surface); stroke: var(--muted); stroke-width: 0.1; opacity: 0.92; }
+.aisle-sign text { fill: var(--text); opacity: 1; }
+.aisle-sign.tappable .sign, .aisle-sign.tappable text, .aisle-sign.tappable .sign-hit { pointer-events: auto; cursor: pointer; }
+.aisle-sign.selected .sign { stroke: var(--you); stroke-width: 0.2; fill: color-mix(in srgb, var(--you) 12%, var(--surface)); }
+.aisle-sign.guess .sign { stroke-dasharray: 0.3 0.2; opacity: 0.6; }
+.aisle-sign.changed .sign { stroke: #f59e0b; stroke-width: 0.25; }
 .aisle-name-field { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
 .aisle-name-field input { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 16px; color: var(--text); }
 .aisle-name-field .btn { padding: 6px 10px; font-size: 0.8rem; white-space: nowrap; }

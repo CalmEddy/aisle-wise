@@ -72,6 +72,36 @@ test('aisle labels: tap to edit, rename, remove with undo', async ({ page }) => 
   await expect(page.locator('.aisle-label text', { hasText: 'Breakfast aisle' })).toHaveCount(1);
 });
 
+test('a narrow aisle: tapping its floor selects the aisle, not the shelf beside it; the sign works too; aisle remembers its shelves', async ({ page }) => {
+  await fresh(page, {
+    layouts: [{
+      id: 's1', name: 'Lone', width: 30, height: 30, entrance: { x: 1, y: 29 }, checkout: { x: 15, y: 29 },
+      places: [
+        { kind: 'shelf', id: 'L', label: 'Cereal', orientation: 'vertical', x: 12, y: 8, length: 10, categories: [] },
+        { kind: 'shelf', id: 'R', label: 'Pasta', orientation: 'vertical', x: 14, y: 8, length: 10, categories: [] },
+      ],
+      aisles: [{ id: 'a', label: 'Aisle 1', x: 13, y: 8, w: 1, h: 10 }],
+    }],
+    activeLayout: 's1',
+  });
+  await enterBuildMode(page);
+  await tapMap(page, 13, 13);
+  await expect(page.locator('svg.map .aisle-sign.selected')).toHaveCount(1);
+  await openSheet(page);
+  await expect(page.locator('.aisle-edit h3')).toHaveText('Aisle label');
+  // The shelf itself still selects as a shelf.
+  await tapMap(page, 12, 13);
+  await expect(page.locator('.aisle-edit')).toHaveCount(0);
+  await expect(page.locator('.build-edit h3')).toContainText('Cereal');
+  // Tapping the sign selects the aisle again.
+  await page.locator('svg.map .aisle-sign text').first().click({ force: true });
+  await expect(page.locator('.aisle-edit h3')).toHaveText('Aisle label');
+  // The aisle now knows its shelves by id.
+  const a = (await layout(page)).aisles[0];
+  expect(a.lo).toEqual(['L']);
+  expect(a.hi).toEqual(['R']);
+});
+
 test('selecting an aisle selects its shelves; delete removes them', async ({ page }) => {
   await fresh(page, {
     layouts: [{

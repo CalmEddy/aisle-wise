@@ -29,7 +29,7 @@ import { Floor } from './core/floor';
 import { hasOldAisles, migrateToShelves } from './core/migrate';
 import { areaHere, moveHere, nextLabel, pickUp, rekeyResized, step, turnPair, turnShelf, type BuildAction, type BuildChoice, type Direction, type ExtendCandidate, type SideOption } from './core/build';
 import { DEFAULT_BRUSH, paintStep, type Brush } from './core/brush';
-import { addAisle, clipAisles, removeAisle, renameAisle, selectionIn, deleteAisles, moveAisles, moveShelf, turnAisles } from './core/aisles';
+import { addAisle, clipAisles, syncAisles, removeAisle, renameAisle, selectionIn, deleteAisles, moveAisles, moveShelf, turnAisles } from './core/aisles';
 import { addPurchases, purchasesFromCart, type Purchase } from './core/purchases';
 import { recordPick, startTrip, TRIP_GAP, unrecordPick, type Trip } from './core/trips';
 import { parseAmount } from './core/items';
@@ -174,6 +174,13 @@ export default function App() {
     setLayouts(() => r.layouts);
     setProducts(() => r.products);
   }, [layouts, products, setLayouts, setProducts]);
+
+  // Aisles saved before they knew their shelves (or synced from a phone that doesn't): tie each to the shelves beside it,
+  // so a shelf moved later takes its walkway and name along.
+  useEffect(() => {
+    if (layouts.every((l) => syncAisles(l) === l)) return;
+    setLayouts((prev) => prev.map((l) => syncAisles(l)));
+  }, [layouts, setLayouts]);
 
   // Saved (or synced from a phone that hasn't updated) with the first 26 categories: move to the grocery taxonomy.
   useEffect(() => {
@@ -374,7 +381,7 @@ export default function App() {
     }
     return next;
   };
-  const replaceLayout = (next: StoreLayout) => setLayouts((prev) => prev.map((l) => (l.id === next.id ? keepEdits(l, next) : l)));
+  const replaceLayout = (next: StoreLayout) => setLayouts((prev) => prev.map((l) => (l.id === next.id ? keepEdits(l, syncAisles(next)) : l)));
 
   // ---- Map generated from aisle answers ----
   /** Per store: parts of the map just added or changed (outlined until the next trip). */

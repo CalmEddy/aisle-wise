@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAisle, clipAisles, isAisleFloor, nextAisleLabel, paintAisle, walkwayAt } from './aisles';
+import { addAisle, clipAisles, isAisleFloor, moveAisles, nextAisleLabel, paintAisle, syncAisles, turnAisles, walkwayAt } from './aisles';
 import { paintStep } from './brush';
 import { growStore } from './build';
 import type { Shelf, StoreLayout } from './types';
@@ -204,5 +204,50 @@ describe('selecting shelves and areas, not only aisles', () => {
     const deli = turnAisles(l, ['deli']).layout.places.find((p) => p.id === 'deli')!;
     expect(deli.kind === 'area' && [deli.w, deli.h]).toEqual([3, 4]);
     expect(deleteAisles(l, ['b', 'deli']).places.map((p) => p.id)).toEqual(['a']);
+  });
+});
+
+describe('aisles follow their shelves', () => {
+  const h = (id: string, y: number, x = 4, length = 10): Shelf => ({ kind: 'shelf', id, label: id, x, y, orientation: 'horizontal', length, categories: [] });
+  const withAisle = () => syncAisles(addAisle(store([v('a', 3), v('b', 6)]), { x: 4, y: 4, w: 2, h: 10 }, 'Aisle 1').layout);
+
+  it('remembers which shelves are on each side', () => {
+    const a = withAisle().aisles![0];
+    expect(a.lo).toEqual(['a']);
+    expect(a.hi).toEqual(['b']);
+  });
+
+  it('widens the walkway when a lone shelf is moved away, and keeps the name with it', () => {
+    const r = moveAisles(withAisle(), ['b'], 1, 0);
+    expect(r.ok).toBe(true);
+    const l = syncAisles(r.layout);
+    expect(l.aisles![0]).toMatchObject({ x: 4, w: 3, y: 4, h: 10, label: 'Aisle 1' });
+    expect(l.aisles![0].hi).toEqual(['b']);
+  });
+
+  it('stretches the walkway along when a shelf slides along it', () => {
+    let l = moveAisles(withAisle(), ['a'], -1, 2).layout;
+    l = syncAisles(l);
+    expect(l.aisles![0]).toMatchObject({ x: 3, w: 3, y: 4, h: 12 });
+  });
+
+  it('lets go of a shelf sent far away', () => {
+    const l = syncAisles(moveAisles(withAisle(), ['b'], 9, 0).layout);
+    expect(l.aisles![0].hi).toEqual([]);
+    expect(l.aisles![0]).toMatchObject({ x: 4, w: 2 });
+  });
+
+  it('keeps sides straight when the aisle is turned', () => {
+    const start = withAisle();
+    const l = syncAisles(turnAisles(start, [start.aisles![0].id]).layout);
+    const a = l.aisles![0];
+    expect(a.w).toBeGreaterThan(a.h);
+    expect(a.lo!.length + a.hi!.length).toBe(2);
+    expect(l.places.every((p) => p.kind !== 'shelf' || p.orientation === 'horizontal')).toBe(true);
+  });
+
+  it('leaves a store without aisles alone', () => {
+    const l = store([h('x', 4)]);
+    expect(syncAisles(l)).toBe(l);
   });
 });
