@@ -745,16 +745,17 @@ export default function App() {
   /**
    * Stocks places by hand: changes what several places hold in one step (a section moved from one shelf to another
    * changes both), and takes the saved spots off items that were put on a shelf for something no longer there (they
-   * go by their kind again). Returns what Undo restores.
+   * go by their kind again), in the active store or the one named. Returns what Undo restores.
    */
-  function stockPlaces(patches: Record<string, Partial<Place>>, forgetSpots: string[] = []): Snapshot {
+  function stockPlaces(patches: Record<string, Partial<Place>>, forgetSpots: string[] = [], layoutId = layout.id): Snapshot {
     const snapshot = snapshotNow();
-    replaceLayout({ ...layout, places: layout.places.map((p) => (patches[p.id] ? ({ ...p, ...patches[p.id] } as Place) : p)) });
+    const target = layouts.find((l) => l.id === layoutId) ?? layout;
+    replaceLayout({ ...target, places: target.places.map((p) => (patches[p.id] ? ({ ...p, ...patches[p.id] } as Place) : p)) });
     if (forgetSpots.length) {
       const gone = new Set(forgetSpots);
       setProducts((prev) => prev.map((p) => {
-        if (!gone.has(p.id) || !p.locations?.[layout.id]) return p;
-        const { [layout.id]: _, ...locations } = p.locations;
+        if (!gone.has(p.id) || !p.locations?.[target.id]) return p;
+        const { [target.id]: _, ...locations } = p.locations;
         return { ...p, locations };
       }));
     }
@@ -1902,6 +1903,7 @@ export default function App() {
           setProducts={setProducts}
           setCategories={setCategories}
           setLayouts={setLayouts}
+          onStock={(layoutId, patches, forget) => stockPlaces(patches, forget, layoutId)}
           onAddToList={addToList}
           onList={onList}
           inCartIds={new Set(allItems.filter((i) => i.done).map((i) => productFor(i, catalog)?.id).filter(Boolean) as string[])}

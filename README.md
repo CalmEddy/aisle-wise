@@ -86,8 +86,8 @@ are written back as set by hand, what you took out stays out even if items of it
 were put there, and a part the map only guessed stops being dashed. Items saved
 on that shelf for a kind that is no longer there lose that saved spot and go by
 their kind again (you are told how many). Every change has **Undo**. And the other
-way round: putting an item on a section of another kind (Change place, or dragging
-it in Edit map) offers **Make it Cereal**, with Undo. Edits to a generated map are
+way round: putting an item on a section of another kind (Change place on Shop or on the
+Items tab, or dragging it in Edit map) offers **Make it Cereal**, with Undo. Edits to a generated map are
 kept when it is rebuilt from answers.
 
 **Edit map** (the “Edit store map” row in Shop’s **List options** menu) is for drawing shelves by

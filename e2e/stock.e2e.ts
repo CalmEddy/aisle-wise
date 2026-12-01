@@ -169,3 +169,47 @@ test('putting an item on a section of another kind offers to make the section it
   await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories).toEqual(was);
   ok();
 });
+
+test('the Items tab picker offers the same: make that section the item’s kind, with Undo', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await fresh(page);
+  await page.getByRole('button', { name: /Change store/ }).click();
+  await page.getByRole('button', { name: 'Add a store' }).click();
+  await page.getByLabel('New store name').fill('Corner');
+  await page.getByRole('button', { name: 'Create typical store' }).click();
+  const skip = page.getByRole('button', { name: 'Skip for now' });
+  if (await skip.count()) await skip.click();
+  const shelf = (await corner(page)).places
+    .filter((p: any) => p.kind === 'shelf' && p.orientation === 'vertical' && p.length >= 10 && p.categories.length >= 1 && !p.back)
+    .sort((a: any, b: any) => a.x - b.x)[0];
+  const was = [...shelf.categories];
+  expect(was).not.toContain('breakfast_bars');
+
+  await goTab(page, 'Items');
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
+  await page.getByLabel('Search or add grocery items').fill('Granola bars');
+  await page.locator('.item-entry .product-row', { hasText: 'Granola bars' }).first().click();
+  await page.locator('.item-editor').getByRole('button', { name: 'Map', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: /Where is Granola bars/ });
+  await dialog.getByRole('button', { name: 'Whole store' }).click();
+  const tap = async () => {
+    const p = await page.evaluate(([x, y, len, f]) => {
+      const svg = document.querySelector('.spot-picker svg.map') as SVGSVGElement;
+      svg.scrollIntoView({ block: 'center' });
+      const q = svg.createSVGPoint();
+      q.x = x + 0.5; q.y = y + len * f;
+      const r = q.matrixTransform(svg.getScreenCTM()!);
+      return { x: r.x, y: r.y };
+    }, [shelf.x, shelf.y, shelf.length, 0.5 / was.length]);
+    await page.mouse.click(p.x, p.y);
+  };
+  await tap();
+  await dialog.getByRole('button', { name: 'Save this spot' }).click();
+  await expect(page.locator('.toast')).toContainText(/Granola bars is .+, not /);
+  await page.locator('.toast').getByRole('button', { name: /^Make it / }).click();
+  await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories[0]).toBe('breakfast_bars');
+  await expect(page.locator('.toast')).toContainText(/replaces/);
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories).toEqual(was);
+  ok();
+});

@@ -10,7 +10,7 @@ import { addedRect, nextShelves, skippedShelves } from '../core/rows';
 import type { Catalog } from '../core/catalog';
 import { Floor } from '../core/floor';
 import { contains, exactKey, exactSpotAt, footprint, parseExactKey, placeAt, stripFocus } from '../core/geometry';
-import { mismatchAt, putOn, savedAlong, strandedOn } from '../core/stock';
+import { restockOffer, strandedOn } from '../core/stock';
 import { endKey, pastEnd, type Extension } from '../core/extend';
 import { hereOptions, type HereOption } from '../core/here';
 import { TemplatePicker } from './TemplatePicker';
@@ -191,7 +191,7 @@ export interface BuildApi {
   clearSetup: () => void;
   updatePlace: (placeId: string, patch: Partial<Place>) => boolean;
   /** Changes what several places stock in one step, and takes the saved spots off the items named. Returns what Undo restores. */
-  stockPlaces: (patches: Record<string, Partial<Place>>, forgetSpots?: string[]) => Snapshot;
+  stockPlaces: (patches: Record<string, Partial<Place>>, forgetSpots?: string[], layoutId?: string) => Snapshot;
   /** Swaps a piece with the next one along its line; false if they can't swap. */
   swapPlace: (placeId: string, dx: number, dy: number) => boolean;
   /** A piece dragged onto another in its line (from where it started): takes its place. */
@@ -1450,21 +1450,18 @@ export function ShoppingView(props: Props) {
   function offerRestock(item: ListItem, key: string, productId?: string) {
     const product = (productId && catalog.productById.get(productId)) || productFor(item, catalog);
     const place = layout.places.find((p) => p.id === (parseExactKey(key)?.placeId ?? key.split(':')[0]));
-    if (!product?.categoryId || !place) return;
-    const t = savedAlong(place, key);
-    const m = t === undefined ? undefined : mismatchAt(place, t, product.categoryId, catalog.parentFn);
-    if (!m) return;
-    const kind = catalog.categoryById.get(product.categoryId)?.name ?? 'this kind';
-    const was = catalog.categoryById.get(m.was)?.name ?? 'something else';
-    const patch = putOn(place, { kind: 'replace', index: m.index }, [product.categoryId]);
+    const offer = place && restockOffer(place, key, product?.categoryId, catalog.parentFn);
+    if (!product || !place || !offer) return;
+    const kind = catalog.categoryById.get(product.categoryId!)?.name ?? 'this kind';
+    const was = catalog.categoryById.get(offer.was)?.name ?? 'something else';
     setToast({
       snapshot: props.build.snapshot(), added: [], mode: 'list',
       note: `${product.name} is ${kind}, not ${was}.`,
       action: {
         label: `Make it ${kind}`,
         run: () => {
-          const forget = strandedOn(layout.id, place, patch.categories, catalog.products, catalog.parentFn).map((p) => p.id);
-          const snapshot = props.build.stockPlaces({ [place.id]: patch }, forget);
+          const forget = strandedOn(layout.id, place, offer.patch.categories, catalog.products, catalog.parentFn).map((p) => p.id);
+          const snapshot = props.build.stockPlaces({ [place.id]: offer.patch }, forget);
           setToast({ snapshot, added: [], mode: 'list', note: `${place.label || 'That part'}: ${kind} replaces ${was}.` });
         },
       },

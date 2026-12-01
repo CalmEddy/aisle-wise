@@ -186,3 +186,22 @@ export function mismatchAt(place: Place, t: number, kind: string | undefined, pa
   const index = sectionIndexAt(place, t);
   return index === undefined ? undefined : { index, was: place.categories[index] };
 }
+
+/** What to offer when an item is saved on a section of another kind. */
+export interface RestockOffer {
+  /** The section it would change, and what it was. */
+  index: number;
+  was: string;
+  /** The change that makes that section the item's kind. */
+  patch: StockPatch;
+}
+
+/**
+ * An item of `kind` saved at spot `key` (on the place as the app reads it, before the item was put there): the offer
+ * to make that section its kind, when the spot is an exact one on a section of something else.
+ */
+export function restockOffer(place: Place, key: string, kind: string | undefined, parent: ParentFn = parentOf): RestockOffer | undefined {
+  const t = savedAlong(place, key);
+  const m = t === undefined || !kind ? undefined : mismatchAt(place, t, kind, parent);
+  return m && kind ? { ...m, patch: putOn(place, { kind: 'replace', index: m.index }, [kind]) } : undefined;
+}

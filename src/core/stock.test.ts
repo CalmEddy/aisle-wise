@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { withHoldings } from './holdings';
-import { dropAt, describeDrop, mismatchAt, moveSection, patchFor, placesStocking, putOn, strandedOn, takeOff } from './stock';
+import { dropAt, describeDrop, mismatchAt, moveSection, patchFor, placesStocking, putOn, restockOffer, strandedOn, takeOff } from './stock';
+import { exactKey } from './geometry';
 import type { Place, Product, StoreLayout } from './types';
 
 const shelf = (id: string, categories: string[], extra: Partial<Place> = {}): Place =>
@@ -115,5 +116,19 @@ describe('what the stack means for items', () => {
     expect(describeDrop(a, { kind: 'replace', index: 0 }, name, 'Cereal')).toBe('Cereal replaces canned_soup_broth');
     expect(describeDrop(a, { kind: 'insert', index: 1 }, name, 'Cereal')).toBe('Cereal goes after canned_soup_broth');
     expect(patchFor(a, ['pasta_rice_grains']).hides).toEqual(['canned_soup_broth']);
+  });
+});
+
+describe('offering to restock when an item is put on a section of another kind', () => {
+  const a = shelf('a', ['canned_soup_broth', 'pasta_rice_grains']);
+  it('offers to make the section under an exact spot the item’s kind', () => {
+    const offer = restockOffer(a, exactKey('a', { u: 0.2, v: 0.5 }), 'breakfast_cereal_sub');
+    expect(offer).toMatchObject({ index: 0, was: 'canned_soup_broth' });
+    expect(offer!.patch.categories).toEqual(['breakfast_cereal_sub', 'pasta_rice_grains']);
+  });
+  it('says nothing for a kind the place stocks, a spot that is not exact, or an item with no kind', () => {
+    expect(restockOffer(a, exactKey('a', { u: 0.2, v: 0.5 }), 'canned_soup_broth')).toBeUndefined();
+    expect(restockOffer(a, 'a', 'breakfast_cereal_sub')).toBeUndefined();
+    expect(restockOffer(a, exactKey('a', { u: 0.2, v: 0.5 }), undefined)).toBeUndefined();
   });
 });
