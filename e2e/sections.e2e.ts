@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterBuildMode, fresh, noPageErrors, saved, tapMap } from './helpers';
+import { enterBuildMode, fresh, noPageErrors, pickTool, saved, tapMap } from './helpers';
 
 const store = () => ({
   products: [
@@ -43,7 +43,7 @@ async function openEditor(page: Page) {
   await fresh(page, store());
   await enterBuildMode(page);
   await tapMap(page, 12, 13);
-  await page.getByRole('button', { name: 'Sections', exact: true }).click();
+  await pickTool(page, 'Sections');
   await expect(page.locator('.sec-ed')).toBeVisible();
 }
 

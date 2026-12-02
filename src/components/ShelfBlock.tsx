@@ -81,7 +81,7 @@ export function ShelfBlockPanel({ rect, shelves, orientation, setOrientation, do
   return (
     <section className="card block-panel" aria-label="Shelf block">
       <div className="block-head">
-        <b>▤ Shelf block</b>
+        <b><Icon name="layout-list" /> Shelf block</b>
         <span className="muted small">
           {rect
             ? `${rect.w} × ${rect.h} squares · ${shelves.length} shel${shelves.length === 1 ? 'f' : 'ves'}${preview ? ` · ${preview}` : ''} · drag to move · corners to resize`
@@ -99,7 +99,7 @@ export function ShelfBlockPanel({ rect, shelves, orientation, setOrientation, do
         <div className="segmented mini-seg" role="group" aria-label="Shelf type">
           {[false, true].map((d) => (
             <button key={String(d)} className={double === d ? 'active' : ''} aria-pressed={double === d} onClick={() => setDouble(d)}>
-              {d ? '▮▮ Double' : '▮ Single'}
+              {d ? <><Icon name="rectangle-vertical" /><Icon name="rectangle-vertical" /> Double</> : <><Icon name="rectangle-vertical" /> Single</>}
             </button>
           ))}
         </div>
@@ -314,7 +314,7 @@ export function AreaPanel({ rect, label, setLabel, choice, onPick, categories, l
   return (
     <section className="card block-panel" aria-label="Area">
       <div className="block-head">
-        <b>▦ Area</b>
+        <b><Icon name="layout-grid" /> Area</b>
         <span className="muted small">
           {rect
             ? `${rect.w} × ${rect.h} squares · drag to move · corners to resize`

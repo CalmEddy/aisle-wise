@@ -22,7 +22,7 @@ import { resolveListSort, resolveMapView, type Display, type SectionLook } from 
 import { ListSortToggle } from './DisplayToggles';
 import { EmptyArt } from './EmptyArt';
 import { Icon } from './Icon';
-import { BrushPanel, BuildToolbar, StoreSettings, TOOLS, type BuildTool, type StoreApi } from './BuildTools';
+import { BrushPanel, StoreSettings, ToolMenu, TOOLS, type BuildTool, type StoreApi } from './BuildTools';
 import { DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, type Brush } from '../core/brush';
 import { nextAisleLabel } from '../core/aisles';
 import { PlacePanel, clamp, handlePoint } from './PlacePanel';
@@ -304,6 +304,8 @@ export function ShoppingView(props: Props) {
   const setDouble = (d: boolean) => props.setDisplay((x) => ({ ...x, buildDouble: d }));
   // Shelf block tool: drag out a rectangle to fill with shelves.
   const [tool, setToolState] = useState<BuildTool>('walk');
+  /** Screen position of the tool menu, relative to the map. Null when closed. */
+  const [toolMenu, setToolMenu] = useState<{ left: number; top: number } | null>(null);
   const block = useShelfBlock(layout, double, lane);
   const blocking = building && tool === 'block';
   // Area tool: same draft gestures as a shelf block.
@@ -492,8 +494,8 @@ export function ShoppingView(props: Props) {
     return {
       anchor, title,
       rows: [[
-        ...(canTurn ? [{ key: 'turn', icon: '⟳', label: onlyAisles ? `Turn ${what}` : `Turn ${title}`, onClick: turn }] : []),
-        { key: 'delete', icon: '🗑', label: onlyAisles ? `Delete ${what} and shelves` : `Delete ${title}`, danger: true, onClick: () => {
+        ...(canTurn ? [{ key: 'turn', iconName: 'rotate-cw' as const, label: onlyAisles ? `Turn ${what}` : `Turn ${title}`, onClick: turn }] : []),
+        { key: 'delete', iconName: 'trash-2' as const, label: onlyAisles ? `Delete ${what} and shelves` : `Delete ${title}`, danger: true, onClick: () => {
           if (ids.length === 1 && layout.places.some((p) => p.id === ids[0]) && !layout.aisles?.some((a) => a.id === ids[0])) {
             const snapshot = props.build.snapshot();
             props.build.deletePlace(ids[0]);
@@ -593,6 +595,8 @@ export function ShoppingView(props: Props) {
 
   // Walk tool: drag the selected shelf/area (or its resize handle), or the entrance/checkout markers.
   const svgRef = useRef<SVGSVGElement>(null);
+  const buildMapRef = useRef<HTMLDivElement>(null);
+  const toolsBtnRef = useRef<HTMLButtonElement>(null);
   // ---- The editor screen: zoom, the bottom sheet, Undo ----
   const zoom = useMapZoom(svgRef, layout.width, layout.height, {
     canPan: () => tool === 'walk' && !mapDrag.current,
@@ -686,6 +690,77 @@ export function ShoppingView(props: Props) {
       : d.mode === 'move' ? `Moved “${d.orig.label || d.orig.kind}”.` : `Resized “${d.orig.label || d.orig.kind}”.`;
     setNote({ kind: 'message', text: what, snapshot: d.snapshot });
   }
+
+  const HOLD_MS = 450;
+  const HOLD_SLOP = 10;
+  const toolHold = useRef<{ id: number; x: number; y: number; timer: number } | null>(null);
+  const swallowToolClick = useRef(false);
+  const holdOpened = useRef(false);
+  function cancelToolHold() {
+    if (!toolHold.current) return;
+    clearTimeout(toolHold.current.timer);
+    toolHold.current = null;
+  }
+  function menuAt(client: { x: number; y: number }) {
+    const map = buildMapRef.current?.getBoundingClientRect();
+    if (!map) return { left: 8, top: 8 };
+    const menuW = 220;
+    const menuH = Math.min(440, Math.max(120, map.height - 16));
+    const left = Math.max(8, Math.min(client.x - map.left, map.width - menuW - 8));
+    const top = Math.max(8, Math.min(client.y - map.top, map.height - menuH - 8));
+    return { left, top };
+  }
+  function clearToolDrafts() {
+    mapDrag.current = null;
+    selectMove.current = null;
+    block.reset();
+    areaDraft.reset();
+    selectDrag.clear();
+    cutDrag.clear();
+  }
+  function beginToolHold(e: React.PointerEvent) {
+    const el = e.target as Element | null;
+    if (!e.isPrimary || (toolHold.current && toolHold.current.id !== e.pointerId)) {
+      cancelToolHold();
+      return;
+    }
+    if (el?.closest('button, a, .zoom-buttons, .map-tools, .tool-menu')) return;
+    cancelToolHold();
+    const x = e.clientX;
+    const y = e.clientY;
+    const id = e.pointerId;
+    const timer = window.setTimeout(() => {
+      if (toolHold.current?.id !== id) return;
+      toolHold.current = null;
+      clearToolDrafts();
+      swallowToolClick.current = true;
+      holdOpened.current = true;
+      window.setTimeout(() => { swallowToolClick.current = false; }, 400);
+      setToolMenu(menuAt({ x, y }));
+    }, HOLD_MS);
+    toolHold.current = { id, x, y, timer };
+  }
+  function moveToolHold(e: React.PointerEvent) {
+    const h = toolHold.current;
+    if (!h || e.pointerId !== h.id) return;
+    if (Math.hypot(e.clientX - h.x, e.clientY - h.y) > HOLD_SLOP) cancelToolHold();
+  }
+  function endToolHold(e: React.PointerEvent) {
+    if (toolHold.current?.id === e.pointerId) cancelToolHold();
+    if (!holdOpened.current) return;
+    holdOpened.current = false;
+    clearToolDrafts();
+  }
+  useEffect(() => {
+    if (!building) setToolMenu(null);
+  }, [building]);
+  useEffect(() => () => cancelToolHold(), []);
+  useEffect(() => {
+    if (!toolMenu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setToolMenu(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toolMenu]);
 
   /** A tap on the map in build mode, by tool. */
   function buildTap(x: number, y: number, place: Place | undefined) {
@@ -2175,9 +2250,28 @@ export function ShoppingView(props: Props) {
           <div className="build-top">
             <button className="btn primary" onClick={() => props.setDisplay((d) => ({ ...d, buildMode: false }))}>Done</button>
             <span className="build-top-name">{layout.name}</span>
+            <button ref={toolsBtnRef} type="button" className="build-tool-chip" aria-label="Tools" aria-haspopup="menu" aria-expanded={!!toolMenu}
+              title="Hold the map or tap here to change tools"
+              onClick={() => {
+                const b = toolsBtnRef.current?.getBoundingClientRect();
+                setToolMenu((open) => open ? null : menuAt(b ? { x: b.left, y: b.bottom + 6 } : { x: 16, y: 8 }));
+              }}>
+              <Icon name={toolInfo.iconName} size="1.15rem" />
+              <span>{toolInfo.short}</span>
+            </button>
             <button className="btn" onClick={undoLast} disabled={!undoStack.length} aria-label="Undo"><Icon name="undo-2" /> Undo</button>
           </div>
-          <div className="build-map" {...zoom.handlers}>
+          <div ref={buildMapRef} className="build-map" {...zoom.handlers}
+            onPointerDownCapture={(e) => { zoom.handlers.onPointerDownCapture(e); beginToolHold(e); }}
+            onPointerMoveCapture={(e) => { zoom.handlers.onPointerMoveCapture(e); moveToolHold(e); }}
+            onPointerUpCapture={(e) => { zoom.handlers.onPointerUpCapture(e); endToolHold(e); }}
+            onPointerCancelCapture={(e) => { zoom.handlers.onPointerCancelCapture(e); endToolHold(e); }}
+            onClickCapture={(e) => {
+              if (!swallowToolClick.current) return;
+              swallowToolClick.current = false;
+              e.preventDefault();
+              e.stopPropagation();
+            }}>
             <div className="map-wrap">
           <StoreMap
               layout={layout}
@@ -2276,10 +2370,14 @@ export function ShoppingView(props: Props) {
             </StoreMap>
               {mapTools && <MapTools docked svgRef={svgRef} viewKey={zoom.rect ? `${zoom.rect.x},${zoom.rect.y},${zoom.rect.w}` : 'all'} {...mapTools} />}
             </div>
-            <BuildToolbar rail tool={tool} setTool={setTool} more={!!props.display.buildMoreTools}
-              setMore={(more) => props.setDisplay((d) => ({ ...d, buildMoreTools: more }))} />
             <ZoomButtons scale={zoom.scale} onOut={zoom.zoomOut} onFit={zoom.fit}
               onIn={() => zoom.zoomIn(mapTools ? { x: mapTools.anchor.x + mapTools.anchor.w / 2, y: mapTools.anchor.y + mapTools.anchor.h / 2 } : undefined)} />
+            {toolMenu && (
+              <>
+                <button type="button" className="tool-menu-backdrop" aria-label="Close tools" onClick={() => setToolMenu(null)} />
+                <ToolMenu tool={tool} setTool={setTool} onClose={() => setToolMenu(null)} style={{ left: toolMenu.left, top: toolMenu.top }} />
+              </>
+            )}
           </div>
           {drawing ? (
             <section className={`build-sheet${sheetOpen ? ' open' : ''}`} aria-label="Editor details">

@@ -1,10 +1,13 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Rect } from '../core/types';
+import { Icon, type IconName } from './Icon';
 
 export interface MapAction {
   key: string;
-  /** What shows on the button (an icon or a word or two). */
-  icon: string;
+  /** What shows on the button when no icon name is given. */
+  icon?: string;
+  /** Line icon, drawn the same way as the tool menu. */
+  iconName?: IconName;
   /** Full name, for screen readers and tooltips. */
   label: string;
   onClick: () => void;
@@ -15,9 +18,8 @@ export interface MapAction {
 /**
  * A small floating bar of controls next to what's selected on the map: one
  * row, above it if there's room, otherwise below, kept inside the visible
- * map and clear of the tool column. The
- * caller wraps the map in a `position: relative` box and passes the map's
- * <svg> and the selection's rectangle in grid squares.
+ * map. The caller wraps the map in a `position: relative` box and passes the
+ * map's <svg> and the selection's rectangle in grid squares.
  */
 export function MapTools({ svgRef, anchor, title, rows, viewKey = '', docked }: {
   /** Fixed at the top of the map, clear of the selection and its "+" handles, instead of floating beside it. */
@@ -55,8 +57,7 @@ export function MapTools({ svgRef, anchor, title, rows, viewKey = '', docked }: 
       const w = el.offsetWidth;
       const h = el.offsetHeight;
       const gap = 6;
-      // The visible part of the map, leaving the tool column on the left alone.
-      const vis = { left: Math.max(map.left, box.left) + 56, right: Math.min(map.right, box.right) - 4, top: Math.max(map.top, box.top) + 4, bottom: Math.min(map.bottom, box.bottom) - 4 };
+      const vis = { left: Math.max(map.left, box.left) + 8, right: Math.min(map.right, box.right) - 4, top: Math.max(map.top, box.top) + 4, bottom: Math.min(map.bottom, box.bottom) - 4 };
       // Above the selection if there's room, else below, else along the top or bottom of the view.
       let top: number;
       if (a.y - h - gap >= vis.top) top = a.y - h - gap;
@@ -80,7 +81,7 @@ export function MapTools({ svgRef, anchor, title, rows, viewKey = '', docked }: 
       {rows.flat().map((a) => (
         <button key={a.key} type="button" className={`map-tool${a.danger ? ' danger' : ''}`} onClick={a.onClick} disabled={a.disabled}
           aria-label={a.label} title={a.label}>
-          {a.icon}
+          {a.iconName ? <Icon name={a.iconName} size="1.25rem" /> : a.icon}
         </button>
       ))}
     </div>
