@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { cornerStore, dragMap, emptyMap, enterBuildMode, fresh, goTab, noPageErrors, saved, tapMap } from './helpers';
+import { cornerStore, dragMap, emptyMap, enterBuildMode, fresh, goTab, noPageErrors, pickTool, saved, tapMap } from './helpers';
 
 const layout = async (page: Page, name?: string) => {
   const all = await saved<any[]>(page, 'layouts');
@@ -11,9 +11,9 @@ async function openSheet(page: Page) {
   await page.locator('.build-sheet-peek').click();
 }
 
-/** The Sections tool on the left toolbar: opens the selected shelf, area or aisle in the Section Editor. */
+/** The Sections tool: opens the selected shelf, area or aisle in the Section Editor. */
 async function openSections(page: Page) {
-  await page.getByRole('button', { name: 'Sections', exact: true }).click();
+  await pickTool(page, 'Sections');
   await expect(page.locator('.sec-ed')).toBeVisible();
 }
 
@@ -38,7 +38,7 @@ test('aisle brush: paints both sides with categories and an aisle label, and bac
   const ok = noPageErrors(page);
   await blankStore(page);
   await tapMap(page, 5, 20);
-  await page.getByRole('button', { name: 'Aisle brush' }).click();
+  await pickTool(page, 'Aisle brush');
   // The side's category is chosen with chips, behind a "Stocks:" button.
   await page.getByRole('button', { name: 'Category the left side stocks' }).click();
   await page.getByRole('group', { name: 'Categories' }).getByRole('button', { name: /Breakfast & Cereal/ }).click();
@@ -124,8 +124,14 @@ test('the map palette turns an aisle with its shelves, and the tools are named',
     activeLayout: 's1',
   });
   await enterBuildMode(page);
-  // Every tool in the rail says what it is.
-  await expect(page.locator('.build-toolbar.rail .tool-label')).toContainText(['Edit', 'Select', 'Brush', 'Block', 'Area', 'More']);
+  // Every tool is in the menu, opened from the top bar or a long press. Nothing sits on the map.
+  await expect(page.locator('.build-toolbar')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Tools', exact: true })).toContainText('Edit');
+  await page.locator('.build-map').click({ position: { x: 28, y: 140 }, delay: 600 });
+  const menu = page.getByRole('menu', { name: 'Build tools' });
+  await expect(menu.getByRole('button')).toContainText(['Edit', 'Select many', 'Sections', 'Aisle brush', 'Shelf block', 'Cut aisles', 'Area', 'Entrance', 'Checkout', 'Map settings']);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
   await page.locator('svg.map .aisle-sign text').first().click({ force: true });
   await page.getByRole('toolbar', { name: 'Change Aisle 1' }).getByRole('button', { name: 'Turn aisle' }).click();
   const l = await layout(page);
@@ -165,13 +171,15 @@ test('selecting an aisle selects its shelves; delete removes them', async ({ pag
 test('cut aisles: a cross aisle with new numbers, then renumber', async ({ page }) => {
   await fresh(page, cornerStore());
   await enterBuildMode(page);
-  // The main seven tools show first; the rest are under "More tools" (remembered).
-  await expect(page.locator('.tool-icons .chip:not(.more-tools)')).toHaveCount(7);
-  await page.getByRole('button', { name: 'More tools' }).click();
-  await expect(page.locator('.tool-icons .chip:not(.more-tools)')).toHaveCount(10);
-  await expect(page.getByRole('button', { name: 'Shelf ↕' })).toHaveCount(0);
-  expect((await saved<any>(page, 'display')).buildMoreTools).toBe(true);
-  await page.getByRole('button', { name: 'Cut aisles' }).click();
+  // Back-to-back shelves share an edge: only a wall's closed side draws a line.
+  const drawn = await layout(page);
+  const walls = drawn.places.filter((p: { kind?: string; back?: number }) => p.kind === 'shelf' && p.back).length;
+  expect(walls).toBeGreaterThan(0);
+  await expect(page.locator('svg.map .shelf-back')).toHaveCount(walls);
+  // Every tool is in one menu. Cut is there with the rest.
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  await expect(page.getByRole('menu', { name: 'Build tools' }).getByRole('button')).toHaveCount(10);
+  await pickTool(page, 'Cut aisles');
   const l0 = await layout(page);
   await dragMap(page, [3, 12], [l0.width - 4, 13]); // across the open aisles, not the wall shelves
   // Drag hit-testing can catch 4 or 5 aisles depending on the runner; accept either.
@@ -191,7 +199,7 @@ test('cut aisles: a cross aisle with new numbers, then renumber', async ({ page 
   await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Tools' }).click();
   await page.getByLabel('Aisle name (both sides)').fill('Aisle 42');
   await page.getByRole('region', { name: 'Sections' }).getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('button', { name: 'Map settings' }).click();
+  await pickTool(page, 'Map settings');
   await page.getByRole('button', { name: 'Renumber all aisles' }).click();
   l = await layout(page);
   expect(l.aisles.map((a: any) => a.label)).not.toContain('Aisle 42');
@@ -219,7 +227,7 @@ test('select a group of aisles with a box, then delete with undo', async ({ page
   const ok = noPageErrors(page);
   await fresh(page, threeAisles());
   await enterBuildMode(page);
-  await page.getByRole('button', { name: 'Select many', exact: true }).click();
+  await pickTool(page, 'Select many');
   await dragMap(page, [12, 10], [19, 11]);
   const tools = page.getByRole('toolbar', { name: 'Change 3 aisles' });
   await expect(tools).toBeVisible();
@@ -249,7 +257,7 @@ test('select works without aisle labels: shelves and an area by box, tap one out
   (data.layouts[0].places as any[]).push({ kind: 'area', id: 'deli', label: 'Deli', x: 24, y: 6, w: 4, h: 3, categories: [] });
   await fresh(page, data);
   await enterBuildMode(page);
-  await page.getByRole('button', { name: 'Select many', exact: true }).click();
+  await pickTool(page, 'Select many');
   await dragMap(page, [9, 7], [26, 8]);
   await expect(page.getByRole('toolbar', { name: 'Change 6 shelves, 1 area' })).toBeVisible();
   // Tap the area to take it out.
@@ -260,7 +268,7 @@ test('select works without aisle labels: shelves and an area by box, tap one out
   expect(l.places.filter((p: any) => p.kind === 'shelf').every((p: any) => p.y === 8)).toBe(true);
   expect(l.places.find((p: any) => p.id === 'deli').y).toBe(6);
   // Leaving Select clears the selection (palette is delete-only).
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await pickTool(page, 'Edit');
   await expect(page.getByRole('toolbar', { name: /^Change/ })).toHaveCount(0);
   ok();
 });
@@ -317,7 +325,7 @@ test('area tool: drag a region, add it, and neighbours keep a one-square gap', a
   const ok = noPageErrors(page);
   await fresh(page, threeAisles());
   await enterBuildMode(page);
-  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  await pickTool(page, 'Area');
   await dragMap(page, [24, 6], [28, 10]);
   await expect(page.locator('.map-block-outline')).toBeVisible();
   await expect(page.locator('.block-corner-handle')).toHaveCount(4);
@@ -341,7 +349,7 @@ test('area tool: tap a chip and the area is named and stocks that kind of thing'
   const ok = noPageErrors(page);
   await fresh(page, threeAisles());
   await enterBuildMode(page);
-  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  await pickTool(page, 'Area');
   await dragMap(page, [24, 6], [28, 10]);
   const panel = page.getByRole('region', { name: 'Area' });
   // One list of categories in store order; More… is for anything else.
@@ -362,7 +370,7 @@ test('area tool: a chip then a different name keeps what it stocks; More… reac
   const ok = noPageErrors(page);
   await fresh(page, threeAisles());
   await enterBuildMode(page);
-  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  await pickTool(page, 'Area');
   await dragMap(page, [24, 6], [28, 10]);
   const panel = page.getByRole('region', { name: 'Area' });
   await panel.getByRole('button', { name: /Produce/ }).click();
@@ -372,7 +380,7 @@ test('area tool: a chip then a different name keeps what it stocks; More… reac
   expect(l1.places.find((p: any) => p.kind === 'area')).toMatchObject({ label: 'Fresh fruit', categories: ['produce'] });
 
   // More… finds a subcategory.
-  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  await pickTool(page, 'Area');
   await dragMap(page, [24, 14], [28, 17]);
   const panel2 = page.getByRole('region', { name: 'Area' });
   await panel2.getByRole('button', { name: 'More…' }).click();
@@ -386,7 +394,7 @@ test('area tool: a chip then a different name keeps what it stocks; More… reac
   expect(second.temp).toBe('frozen');
 
   // No chip, just a typed name: the old way still works (it stocks nothing yet).
-  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  await pickTool(page, 'Area');
   await dragMap(page, [2, 14], [6, 17]);
   const panel3 = page.getByRole('region', { name: 'Area' });
   await panel3.getByLabel('Area label').fill('Seasonal');
@@ -439,7 +447,7 @@ test('a new store from the store card starts from a default map too', async ({ p
 test('shelf block: draw once, drag to move, corner resize, then add; stamp is grouped', async ({ page }) => {
   const ok = noPageErrors(page);
   await blankStore(page);
-  await page.getByRole('button', { name: 'Shelf block' }).click();
+  await pickTool(page, 'Shelf block');
   await dragMap(page, [4, 6], [14, 14]);
   await expect(page.locator('.map-block-outline')).toBeVisible();
   await expect(page.locator('.block-corner-handle')).toHaveCount(4);
@@ -473,14 +481,14 @@ test('shelf block: draw once, drag to move, corner resize, then add; stamp is gr
 test('stamped shelf block stays grouped: tap one selects all; drag moves them together', async ({ page }) => {
   const ok = noPageErrors(page);
   await blankStore(page);
-  await page.getByRole('button', { name: 'Shelf block' }).click();
+  await pickTool(page, 'Shelf block');
   await dragMap(page, [4, 6], [10, 14]);
   await page.getByRole('button', { name: /Add \d+ shel/ }).click();
   const before = await layout(page, 'New store');
   expect(before.groups?.length).toBe(1);
   const ids = before.groups[0].ids as string[];
   expect(ids.length).toBeGreaterThan(1);
-  await page.getByRole('button', { name: 'Select many', exact: true }).click();
+  await pickTool(page, 'Select many');
   const first = before.places.find((p: any) => p.id === ids[0]);
   await tapMap(page, first.x, first.y + 2);
   await expect(page.getByRole('toolbar', { name: new RegExp(`Change ${ids.length} shelves`) })).toBeVisible();
@@ -537,7 +545,7 @@ test('aisle brush: Stock nothing yet clears the side', async ({ page }) => {
   const ok = noPageErrors(page);
   await blankStore(page);
   await tapMap(page, 5, 20);
-  await page.getByRole('button', { name: 'Aisle brush' }).click();
+  await pickTool(page, 'Aisle brush');
   const left = page.getByRole('button', { name: 'Category the left side stocks' });
   await left.click();
   await page.getByRole('group', { name: 'Categories' }).getByRole('button', { name: /Bakery/ }).click();

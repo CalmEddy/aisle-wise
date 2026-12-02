@@ -1,6 +1,6 @@
 import { forwardRef, type ReactNode, type SVGProps } from 'react';
 import { aisleShelves } from '../core/aisles';
-import { footprint, placeNear, sectionShapes, shelfBacks, type Segment } from '../core/geometry';
+import { footprint, placeNear, sectionShapes, type Segment } from '../core/geometry';
 import { isUncategorizedPlace } from '../core/taxonomy';
 import type { SectionLook } from '../display';
 import type { AisleLabel, Place, Point, Rect, StoreLayout } from '../core/types';
@@ -192,7 +192,7 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
         <PlaceShape
           key={place.id}
           place={place}
-          backs={place.kind === 'shelf' ? shelfBacks(layout, place) : []}
+          backs={closedBack(place)}
           highlighted={highlightId === place.id}
           pending={pendingId === place.id}
           selected={selectedId === place.id || aisleShelfIds.has(place.id) || chosen.has(place.id)}
@@ -290,11 +290,21 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
   );
 });
 
+/** The closed side of a wall shelf. Back-to-back neighbours share an edge and draw nothing between them. */
+function closedBack(place: Place): Segment[] {
+  if (place.kind !== 'shelf' || !place.back) return [];
+  const edge = place.back < 0 ? 0 : 1;
+  const vertical = place.orientation === 'vertical';
+  return [vertical
+    ? { x1: place.x + edge, y1: place.y, x2: place.x + edge, y2: place.y + place.length }
+    : { x1: place.x, y1: place.y + edge, x2: place.x + place.length, y2: place.y + edge }];
+}
+
 function PlaceShape({ place, backs, highlighted, pending, selected, changed, look, onTap, onPointerDown }: {
   place: Place;
   /** Just added or changed by the map: outlined. */
   changed?: boolean;
-  /** Edges backed by another shelf (drawn just inside this shelf). */
+  /** A wall shelf's closed side, drawn just inside the shelf. */
   backs: Segment[];
   highlighted: boolean;
   /** Two-tap place selection: pulsing red outline. */
@@ -336,7 +346,7 @@ function PlaceShape({ place, backs, highlighted, pending, selected, changed, loo
         );
       })}
       {backs.map((b, i) => {
-        // Pull the line just inside this shelf, so back-to-back shelves each show their back.
+        // Pull the line just inside the shelf so it reads as the closed side.
         const inX = b.x1 === b.x2 ? (b.x1 === f.x ? 0.12 : -0.12) : 0;
         const inY = b.y1 === b.y2 ? (b.y1 === f.y ? 0.12 : -0.12) : 0;
         return <line key={`b${i}`} className="shelf-back" x1={b.x1 + inX} y1={b.y1 + inY} x2={b.x2 + inX} y2={b.y2 + inY} />;

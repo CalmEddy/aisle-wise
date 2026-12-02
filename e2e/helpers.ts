@@ -69,6 +69,13 @@ export async function enterBuildMode(page: Page) {
   await page.getByRole('button', { name: 'Build mode' }).click();
 }
 
+/** Opens the editor tool menu (long-press or the top-bar button) and picks a tool by its name. */
+export async function pickTool(page: Page, name: string) {
+  const menu = page.getByRole('menu', { name: 'Build tools' });
+  if (!(await menu.isVisible())) await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  await menu.getByRole('button', { name, exact: true }).click();
+}
+
 /**
  * Empties a store's map (no shelves, aisles or generated settings), as if it were drawn from nothing,
  * so aisle answers ("where.e2e") or hand-drawing start from a clean floor. The page is reloaded.

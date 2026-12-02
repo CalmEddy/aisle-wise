@@ -61,7 +61,7 @@ export interface Display {
   mapView?: MapView;
   /** Older saved flag for the whole map; `mapView` wins when set. */
   mapFull?: boolean;
-  /** Build mode shows every tool (single shelves, cut, entrance, checkout), not just the main four. */
+  /** Older saves remembered a “more tools” toggle. The tool menu shows every tool, so this is no longer written. */
   buildMoreTools?: boolean;
   /** Stores where the app doesn't ask "Where was it?" at check-off. */
   noAskStores?: string[];

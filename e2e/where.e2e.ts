@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addItems, describeAisle, describeDept, describeWall, enterBuildMode, fresh, newStore, noPageErrors, openDescribe, placeSheet, row, saved, tapMap, tick, toggleListOptions, enableDebug } from './helpers';
+import { addItems, describeAisle, describeDept, describeWall, enterBuildMode, fresh, newStore, noPageErrors, openDescribe, pickTool, placeSheet, row, saved, tapMap, tick, toggleListOptions, enableDebug } from './helpers';
 
 const clues = async (page: import('@playwright/test').Page) => {
   const products = await saved<{ name: string; clues?: Record<string, unknown> }[]>(page, 'products');
@@ -303,7 +303,7 @@ test('a shelf holds the category of what’s saved on it: named for it, and more
   expect((await saved<any[]>(page, 'layouts'))[0].places[0].categories).toEqual([]);
   await enterBuildMode(page);
   await tapMap(page, 5, 5);
-  await page.getByRole('button', { name: 'Sections', exact: true }).click();
+  await pickTool(page, 'Sections');
   await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Tools' }).click();
   const panel = page.locator('.sec-ed');
   await expect(panel.getByLabel(/Shelf label/)).toHaveValue('Shelf 1');
@@ -489,7 +489,7 @@ test('shelf labels like B12: set up by example via Describe…', async ({ page }
   const corner0 = async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner');
   await expect.poll(async () => { const c = await corner0(); const f = (lb: string) => c.places.find((x: any) => x.label === lb); return f('C1') && f('B1') ? f('B1').x - f('C1').x : -1; }).toBeGreaterThan(0);
   await enterBuildMode(page);
-  await page.getByRole('button', { name: 'Map settings' }).click();
+  await pickTool(page, 'Map settings');
   await page.locator('.gen-choice', { hasText: 'Section C' }).getByRole('button', { name: 'Place…' }).click();
   const card = page.getByRole('group', { name: 'Where’s Section C?' });
   await card.locator('.placement-options .chip', { hasText: 'In front of section B' }).click();
