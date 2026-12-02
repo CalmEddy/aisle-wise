@@ -810,13 +810,21 @@ export default function App() {
    */
   function stockPlaces(patches: Record<string, Partial<Place>>, forgetSpots: string[] = [], layoutId = layout.id): Snapshot {
     const snapshot = snapshotNow();
-    const target = layouts.find((l) => l.id === layoutId) ?? layout;
-    replaceLayout({ ...target, places: target.places.map((p) => (patches[p.id] ? ({ ...p, ...patches[p.id] } as Place) : p)) });
+    // Patch the latest layout. A section offer is accepted a moment later, after the map may have been rebuilt,
+    // and writing the copy from when the offer was made would put the shelf back where it was.
+    setLayouts((prev) => prev.map((l) => {
+      if (l.id !== layoutId) return l;
+      const next: StoreLayout = {
+        ...l,
+        places: l.places.map((p) => (patches[p.id] ? ({ ...p, ...patches[p.id] } as Place) : p)),
+      };
+      return keepEdits(l, syncAisles(next));
+    }));
     if (forgetSpots.length) {
       const gone = new Set(forgetSpots);
       setProducts((prev) => prev.map((p) => {
-        if (!gone.has(p.id) || !p.locations?.[target.id]) return p;
-        const { [target.id]: _, ...locations } = p.locations;
+        if (!gone.has(p.id) || !p.locations?.[layoutId]) return p;
+        const { [layoutId]: _, ...locations } = p.locations;
         return { ...p, locations };
       }));
     }

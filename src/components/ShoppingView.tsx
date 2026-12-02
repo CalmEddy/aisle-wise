@@ -291,6 +291,8 @@ export function ShoppingView(props: Props) {
   const [sectionsId, setSectionsId] = useState<string>();
   /** Checked-off item being placed on a section of this shelf or area. `revertKey` undoes a floor build if they leave without saving. */
   const [placingEdit, setPlacingEdit] = useState<{ item: ListItem; placeId: string; revertKey?: string } | null>(null);
+  /** Spot key from the section the placing item was just saved on, so a mismatched section can offer a new one. */
+  const placedKey = useRef<string | undefined>(undefined);
   /** The map settings card (size, numbering, walls, trips) is open over the map. */
   const [mapCardOpen, setMapCardOpen] = useState(false);
   /** The Stores screen is stocking the shelves (categories dragged onto the map). */
@@ -2562,7 +2564,10 @@ export function ShoppingView(props: Props) {
               }
               const snapshot = props.build.snapshot();
               if (c.patch || c.forget) props.build.stockPlaces({ [editorPlaceId]: c.patch ?? {} }, c.forget);
-              if (c.save) setLocation(c.save.item, c.save.key);
+              if (c.save) {
+                placedKey.current = c.save.key;
+                setLocation(c.save.item, c.save.key);
+              }
               return snapshot;
             }}
             onForgetItem={(productId) => {
@@ -2573,9 +2578,19 @@ export function ShoppingView(props: Props) {
             onUndo={(snapshot) => props.undo(snapshot as Snapshot)}
             onPlaced={(note, snapshot) => {
               const item = placingEdit?.item;
+              const key = placedKey.current;
+              placedKey.current = undefined;
               setPlacingEdit(null);
               if (item && whereBarFor?.id === item.id) setWhereBarFor(null);
               if (item) nextWhere(item);
+              // Saved on a section of something else: offer a section of its kind, the same as an exact-spot save.
+              const product = item && key ? productFor(item, catalog) : undefined;
+              const placeId = key ? (parseExactKey(key)?.placeId ?? key.split(':')[0]) : undefined;
+              const place = placeId ? layout.places.find((p) => p.id === placeId) : undefined;
+              if (item && key && place && product && restockOffer(place, key, product.categoryId, catalog.parentFn)) {
+                offerRestock(item, key, product.id);
+                return;
+              }
               setToast({ snapshot: (snapshot as Snapshot | undefined) ?? { items, products: catalog.products }, added: [], mode: 'list', note });
             }}
             onDone={() => {

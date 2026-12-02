@@ -159,9 +159,9 @@ test('putting an item on a section of another kind offers to make the section it
   // It opens on the shelf the app guessed (a cereal one): back out to the whole store.
   const whole = dialog.getByRole('button', { name: 'Whole store' });
   if (await whole.count()) await whole.click();
-  await tap(0.5 / was.length); // zooms to the shelf
+  // One tap on a shelf opens the section editor. The first section is another kind.
   await tap(0.5 / was.length);
-  await dialog.getByRole('button', { name: 'Save this spot' }).click();
+  await page.locator('.sec-ed-band').first().click();
   await expect(page.locator('.toast')).toContainText(/Cheerios is .+, shelved with /);
   await page.locator('.toast').getByRole('button', { name: /^Make it / }).click();
   await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories.length).toBe(was.length + 1);
