@@ -3,6 +3,7 @@ import { DEFAULT_TEMPLATE_ID, FEATURED_TEMPLATE_IDS, STORE_TEMPLATES, templateBy
 import { storeFromTemplate, type FromTemplateOpts } from '../core/templates';
 import { NumberField } from './PlacePanel';
 import { StoreMap } from './StoreMap';
+import { SheetClose } from './Dismiss';
 
 const FEATURED = new Set<string>(FEATURED_TEMPLATE_IDS);
 
@@ -61,6 +62,7 @@ export function TemplatePicker({ name: initialName, onCreate, onBack, onClose }:
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet store-sheet template-gallery" role="dialog" aria-label="Start the map" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         <h2>Add your store</h2>
         <input
           className="store-name-input"

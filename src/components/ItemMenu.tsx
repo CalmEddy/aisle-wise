@@ -4,6 +4,7 @@ import { ITEM_UNITS } from '../core/types';
 import { formatPrice, parsePrice } from '../core/items';
 import { CategoryPicker } from './CategoryPicker';
 import { Icon } from './Icon';
+import { SheetClose } from './Dismiss';
 
 export function ItemMenu({ item, where, storeName, categoryId, categories, looks, lists, currentList, onCategory, onChangePlace, onWhere, onNotAvailable, onRemove, onMoveTo, onCopyTo, onCancel, pinned, onPin, onAmount }: {
   item: ListItem;
@@ -51,6 +52,7 @@ export function ItemMenu({ item, where, storeName, categoryId, categories, looks
   return (
     <div className="sheet-backdrop" onClick={close}>
       <div className="sheet" role="dialog" aria-label={`Options for ${item.name}`} onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={close} />
         <h2>{item.name}</h2>
         <p className="muted small">{where}</p>
         <div className="amount-row">

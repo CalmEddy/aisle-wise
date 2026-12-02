@@ -34,6 +34,13 @@ describe('guessing categories', () => {
     expect(guess('frozen pizza')).toBe('frozen_pizza_appetizers'); // a starter item already
   });
 
+  it('wording decides: cucumbers and lettuce are produce, canned corn and tomatoes are canned goods', () => {
+    expect(topOf(guess('mini cucumbers')!)).toBe('produce');
+    expect(topOf(guess('head of lettuce')!)).toBe('produce');
+    expect(guess('canned corn')).toBe('canned_vegetables');
+    expect(guess('can of tomatoes')).toBe('canned_tomatoes');
+  });
+
   it('nothing to go on: no guess', () => {
     expect(guess('flux capacitor')).toBeUndefined();
     expect(guess('')).toBeUndefined();

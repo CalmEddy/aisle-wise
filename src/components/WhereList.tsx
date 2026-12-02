@@ -2,6 +2,7 @@ import type { Clue, ListItem, Point, StoreLayout } from '../core/types';
 import type { SectionLook } from '../display';
 import { PlaceOnMap } from './PlaceOnMap';
 import type { MapSpot } from './WhereBar';
+import { SheetClose } from './Dismiss';
 
 /**
  * "Where were these?": place deferred items one at a time on the map.
@@ -40,6 +41,7 @@ export function WhereList({
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet where-list" role="dialog" aria-label="Where were these?" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         <div className="add-sheet-head">
           <h2>Where were these?</h2>
           <button type="button" className="btn primary" onClick={onClose}>Done</button>

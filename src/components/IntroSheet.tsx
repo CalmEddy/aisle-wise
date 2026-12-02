@@ -3,6 +3,7 @@
  * ways in. Everything else is taught where it's used, by the tour.
  */
 import { Icon } from './Icon';
+import { SheetClose } from './Dismiss';
 
 export function IntroSheet({ onList, onShopping, onPractice, onClose }: {
   /** "Make a shopping list": start a list; the tour walks through the rest. */
@@ -16,6 +17,7 @@ export function IntroSheet({ onList, onShopping, onPractice, onClose }: {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet intro-sheet" role="dialog" aria-label="How Aisle Wise works" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         <h2>Shop in one walk</h2>
         <p className="muted">Aisle Wise puts your list in the order you’ll pass things in <b>your</b> store.</p>
         <div className="intro-actions">

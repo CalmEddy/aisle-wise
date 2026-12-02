@@ -13,6 +13,7 @@ import { MAIN_LIST, type ShoppingList } from '../core/types';
 import { MIN_PASSWORD } from '../sync/password';
 import type { HouseholdApi } from '../sync/useHousehold';
 import { Icon } from './Icon';
+import { SheetClose } from './Dismiss';
 
 export const STATUS_TEXT = {
   off: 'Not shared',
@@ -57,6 +58,7 @@ export function HouseholdSheet({ api, joinCode, lists, onSetListShared, onClose 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet household" role="dialog" aria-label="Household" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         {api.configured && api.linkProblem && (
           <p className="card inset problems small" role="alert">
             {api.linkProblem}{' '}

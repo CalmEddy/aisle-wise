@@ -177,3 +177,16 @@ describe('sharing a list and a store together', () => {
     expect(result.items.map((i) => i.name).sort()).toEqual(['Apples', 'Milk']);
   });
 });
+
+describe('importing names with no category', () => {
+  it('sorts new items by their wording', async () => {
+    const { addToMasterList } = await import('./share');
+    const { defaultCategories, defaultProducts } = await import('./categories');
+    const data = { items: [], products: [...defaultProducts], categories: [...defaultCategories], layouts: [] };
+    const r = addToMasterList(['Mini cucumbers', 'Can of tomatoes', 'Flux capacitor'], data);
+    const cat = (n: string) => r.products.find((p) => p.name === n)?.categoryId;
+    expect(cat('Mini cucumbers')).toBe('produce_vegetables');
+    expect(cat('Can of tomatoes')).toBe('canned_tomatoes');
+    expect(cat('Flux capacitor')).toBeUndefined();
+  });
+});

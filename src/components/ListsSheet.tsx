@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { type ShoppingList } from '../core/types';
 import { Icon } from './Icon';
+import { SheetClose } from './Dismiss';
 
 /** What the Shop tab / Setup → Lists can do with the household's lists. */
 export interface ListsApi {
@@ -42,13 +43,6 @@ export function ListsSheet({ lists, onCombined, onClose }: {
   const preview = lists.preview([...picked]);
   const toBuy = (id: string) => lists.counts.get(id) ?? 0;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   const done = (id: string) => lists.doneCounts.get(id) ?? 0;
 
   function status(id: string) {
@@ -79,6 +73,7 @@ export function ListsSheet({ lists, onCombined, onClose }: {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet lists-sheet" role="dialog" aria-label="Choose list" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         <h2>Choose list</h2>
         <p className="muted small">Select the list for this trip. Include more lists from the List options button (sliders) in the header.</p>
 

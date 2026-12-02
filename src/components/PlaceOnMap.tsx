@@ -7,6 +7,7 @@ import type { SectionLook } from '../display';
 import { StoreMap } from './StoreMap';
 import type { MapSpot } from './WhereBar';
 import { Icon } from './Icon';
+import { useDismiss } from './Dismiss';
 
 /** Lets ShoppingView drive the main store map while this dock is open. */
 export type PlaceMapController = {
@@ -62,6 +63,7 @@ export function PlaceOnMap({
   /** When set (check-off dock), register taps/selection on the main StoreMap. */
   onMapController?: (ctl: PlaceMapController | null) => void;
 }) {
+  useDismiss(onLater, !embedded);
   const [standing, setStanding] = useState(false);
   const [pendingId, setPendingId] = useState<string>();
   const [pendingAt, setPendingAt] = useState<Point>();

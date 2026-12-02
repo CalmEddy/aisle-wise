@@ -1,5 +1,6 @@
 import type { TourTrack } from '../core/tour';
 import { Icon } from './Icon';
+import { SheetClose } from './Dismiss';
 
 /**
  * Help, from the ? at the top of every tab: replay the tour, bring back the
@@ -14,6 +15,7 @@ export function HelpSheet({ onTour, checklist, onClose }: {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet help-sheet" role="dialog" aria-label="Help" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         <h2>Help</h2>
         <div className="help-actions">
           <button type="button" className="btn wide" onClick={() => { onTour('make'); onClose(); }}><Icon name="list-checks" /> Tour: making a list</button>

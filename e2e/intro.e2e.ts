@@ -10,7 +10,7 @@ test('first visit: a short welcome with two ways in; not shown again', async ({ 
   await expect(intro.getByRole('button', { name: 'Practice with the sample store' })).toBeVisible();
   await intro.getByRole('button', { name: 'I’m shopping now' }).click();
   await expect(page.locator('.store-sheet')).toBeVisible();
-  await page.locator('.store-sheet').getByRole('button', { name: 'Close' }).click();
+  await page.locator('.store-sheet').getByRole('button', { name: 'Close', exact: true }).click();
   await page.reload();
   await expect(intro).toHaveCount(0);
   // Help (?) is at the top of Shop and restarts the tour.

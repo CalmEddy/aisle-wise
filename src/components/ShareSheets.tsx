@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { buildShare, shareUrl, type BothShare, type Share, type StoreShare } from '../core/share';
 import type { Catalog } from '../core/catalog';
 import type { ListItem, StoreLayout } from '../core/types';
+import { SheetClose } from './Dismiss';
 
 function listSummary(n: number) {
   if (n === 0) return 'Nothing left to buy on this list.';
@@ -150,6 +151,7 @@ export function ShareSheet({ onClose, note, ...panel }: {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" role="dialog" aria-label="Share" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         <h2>Share</h2>
         {note && <p className="muted small">{note}</p>}
         <CopyPanel {...panel} />
@@ -178,6 +180,7 @@ export function ImportSheet({ share, layouts, currentListName, onAddList, onAddS
   return (
     <div className="sheet-backdrop" onClick={onCancel}>
       <div className="sheet" role="dialog" aria-label="Shared with you" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onCancel} />
         {share === 'error' ? (
           <>
             <h2>This link didn’t work</h2>

@@ -4,6 +4,7 @@ import { resolveSpot } from '../core/locate';
 import type { StoreLayout } from '../core/types';
 import { whereText } from './whereText';
 import { Icon } from './Icon';
+import { useDismiss } from './Dismiss';
 
 export type Toast = QuickAddResult & {
   mode: 'list' | 'cart';
@@ -24,6 +25,7 @@ export function ToastBar({ toast, layout, catalog, onUndo, onChange, onMoveHere,
   onClose: () => void;
 }) {
   const { added, mode } = toast;
+  useDismiss(onClose);
   if (toast.note) {
     return (
       <div className="toast" role="status">
@@ -52,6 +54,7 @@ export function ToastBar({ toast, layout, catalog, onUndo, onChange, onMoveHere,
           <span style={{ flex: 1 }} />
           <button className="btn" onClick={onClose}>Keep {saved}</button>
           <button className="btn primary" onClick={() => onMoveHere(clash)}>Move here</button>
+          <button className="icon" onClick={onClose} aria-label="Dismiss"><Icon name="x" /></button>
         </div>
       </div>
     );

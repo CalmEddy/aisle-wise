@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatLabel, guessRoles, PAIRINGS, parseLabel, shelfOffsets, tokenize, type LabelRole, type LabelStyle, type Pairing } from '../core/labels';
+import { SheetClose } from './Dismiss';
 
 const ROLE_NAME: Record<LabelRole, string> = { section: 'Section', shelf: 'Shelf', ignore: 'Ignore' };
 
@@ -60,6 +61,7 @@ export function LabelStyleSheet({ initial, current, onSave, onAisles, onClose }:
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet label-sheet" role="dialog" aria-label="Shelf labels" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         <h2>How does this store label shelves?</h2>
         <label className="field">
           <span>A label from the store</span>

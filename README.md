@@ -497,3 +497,10 @@ Use the same word for the same thing everywhere (screens, toasts, labels):
 - **Add** puts something on a list. **Got it** means it's in your cart now.
 - **Edit map** opens the map editor. **Undo** reverses the last change
   (**Undo step** in the aisle brush).
+
+## Closing and undoing (the same everywhere)
+
+- **Closing:** every window closes the same three ways: the ✕ in its corner, a tap outside it (sheets), or **Escape**.
+  Escape closes one layer at a time (`src/components/Dismiss.tsx`). Nothing waits for an answer: closing a question is "not now".
+- **Undo:** a change that can be undone shows a small notice with **Undo**. It lets taps through to the app underneath (only its
+  own buttons catch a tap) and goes away by itself after a few seconds; questions stay until answered or closed.

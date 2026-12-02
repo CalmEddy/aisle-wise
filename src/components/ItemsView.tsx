@@ -25,6 +25,7 @@ import { aislesUsed, describeClue } from '../core/clues';
 import { isUncategorizedPlace } from '../core/taxonomy';
 import { splitSpokenItems } from '../core/speech';
 import { useVoiceMic } from './useVoiceMic';
+import { SheetClose } from './Dismiss';
 
 interface Props {
   catalog: Catalog;
@@ -584,6 +585,7 @@ function ProductList({
       {bulkCategory && (
         <div className="sheet-backdrop" onClick={() => setBulkCategory(false)}>
           <div className="sheet" role="dialog" aria-label="Category for selected items" onClick={(e) => e.stopPropagation()}>
+            <SheetClose onClose={() => setBulkCategory(false)} />
             <h2>Category for {nameList(chosen)}</h2>
             <CategoryPicker
               categories={catalog.categories}
@@ -695,6 +697,7 @@ function SubcategoryEditor({ category, catalog, iconOf, itemCount, onSave, onClo
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet subcat-sheet" role="dialog" aria-label={`Edit ${category.name}`} onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         <h2>Subcategory</h2>
         <p className="muted small">{itemCount} item{itemCount === 1 ? '' : 's'} · change where it sits in the store order</p>
         <label className="field">

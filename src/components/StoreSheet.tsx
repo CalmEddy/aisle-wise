@@ -5,6 +5,7 @@ import { cheapestStoreTotal, type StoreListTotal } from '../core/prices';
 import { AT_STORE_METRES, distanceText, storesByDistance } from '../core/stores';
 import type { GeoPoint, StoreLayout } from '../core/types';
 import { Icon } from './Icon';
+import { SheetClose } from './Dismiss';
 
 /**
  * Picking a store: nearest first (when we know where you are), a new store
@@ -41,6 +42,7 @@ export function StoreSheet({ layouts, activeId, here, locating, listTotals, onPi
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet store-sheet" role="dialog" aria-label="Stores" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         <h2>Which store?</h2>
         <p className="muted small">
           {locating === 'finding' ? 'Finding where you are…' : locating === 'off' ? 'Location is off, so stores are in your order.' : 'Nearest first.'}

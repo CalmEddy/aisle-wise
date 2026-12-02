@@ -163,3 +163,38 @@ test('setup checklist: door, aisles drawn, aisles numbered (Show me, Number them
   await expect(page.locator('.sec-ed')).toBeVisible();
   ok();
 });
+
+test('section editor: ✕ on a section takes it off the shelf; search finds categories and items and opens them; Escape leaves', async ({ page }) => {
+  await openEditor(page);
+  // Searching an item's name ("milk") scrolls to its category row with the subcategory chips open.
+  const find = page.getByRole('combobox', { name: 'Find another category' });
+  await find.fill('whole milk');
+  await page.getByRole('option', { name: /Whole milk/ }).click();
+  await expect(page.locator('[data-chip="dairy_milk"]')).toBeVisible();
+  await expect(page.locator('[data-chip="dairy_milk"]')).toHaveAttribute('aria-pressed', 'true');
+  // Searching a category name does the same.
+  await find.fill('Beef');
+  await page.getByRole('option', { name: /Beef/ }).first().click();
+  await expect(page.locator('[data-chip="meat_beef"]')).toBeVisible();
+
+  // The ✕ in the section's corner removes it, with Undo.
+  await page.getByRole('button', { name: 'Remove Produce from the shelf' }).click();
+  await expect(page.locator('.sec-ed-band')).toHaveText([/Meat/]);
+  await page.locator('.sec-ed-toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.sec-ed-band')).toHaveText([/Produce/, /Meat/]);
+
+  // Escape lets go one layer at a time: the notice, what's picked up, then the editor.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sec-ed-toast')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sec-ed')).toHaveCount(0);
+});
+
+test('section editor list: ticking an item arms it for dragging', async ({ page }) => {
+  await openEditor(page);
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'List' }).click();
+  const box = page.getByRole('checkbox', { name: 'Select Whole milk to move' });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect(page.locator('[data-src="item:i1"]')).toHaveClass(/picked/);
+});

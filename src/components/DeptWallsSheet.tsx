@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { MainWall as Wall, StoreLayout } from '../core/types';
 import { currentWalls, moveSection, sectionTitle, trayFor, WALL_KEYS, type WallOrder } from '../core/walls';
+import { SheetClose } from './Dismiss';
 
 /** Each wall's sections as shown: the back wall left to right; side walls with the back at the top. */
 const shown = (walls: WallOrder, w: Wall) => (w === 'back' ? walls.back : [...walls[w]].reverse());
@@ -132,6 +133,7 @@ export function DeptWallsSheet({ layout, onSave, onClose, inline, title = 'Whatâ
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet dept-walls-sheet" role="dialog" aria-label="Along the walls" onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         {body}
       </div>
     </div>
