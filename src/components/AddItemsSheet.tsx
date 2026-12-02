@@ -9,6 +9,7 @@ import type { Product } from '../core/types';
 import { usePersistentState } from '../usePersistentState';
 import { Icon } from './Icon';
 import { useVoiceMic } from './useVoiceMic';
+import { SheetClose } from './Dismiss';
 
 /**
  * Compact add composer: type or speak (commas for several).
@@ -309,6 +310,7 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
   return (
     <div className="sheet-backdrop add-backdrop" onClick={close}>
       <div className="sheet add-sheet" role="dialog" aria-label={`Add to ${listName}`} onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={close} />
         {body}
       </div>
     </div>

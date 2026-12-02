@@ -41,7 +41,7 @@ function InlineName({ item, onRename }: { item: ListItem; onRename: (name: strin
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          if (e.key === 'Escape') { setText(item.name); setEditing(false); }
+          if (e.key === 'Escape') { e.stopPropagation(); setText(item.name); setEditing(false); }
         }}
         onClick={(e) => e.stopPropagation()}
       />
@@ -119,7 +119,7 @@ export function InlinePrice({ item, onPatch }: { item: ListItem; onPatch: (patch
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          if (e.key === 'Escape') { setText(item.price !== undefined ? String(item.price) : ''); setEditing(false); }
+          if (e.key === 'Escape') { e.stopPropagation(); setText(item.price !== undefined ? String(item.price) : ''); setEditing(false); }
         }}
         onClick={(e) => e.stopPropagation()}
       />

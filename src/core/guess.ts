@@ -107,6 +107,7 @@ function kept(text: string, sub: string): string {
   }
   if ((w.has('canned') || w.has('can')) && top !== 'canned_jarred') {
     if (sub === 'produce_fruits') return 'canned_fruit';
+    if (words(text).includes('tomato') || words(text).includes('tomatoe')) return 'canned_tomatoes';
     if (top === 'produce') return 'canned_vegetables';
     if (top === 'meat_seafood') return 'canned_meat_fish';
   }

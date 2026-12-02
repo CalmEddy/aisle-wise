@@ -1,4 +1,5 @@
 import { Catalog, normalize } from './catalog';
+import { guessCategory } from './guess';
 import { newCategoryId, OLD_NAMES, OLD_TO_NEW, seedItemNamed } from './recategorize';
 import { aislesToShelves } from './migrate';
 import { listOf, withListId } from './lists';
@@ -213,7 +214,10 @@ function productForShared(item: SharedItem, products: Product[], cats: Category[
   const existing = products.find((p) => normalize(p.name) === key);
   if (existing) return existing;
   // A starter item here has its own category (finer than what the sender's phone may have said).
-  const created: Product = { id: `p-${newId()}`, name: item.name, categoryId: seedItemNamed(item.name)?.categoryId ?? categoryFor(item.category, undefined, cats) };
+  // Else by its wording ("mini cucumbers" → Vegetables, "can of tomatoes" → Canned Tomatoes), else the sender's category.
+  const guessed = guessCategory(item.name, new Catalog(products, cats))?.categoryId;
+  const known = seedItemNamed(item.name)?.categoryId ?? (guessed && cats.some((c) => c.id === guessed) ? guessed : undefined);
+  const created: Product = { id: `p-${newId()}`, name: item.name, categoryId: known ?? categoryFor(item.category, undefined, cats) };
   products.push(created);
   return created;
 }

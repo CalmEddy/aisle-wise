@@ -5,6 +5,7 @@ import { guessTemp } from './WhereBar';
 import { looksLikeShelfCode, parseLabel, type LabelStyle } from '../core/labels';
 import type { AislePos, AisleSide, Clue, Dept, Fixture, OpenNear, StoreLayout, Temp, Wall, WallPart } from '../core/types';
 import { Icon } from './Icon';
+import { SheetClose } from './Dismiss';
 
 type Tab = 'aisle' | 'wall' | 'open' | 'dept' | 'endcap' | 'checkout';
 
@@ -158,6 +159,7 @@ export function WherePanel({ itemName, categoryId, storeName, labels, onNeedLabe
   return (
     <div className="sheet-backdrop" onClick={onLater ?? onSkip}>
       <div className="sheet where-panel" role="dialog" aria-label={`Where was ${itemName}?`} onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onLater ?? onSkip} />
         <div className="where-head">
           <h2>Where was <b>{itemName}</b>?</h2>
           {queued ? <span className="muted small">{queued} more after this</span> : null}

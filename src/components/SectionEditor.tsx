@@ -15,6 +15,8 @@ import { ExtendCard } from './ExtendCard';
 import type { Extension } from '../core/extend';
 import { Icon } from './Icon';
 import { StoreMap } from './StoreMap';
+import { useAutoDismiss, useDismiss } from './Dismiss';
+import { normalize } from '../core/catalog';
 
 /** An item on the shopping list, as the editor needs it. */
 export interface EditorItem {
@@ -91,6 +93,11 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const [toast, setToast] = useState<{ text: string; snapshot?: unknown }>();
   const [hint, setHint] = useState<{ text: string; ok: boolean }>();
   const [query, setQuery] = useState('');
+  /** A list item pressed and held, ready to drag (touch only: a plain swipe over the list scrolls it). */
+  const [heldId, setHeld] = useState<string>();
+  /** A category just found by search: its row is opened and scrolled to. */
+  const [found, setFound] = useState<{ id: string; n: number }>();
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? 'Deleted category';
   const colorOf = (id: string) => looks.get(parent(id) ?? id)?.color ?? looks.get(id)?.color;
@@ -119,7 +126,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const live = useRef({ groups, picked, plan: (_s: Source, _t: Target | undefined): Plan | undefined => undefined, apply: (_s: Source, _t: Target) => {} });
   live.current.groups = groups;
   live.current.picked = picked;
-  const press = useRef<{ src: Source | undefined; x: number; y: number; id: number; dragging: boolean; band?: number } | null>(null);
+  const press = useRef<{ src: Source | undefined; x: number; y: number; id: number; dragging: boolean; band?: number; armed: boolean; timer?: number } | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const scrollTimer = useRef<number>();
   const last = useRef<{ x: number; y: number }>();
@@ -150,7 +157,19 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     return exactKey(place.id, place.kind === 'area' && !runsAlongX(place) ? { u: 0.5, v: t } : { u: t, v: 0.5 });
   };
 
+  const removeSection = (i: number) => {
+    const g = groups[i];
+    if (!g) return;
+    const rest = stackOf(groups.filter((_, k) => k !== i));
+    say(`${nameOf(g.top)} removed from this ${place.kind === 'shelf' ? 'shelf' : 'area'}.`, onChange({ patch: patchFor(place, rest) as Partial<Place>, forget: strandedOn(layout.id, place, rest, products, parent).map((x) => x.id) }));
+    setSel(undefined);
+  };
+
   const say = (text: string, snapshot?: unknown) => setToast({ text, snapshot });
+  useAutoDismiss(!!toast, () => setToast(undefined), 6000);
+  useDismiss(toast ? () => setToast(undefined) : undefined);
+  // Escape: put down what's picked, then let go of the selected section, then leave.
+  useDismiss(() => { if (picked) setPicked(undefined); else if (sel !== undefined) setSel(undefined); else onDone(); });
 
   /** Does what a drop (or a tap on the strip) plans. */
   const apply = (src: Source, target: Target) => {
@@ -224,6 +243,8 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       if (!p || p.id !== e.pointerId) return;
       if (!p.dragging && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 8) return;
       if (!p.src) return;
+      // A list item that isn't ready to drag: this is a scroll, so leave it to the list.
+      if (!p.dragging && !p.armed) { window.clearTimeout(p.timer); press.current = null; setHeld(undefined); return; }
       p.dragging = true;
       last.current = { x: e.clientX, y: e.clientY };
       setDrag((d) => ({ src: p.src!, x: e.clientX, y: e.clientY, over: d?.over }));
@@ -232,7 +253,9 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     const up = (e: PointerEvent) => {
       const p = press.current;
       if (!p || p.id !== e.pointerId) return;
+      window.clearTimeout(p.timer);
       press.current = null;
+      setHeld(undefined);
       if (p.dragging) {
         const t = targetAt(e.clientX, e.clientY);
         setDrag(undefined);
@@ -250,7 +273,10 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       }
       setPicked((cur) => (same(cur, src) ? undefined : src));
     };
-    const cancel = () => { press.current = null; setDrag(undefined); setHint(undefined); };
+    const cancel = () => { window.clearTimeout(press.current?.timer); press.current = null; setHeld(undefined); setDrag(undefined); setHint(undefined); };
+    // Once a held item is lifted the touch must not also scroll the list.
+    const stopScroll = (e: TouchEvent) => { if (press.current?.armed && e.cancelable) e.preventDefault(); };
+    window.addEventListener('touchmove', stopScroll, { passive: false });
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancel);
@@ -258,6 +284,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('touchmove', stopScroll);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -284,7 +311,19 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
 
   const begin = (src: Source, e: React.PointerEvent) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    press.current = { src, x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false };
+    // Chips and sections lift at once. A list item must be ticked or held first (a mouse needn't: it has a wheel).
+    const gated = src.kind === 'item' && e.pointerType !== 'mouse';
+    const ready = !gated || same(live.current.picked, src);
+    const entry: NonNullable<typeof press.current> = { src, x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false, armed: ready };
+    if (!ready) {
+      entry.timer = window.setTimeout(() => {
+        if (press.current !== entry) return;
+        entry.armed = true;
+        setHeld(src.kind === 'item' ? src.itemId : undefined);
+        try { navigator.vibrate?.(12); } catch { /* not everywhere */ }
+      }, 380);
+    }
+    press.current = entry;
   };
   const press$ = (e: React.PointerEvent) => {
     const el = (e.target as HTMLElement).closest('[data-src]') as HTMLElement | null;
@@ -343,6 +382,8 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
                   <span aria-hidden="true">{iconOf(g.top)} </span>{nameOf(g.top)}
                   {(n + strays.length) > 0 && <span className="sec-ed-badge">{n + strays.length} saved</span>}
                 </button>
+                <button type="button" className="sec-ed-remove" aria-label={`Remove ${nameOf(g.top)} from the shelf`} title="Remove from the shelf"
+                  onClick={(e) => { e.stopPropagation(); removeSection(i); }}><Icon name="x" /></button>
                 <div className="sec-ed-chips">
                   {chips.map((c) => (
                     <span key={c} className="sec-ed-chip">
@@ -381,8 +422,8 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     const on = same(picked, src);
     const here = !sub && groups.some((g) => g.top === id);
     return (
-      <button key={`${sub ? 's' : 'c'}${id}`} type="button" data-src={`${sub ? 'sub' : 'cat'}:${id}`} style={secStyle(id)} aria-pressed={on}
-        className={`sec-ed-dchip ${sub ? 'sub' : 'cat'}${on ? ' picked' : ''}${here ? ' here' : ''}`}>
+      <button key={`${sub ? 's' : 'c'}${id}`} type="button" data-src={`${sub ? 'sub' : 'cat'}:${id}`} data-chip={id} style={secStyle(id)} aria-pressed={on}
+        className={`sec-ed-dchip ${sub ? 'sub' : 'cat'}${on ? ' picked' : ''}${here ? ' here' : ''}${found?.id === id ? ' found' : ''}`}>
         <span aria-hidden="true">{iconOf(id)}</span> {nameOf(id)}
       </button>
     );
@@ -410,14 +451,56 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       .sort((a, b) => Number(a.here) - Number(b.here));
   }, [listItems, groups, parent, query]);
 
+  /** Opens a category's row and scrolls it into view, ready to drag. */
+  const reveal = (id: string) => {
+    const c = categories.find((x) => x.id === id);
+    if (!c) return;
+    const src: Source = c.parent ? { kind: 'sub', id } : { kind: 'cat', ids: [id] };
+    setPicked(src);
+    setMore(c.parent ?? (subsOf(id).length ? id : undefined));
+    setFound({ id, n: Date.now() });
+  };
+  useEffect(() => {
+    if (!found || tab !== 'cats') return;
+    const raf = requestAnimationFrame(() => {
+      const el = bodyRef.current?.querySelector<HTMLElement>(`[data-chip="${CSS.escape(found.id)}"]`);
+      el?.scrollIntoView({ block: categories.find((x) => x.id === found.id)?.parent ? 'center' : 'start', behavior: 'smooth' });
+    });
+    const t = window.setTimeout(() => setFound(undefined), 2400);
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found, tab]);
+
+  /** Items (by name or another name they go by) whose kind matches what was typed: "cheddar" finds Cheese. */
+  const findItems = (text: string) => {
+    const q = normalize(text);
+    if (!q) return [];
+    const seen = new Set<string>();
+    const out: { id: string; name: string; categoryId: string; rank: number }[] = [];
+    const add = (name: string, categoryId: string | undefined, aliases: readonly string[] = []) => {
+      if (!categoryId || !categories.some((c) => c.id === categoryId)) return;
+      const names = [name, ...aliases].map((n) => normalize(n));
+      const hit = names.findIndex((n) => n === q || n.startsWith(q) || n.split(' ').some((w) => w.startsWith(q)) || n.includes(q));
+      if (hit < 0) return;
+      const key = `${name.toLowerCase()}|${categoryId}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ id: key, name, categoryId, rank: names[hit] === q ? 0 : names[hit].startsWith(q) ? 1 : 2 });
+    };
+    for (const it of listItems) add(it.item.name, it.categoryId ?? it.product?.categoryId, it.product?.aliases);
+    for (const p of products) add(p.name, p.categoryId, p.aliases);
+    return out.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name)).slice(0, 8);
+  };
+
   const drawer = tab === 'cats' ? (
-    <div className="sec-ed-body" role="tabpanel" aria-label="Categories" onPointerDown={press$}>
+    <div className="sec-ed-body" role="tabpanel" aria-label="Categories" onPointerDown={press$} ref={bodyRef}>
       <CategoryPicker
         categories={categories as Category[]}
-        onPick={(id) => { if (id) setPicked((cur) => { const c = categories.find((x) => x.id === id); const src: Source = c?.parent ? { kind: 'sub', id } : { kind: 'cat', ids: [id] }; return same(cur, src) ? undefined : src; }); }}
+        onPick={(id) => { if (id) reveal(id); }}
         iconOf={iconOf}
         label="Find another category"
-        placeholder="Find a category…"
+        placeholder="Find a category or an item…"
+        itemMatches={findItems}
         clearOnPick
       />
       {tops.map((c) => {
@@ -454,12 +537,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       )}
       <div className="sec-ed-tools">
         <button type="button" className="btn" onClick={() => { setTab('cats'); say('Drag a category between sections, or tap one and then tap the strip.'); }}>Add a section</button>
-        <button type="button" className="btn" disabled={sel === undefined} onClick={() => {
-          if (sel === undefined || !groups[sel]) return;
-          const rest = stackOf(groups.filter((_, i) => i !== sel));
-          say(`${nameOf(groups[sel].top)} removed.`, onChange({ patch: patchFor(place, rest) as Partial<Place>, forget: strandedOn(layout.id, place, rest, products, parent).map((x) => x.id) }));
-          setSel(undefined);
-        }}>Remove section</button>
+        <button type="button" className="btn" disabled={sel === undefined} onClick={() => { if (sel !== undefined) removeSection(sel); }}>Remove section</button>
         <button type="button" className="btn danger" disabled={!groups.length} onClick={() => {
           say('Shelf cleared.', onChange({ patch: patchFor(place, []) as Partial<Place>, forget: strandedOn(layout.id, place, [], products, parent).map((x) => x.id) }));
           setSel(undefined);
@@ -519,8 +597,9 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
           const top = it.categoryId ? parent(it.categoryId) ?? it.categoryId : undefined;
           return (
             <li key={it.item.id}>
-              <input type="checkbox" disabled aria-label={`${it.item.name}: items are not checked off from this screen`} title="Items are not put in the cart from this screen" />
-              <button type="button" className={`sec-ed-grab${here ? ' here' : ''}${same(picked, src) ? ' picked' : ''}`} data-src={`item:${it.item.id}`} aria-pressed={same(picked, src)}
+              <input type="checkbox" checked={same(picked, src)} aria-label={`Select ${it.item.name} to move`} title="Select to move (nothing is put in the cart from here)"
+                onChange={() => setPicked((cur) => (same(cur, src) ? undefined : src))} />
+              <button type="button" className={`sec-ed-grab${here ? ' here' : ''}${same(picked, src) ? ' picked' : ''}${heldId === it.item.id ? ' held' : ''}`} data-src={`item:${it.item.id}`} aria-pressed={same(picked, src)}
                 style={here && top ? secStyle(top) : undefined} title={here ? 'Its kind is on this shelf' : undefined}>
                 <b>{it.item.name}</b>
                 <small className={where ? 'saved' : undefined}>{where ? `Saved: ${where}` : it.categoryId ? nameOf(it.categoryId) : 'No kind yet'}</small>
@@ -530,7 +609,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
           );
         })}
       </ul>
-      <p className="muted small">Drag an item onto any section to say where it is, even one where it doesn’t belong. Outlined items are kinds this shelf already stocks, listed last. Nothing goes in the cart from here.</p>
+      <p className="muted small">Tick an item, or press and hold it, then drag it onto any section to say where it is, even one where it doesn’t belong. Swiping scrolls the list. Outlined items are kinds this shelf already stocks, listed last. Nothing goes in the cart from here.</p>
     </div>
   ) : tab === 'map' ? (
     <div className="sec-ed-body" role="tabpanel" aria-label="Map">
@@ -582,11 +661,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
             <span className="grow"><b>{nameOf(selGroup.top)}</b> · {chipsOf(selGroup).length ? `${chipsOf(selGroup).length} listed` : 'whole category'}</span>
             <button type="button" className="icon" aria-label={`Move ${nameOf(selGroup.top)} earlier`} disabled={sel === 0} onClick={() => apply({ kind: 'section', index: sel }, { type: 'gap', index: sel - 1 })}><Icon name="arrow-left" /></button>
             <button type="button" className="icon" aria-label={`Move ${nameOf(selGroup.top)} later`} disabled={sel >= groups.length - 1} onClick={() => apply({ kind: 'section', index: sel }, { type: 'gap', index: sel + 2 })}><Icon name="arrow-right" /></button>
-            <button type="button" className="btn danger" onClick={() => {
-              const rest = stackOf(groups.filter((_, i) => i !== sel));
-              say(`${nameOf(selGroup.top)} removed.`, onChange({ patch: patchFor(place, rest) as Partial<Place>, forget: strandedOn(layout.id, place, rest, products, parent).map((x) => x.id) }));
-              setSel(undefined);
-            }}>Remove</button>
+            <button type="button" className="btn danger" onClick={() => removeSection(sel)}>Remove</button>
           </div>
         )}
       </div>
@@ -601,7 +676,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         {drawer}
       </div>
       {toast && (
-        <div className="sec-ed-toast" role="status">
+        <div className="sec-ed-toast toast-pill" role="status">
           <span>{toast.text}</span>
           {toast.snapshot !== undefined && <button type="button" onClick={() => { onUndo(toast.snapshot); setToast(undefined); }}>Undo</button>}
           <button type="button" className="icon" aria-label="Dismiss" onClick={() => setToast(undefined)}><Icon name="x" /></button>

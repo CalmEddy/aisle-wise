@@ -7,6 +7,7 @@ import type { HouseholdApi } from '../sync/useHousehold';
 import { HouseholdAccount, InviteButton, STATUS_TEXT } from './HouseholdSheet';
 import { Icon } from './Icon';
 import { CopyPanel } from './ShareSheets';
+import { SheetClose } from './Dismiss';
 
 /**
  * Sharing for one list: keep it in sync with the household, or (quietly, at the
@@ -48,15 +49,10 @@ export function ListShareSheet({ list, items, layout, catalog, api, onSetShared,
     void loadMembers().then(setMembers);
   }, [live, shared, loadMembers]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet household" role="dialog" aria-label={`Share ${list.name}`} onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onClose} />
         <h2>Share “{list.name}”</h2>
 
         {api.configured && (

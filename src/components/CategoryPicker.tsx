@@ -15,7 +15,7 @@ export function byName<T extends { name: string }>(list: readonly T[]): T[] {
  * When a subcategory is already chosen, opening the list puts that category's
  * siblings first so switching subcategory is one tap.
  */
-export function CategoryPicker({ value, categories, onPick, iconOf, noneLabel, placeholder, label, note, clearOnPick, autoFocus, exclude, topsOnly }: {
+export function CategoryPicker({ value, categories, onPick, iconOf, noneLabel, placeholder, label, note, clearOnPick, autoFocus, exclude, topsOnly, itemMatches }: {
   /** Chosen category id; undefined for none. */
   value?: string;
   categories: readonly Category[];
@@ -36,6 +36,8 @@ export function CategoryPicker({ value, categories, onPick, iconOf, noneLabel, p
   exclude?: ReadonlySet<string> | readonly string[];
   /** Only list top-level categories (for choosing a subcategory's parent). */
   topsOnly?: boolean;
+  /** Items whose name matches the text, each with its category: typing "cheddar" can find Cheese. */
+  itemMatches?: (text: string) => { id: string; name: string; categoryId: string }[];
 }) {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -73,6 +75,7 @@ export function CategoryPicker({ value, categories, onPick, iconOf, noneLabel, p
     return [...starts, ...contains];
   }, [categories, query, byId, current, excluded]);
   const showNone = !!noneLabel && !query.trim();
+  const items = useMemo(() => (itemMatches && query.trim() ? itemMatches(query).filter((m) => !excluded.has(m.categoryId)) : []), [itemMatches, query, excluded]);
 
   function choose(id: string | undefined) {
     onPick(id);
@@ -103,8 +106,10 @@ export function CategoryPicker({ value, categories, onPick, iconOf, noneLabel, p
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            if (options[0]) choose(options[0].id);
-          } else if (e.key === 'Escape') {
+            const first = options[0]?.id ?? items[0]?.categoryId;
+            if (first) choose(first);
+          } else if (e.key === 'Escape' && (open || query)) {
+            e.stopPropagation();
             setOpen(false);
             setQuery('');
             inputRef.current?.blur();
@@ -138,7 +143,18 @@ export function CategoryPicker({ value, categories, onPick, iconOf, noneLabel, p
               </li>
             );
           })}
-          {options.length === 0 && <li className="muted small empty">No category matches “{query.trim()}”.</li>}
+          {items.length > 0 && <li role="presentation" className="cat-group muted small">Items</li>}
+          {items.map((m) => {
+            const c = byId.get(m.categoryId);
+            const top = c && parentOfCat(c) ? byId.get(parentOfCat(c)!) : undefined;
+            return (
+              <li key={m.id} role="option" aria-selected={false} className="cat-item" onPointerDown={(e) => e.preventDefault()} onClick={() => choose(m.categoryId)}>
+                {m.name}
+                <span className="muted small"> → {top ? `${top.name} · ` : ''}{c?.name}</span>
+              </li>
+            );
+          })}
+          {options.length === 0 && items.length === 0 && <li className="muted small empty">No category or item matches “{query.trim()}”.</li>}
         </ul>
       )}
     </div>

@@ -1,5 +1,6 @@
 import { conflictMessage, cueMessage, type CueStatus } from '../core/cue';
 import { Icon } from './Icon';
+import { useDismiss } from './Dismiss';
 
 /**
  * The marker on the map for an item that was just placed: a pulsing ring with the item's icon
@@ -63,6 +64,7 @@ export function ConflictCaption({ name, savedLabel, hereLabel, top, onKeep, onMo
   onMove: () => void;
   onUndo: () => void;
 }) {
+  useDismiss(onKeep);
   return (
     <div className={`cue-caption question${top ? ' top' : ''}`} role="alertdialog" aria-label={`Is ${name} here?`}>
       <span className="cue-text">{conflictMessage({ name, savedLabel, hereLabel })}</span>

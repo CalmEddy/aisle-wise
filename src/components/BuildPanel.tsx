@@ -6,6 +6,7 @@ import type { Catalog } from '../core/catalog';
 import { resolveSpot } from '../core/locate';
 import type { Point, Rect, Shelf, StoreLayout } from '../core/types';
 import { ARROW_ICON, Icon } from './Icon';
+import { useAutoDismiss, useDismiss } from './Dismiss';
 
 /** The build-mode banner: what just changed, with follow-up buttons. */
 export type BuildNote =
@@ -126,6 +127,10 @@ export function BuildBanner({ note, skipped, onFill, layout, catalog, build, onU
   const place = placeId ? layout.places.find((p) => p.id === placeId) : undefined;
   const [name, setName] = useState(place?.label ?? '');
   useEffect(() => setName(place?.label ?? ''), [place?.label]);
+  // Escape lets go of any of these. Ones that only report what was done also go by themselves, so they never sit over the map.
+  useDismiss(onClose);
+  const reports = note.kind === 'message' || note.kind === 'built' || note.kind === 'shelves' || note.kind === 'area' || note.kind === 'blocked';
+  useAutoDismiss(reports, onClose, 8000, renaming || skipped.length > 0);
 
   if (note.kind === 'message') {
     return (
@@ -151,6 +156,8 @@ export function BuildBanner({ note, skipped, onFill, layout, catalog, build, onU
         </div>
         <div className="toast-actions">
           <button className="toast-btn subtle" onClick={() => onUndo(note.snapshot)}>Undo</button>
+          <span style={{ flex: 1 }} />
+          <button className="btn" onClick={onClose}>Decide later</button>
         </div>
       </div>
     );
@@ -212,6 +219,7 @@ export function BuildBanner({ note, skipped, onFill, layout, catalog, build, onU
           <span style={{ flex: 1 }} />
           <button className="btn" onClick={onClose}>Keep {saved}</button>
           <button className="btn primary" onClick={() => onNote(build.moveHereAndBuild(note.productId))}>Move here</button>
+          <button className="icon" onClick={onClose} aria-label="Dismiss"><Icon name="x" /></button>
         </div>
       </div>
     );

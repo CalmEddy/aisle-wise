@@ -9,6 +9,7 @@ import type { Place, StoreLayout } from '../core/types';
 import type { SectionLook } from '../display';
 import { StoreMap, type MapGhost } from './StoreMap';
 import { Icon } from './Icon';
+import { SheetClose } from './Dismiss';
 
 /**
  * Choose where something is: tap a place on the store map to zoom in, then
@@ -70,6 +71,7 @@ export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, 
   return (
     <div className="sheet-backdrop" onClick={onCancel}>
       <div className="sheet spot-picker" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <SheetClose onClose={onCancel} />
         <h2>{title}</h2>
         <p className="muted small">
           {focus
