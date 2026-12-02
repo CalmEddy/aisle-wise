@@ -38,6 +38,7 @@ export function PlaceOnMap({
   onSavePlace,
   onSaveClue,
   onSaveFloor,
+  onOpenPlace,
   queueHint,
   embedded,
   onMapController,
@@ -56,6 +57,8 @@ export function PlaceOnMap({
   onSaveClue?: (clue: Clue) => void;
   /** Confirm open-floor placement at this grid cell. */
   onSaveFloor?: (at: Point) => void;
+  /** One tap on a shelf or area opens the section editor for this item. */
+  onOpenPlace?: (place: Place) => void;
   /** e.g. "2 more" while reviewing a queue */
   queueHint?: string;
   /** Nested in WhereList: show an in-sheet map. */
@@ -80,6 +83,8 @@ export function PlaceOnMap({
   saveRef.current = onSavePlace;
   const saveFloorRef = useRef(onSaveFloor);
   saveFloorRef.current = onSaveFloor;
+  const openRef = useRef(onOpenPlace);
+  openRef.current = onOpenPlace;
 
   const sameCell = (a: Point | undefined, b: Point) => !!a && a.x === b.x && a.y === b.y;
 
@@ -87,6 +92,11 @@ export function PlaceOnMap({
     const cell = { x: Math.floor(at.x), y: Math.floor(at.y) };
     if (place) {
       setPendingAt(undefined);
+      if ((place.kind === 'shelf' || place.kind === 'area') && openRef.current) {
+        openRef.current(place);
+        setPendingId(undefined);
+        return;
+      }
       if (pendingIdRef.current === place.id) {
         // Exact spot under the tap (fractions allowed) so the pin matches where they tapped.
         saveRef.current(exactKey(place.id, exactSpotAt(place, at.x, at.y)));
@@ -143,14 +153,12 @@ export function PlaceOnMap({
         {standing
           ? 'Pick what to build or save where you’re standing.'
           : !hasPlaces
-            ? 'No shelves on the map yet — tap the floor twice to place here, or use Aisle or category…'
+            ? 'No shelves on the map yet — tap the floor twice to place here, or use Table, end, or checkout…'
             : pending
               ? <>Selected <b>{pending.label || 'this place'}</b> — tap again to confirm.</>
               : pendingAt
                 ? 'Selected this spot — tap again to save it here.'
-                : useMainMap
-                  ? 'Tap a shelf, area, or open floor on the map above, then tap again to confirm.'
-                  : 'Tap a shelf, area, or open floor, then tap again to confirm.'}
+                : 'Tap a shelf or area to place it on a section. Tap open floor twice to put it there.'}
       </p>
 
       {standing && here && onHere ? (
@@ -197,7 +205,7 @@ export function PlaceOnMap({
               </button>
             )}
             {onDescribe && (
-              <button type="button" className="btn" onClick={onDescribe}>Aisle or category…</button>
+              <button type="button" className="btn" onClick={onDescribe}>Table, end, or checkout…</button>
             )}
             {onAskAtCheckout && (
               <button type="button" className="link place-on-map-checkout" onClick={onAskAtCheckout}>

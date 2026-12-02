@@ -871,7 +871,7 @@ export default function App() {
   /** What can be built or chosen where the shopper is standing. */
   const hereChoices = useMemo(() => hereOptions(layout, position), [layout, position]);
   /** Builds the choice where the shopper stands (or at `at`) and saves the item there. Returns what Undo restores and what was done. */
-  function placeHere(productId: string, o: HereOption, at?: Point): { snapshot: Snapshot; note: string } | undefined {
+  function placeHere(productId: string, o: HereOption, at?: Point): { snapshot: Snapshot; note: string; spotKey?: string } | undefined {
     const product = catalog.productById.get(productId);
     if (!product) return undefined;
     const category = product.categoryId ? catalog.categoryById.get(product.categoryId) : undefined;
@@ -885,7 +885,7 @@ export default function App() {
       if (p.id === productId && r.spotKey) return { ...p, locations: { ...p.locations, [layout.id]: r.spotKey }, notAt: p.notAt?.filter((id) => id !== layout.id) };
       return nk !== k ? { ...p, locations: { ...p.locations, [layout.id]: nk! } } : p;
     }));
-    return { snapshot, note: r.note };
+    return { snapshot, note: r.note, spotKey: r.spotKey };
   }
 
   /** What Undo puts back for a change to the current store. */

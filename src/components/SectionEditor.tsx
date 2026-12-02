@@ -68,6 +68,13 @@ interface Props {
   due?: Extension;
   onExtend?: (d: Extension) => void;
   onKeep?: (d: Extension) => void;
+  /**
+   * An item already checked off, ready to drop on a section. The strip starts
+   * with it picked, and it stays picked when you move to another shelf.
+   */
+  placing?: EditorItem;
+  /** That item was saved on a section. The editor closes. */
+  onPlaced?: (note: string, snapshot: unknown) => void;
 }
 
 export function SectionEditor(props: Props) {
@@ -83,10 +90,10 @@ export function SectionEditor(props: Props) {
   return <Editor {...props} place={place} />;
 }
 
-function Editor({ layout, place, products, categories, looks, look, parent, listItems, onPlace, onChange, onForgetItem, onUndo, onDone, due, onExtend, onKeep }: Props & { place: Place }) {
+function Editor({ layout, place, products, categories, looks, look, parent, listItems, onPlace, onChange, onForgetItem, onUndo, onDone, due, onExtend, onKeep, placing, onPlaced }: Props & { place: Place }) {
   const order = useMemo(() => sectionOrder(layout), [layout]);
-  const [tab, setTab] = useState<Tab | null>('cats');
-  const [picked, setPicked] = useState<Source>();
+  const [tab, setTab] = useState<Tab | null>(placing ? null : 'cats');
+  const [picked, setPicked] = useState<Source | undefined>(placing ? { kind: 'item', itemId: placing.item.id } : undefined);
   const [drag, setDrag] = useState<Drag>();
   const [sel, setSel] = useState<number>();
   const [more, setMore] = useState<string>();
@@ -131,7 +138,10 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const scrollTimer = useRef<number>();
   const last = useRef<{ x: number; y: number }>();
 
-  const itemOf = (src: Source) => (src.kind === 'item' ? listItems.find((i) => i.item.id === src.itemId) : undefined);
+  const itemOf = (src: Source) => {
+    if (src.kind !== 'item') return undefined;
+    return listItems.find((i) => i.item.id === src.itemId) ?? (placing?.item.id === src.itemId ? placing : undefined);
+  };
   const labelOf = (src: Source): string => {
     if (src.kind === 'item') return itemOf(src)?.item.name ?? 'Item';
     if (src.kind === 'section') return groups[src.index] ? nameOf(groups[src.index].top) : '';
@@ -168,8 +178,8 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const say = (text: string, snapshot?: unknown) => setToast({ text, snapshot });
   useAutoDismiss(!!toast, () => setToast(undefined), 6000);
   useDismiss(toast ? () => setToast(undefined) : undefined);
-  // Escape: put down what's picked, then let go of the selected section, then leave.
-  useDismiss(() => { if (picked) setPicked(undefined); else if (sel !== undefined) setSel(undefined); else onDone(); });
+  // Escape: while placing, leave (the item is still waiting). Otherwise put down what's picked, then the selected section, then leave.
+  useDismiss(() => { if (placing) onDone(); else if (picked) setPicked(undefined); else if (sel !== undefined) setSel(undefined); else onDone(); });
 
   /** Does what a drop (or a tap on the strip) plans. */
   const apply = (src: Source, target: Target) => {
@@ -194,10 +204,16 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         if (it.categoryId && !next.includes(it.categoryId) && !(patch.hides ?? place.hides ?? []).includes(it.categoryId)) {
           patch.hides = [...(patch.hides ?? place.hides ?? []), it.categoryId];
         }
-        note = `${it.item.name} saved on ${nameOf(p.groups[p.saveOn].top)}. Still on your list.`;
+        const sectionName = nameOf(p.groups[p.saveOn].top);
+        const placed = placing && it.item.id === placing.item.id;
+        note = placed
+          ? `${it.item.name} saved on ${sectionName}.`
+          : `${it.item.name} saved on ${sectionName}. Still on your list.`;
       }
     }
     const snapshot = onChange({ ...(Object.keys(patch).length && { patch }), ...(forget.length && { forget }), ...(save && { save }) });
+    const placed = placing && save && save.item.id === placing.item.id;
+    if (placed) { onPlaced?.(note, snapshot); return; }
     say(note, snapshot);
     setPicked(undefined);
     setSel(src.kind === 'section' ? undefined : sel);
@@ -333,7 +349,14 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
 
   // Tap what's picked, then the strip (a gap, or a section).
   const tapStrip = (e: React.MouseEvent) => {
-    if (!picked || (e.target as HTMLElement).closest('[data-src^="section:"]')) return;
+    if (!picked) return;
+    const band = (e.target as HTMLElement).closest('[data-src^="section:"]') as HTMLElement | null;
+    // While placing, the section's name is where the item goes. Otherwise the band is the drag handle.
+    if (band && placing && picked.kind === 'item') {
+      apply(picked, { type: 'sec', index: Number(band.dataset.src!.slice('section:'.length)), zone: 'left', edge: false });
+      return;
+    }
+    if (band) return;
     const gap = (e.target as HTMLElement).closest('[data-gap]') as HTMLElement | null;
     const sec = (e.target as HTMLElement).closest('[data-sec]') as HTMLElement | null;
     if (gap) apply(picked, { type: 'gap', index: Number(gap.dataset.gap) });
@@ -345,7 +368,13 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
 
   // ----- navigation -----
   const at = order.indexOf(place.id);
-  const go = (d: number) => { const id = order[at + d]; if (id) { setSel(undefined); setPicked(undefined); onPlace(id); } };
+  const go = (d: number) => {
+    const id = order[at + d];
+    if (!id) return;
+    setSel(undefined);
+    if (!placing) setPicked(undefined);
+    onPlace(id);
+  };
   const title = side ? `${side.aisle} – ${side.side === 'left' ? 'Left' : 'Right'} side` : place.label || (place.kind === 'shelf' ? 'Shelf' : 'Area');
 
   // ----- the strip -----
@@ -620,7 +649,11 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     </div>
   ) : null;
 
+  const placingHint = placing && picked?.kind === 'item' && picked.itemId === placing.item.id
+    ? `Tap the section where ${placing.item.name} was.`
+    : undefined;
   const hintText = hint?.text
+    ?? placingHint
     ?? (picked ? `Tap the strip to put ${labelOf(picked)} there. Tap it again to cancel.`
       : 'Drag a category between sections to add a section. Drop a subcategory on its section to add a chip. Tap a section to select it.');
   const selGroup = sel !== undefined ? groups[sel] : undefined;
@@ -630,7 +663,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       <div className="sec-ed-top">
         <button type="button" className="btn primary" onClick={onDone}>Done</button>
         <span className="sec-ed-name">{place.label || 'Sections'}</span>
-        <span className="sec-ed-cart" title="Items are never put in the cart from here">Cart unchanged</span>
+        <span className="sec-ed-cart" title={placing ? 'This item stays checked off' : 'Items are never put in the cart from here'}>{placing ? 'Checked off' : 'Cart unchanged'}</span>
       </div>
       <div className="sec-ed-titlebar">
         <button type="button" className="sec-ed-step" aria-label="Previous shelf" disabled={at <= 0} onClick={() => go(-1)}>‹</button>

@@ -15,7 +15,7 @@ import { SheetClose } from './Dismiss';
  * Choose where something is: tap a place on the store map to zoom in, then
  * tap the exact spot along the shelf or in the area.
  */
-export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, onPick, onCancel, extraActions, look }: {
+export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, onPick, onOpenPlace, onCancel, extraActions, look }: {
   title: string;
   look?: SectionLook;
   layout: StoreLayout;
@@ -27,6 +27,8 @@ export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, 
   /** The categories the item is in: its kind's shelves are numbered on the map, so "is it one of these?" is one tap. */
   kindIds?: readonly string[];
   onPick: (key: string) => void;
+  /** A shelf or area opens in the section editor instead of picking an exact spot. */
+  onOpenPlace?: (place: Place) => void;
   onCancel: () => void;
   extraActions?: ReactNode;
 }) {
@@ -58,6 +60,10 @@ export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, 
 
   function tap(x: number, y: number, place: Place | undefined) {
     if (!place) return;
+    if (onOpenPlace && (place.kind === 'shelf' || place.kind === 'area')) {
+      onOpenPlace(place);
+      return;
+    }
     if (!focus || place.id !== focus.id) setFocus(place);
     setChosen(exactKey(place.id, exactSpotAt(place, x, y)));
   }
@@ -90,7 +96,12 @@ export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, 
         >
           {badges.map((b) => (
             <g key={b.key} className="home-badge" role="button" aria-label={`${b.n}: ${b.home.place.label || 'place'}`}
-              onClick={(e) => { e.stopPropagation(); setFocus(b.home.place); setChosen(b.home.key); }}>
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onOpenPlace && (b.home.place.kind === 'shelf' || b.home.place.kind === 'area')) { onOpenPlace(b.home.place); return; }
+                setFocus(b.home.place);
+                setChosen(b.home.key);
+              }}>
               <circle cx={b.x} cy={b.y} r={1.3} />
               <text x={b.x} y={b.y} textAnchor="middle" dominantBaseline="central">{b.n}</text>
             </g>
@@ -125,7 +136,7 @@ export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, 
         </div>
         <div className="sheet-actions">
           {focus && (
-            <button className="btn" onClick={() => onPick(focus.id)}>Anywhere in {focus.label || 'here'}</button>
+            <button className="btn" onClick={() => (onOpenPlace && (focus.kind === 'shelf' || focus.kind === 'area') ? onOpenPlace(focus) : onPick(focus.id))}>Anywhere in {focus.label || 'here'}</button>
           )}
           <span style={{ flex: 1 }} />
           <button className="btn primary" disabled={!chosen || !isExact && chosen === current} onClick={() => chosen && onPick(chosen)}>
@@ -138,7 +149,9 @@ export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, 
           <summary>Or choose from a list</summary>
           {layout.places.map((p) => (
             <div key={p.id} className="pick-group">
-              {option(p.id, p.label || 'Unnamed')}
+              {onOpenPlace && (p.kind === 'shelf' || p.kind === 'area')
+                ? <button key={p.id} className="pick" onClick={() => onOpenPlace(p)}>{p.label || 'Unnamed'}</button>
+                : option(p.id, p.label || 'Unnamed')}
               {p.categories.length > 1 && p.categories.map((cid) => option(`${p.id}:${cid}`, (
                 <span className="sub">{catalog.categoryById.get(cid)?.name ?? cid}</span>
               )))}

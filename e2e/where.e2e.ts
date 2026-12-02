@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addItems, describeAisle, describeDept, describeWall, enterBuildMode, fresh, newStore, noPageErrors, openDescribe, pickTool, placeSheet, row, saved, tapMap, tick, toggleListOptions, enableDebug } from './helpers';
+import { addItems, describeAisle, describeDept, describeWall, enterBuildMode, fresh, newStore, noPageErrors, openDescribe, pickTool, placeSheet, row, saved, seedClue, tapMap, tick, toggleListOptions, enableDebug } from './helpers';
 
 const clues = async (page: import('@playwright/test').Page) => {
   const products = await saved<{ name: string; clues?: Record<string, unknown> }[]>(page, 'products');
@@ -33,13 +33,15 @@ test('the map sheet asks at check-off without a chip bar', async ({ page }) => {
 test('Describe…: Aisle, Wall and Open answers, with fridge/freezer', async ({ page }) => {
   await addItems(page, 'Milk, Bread, Peas');
   await tick(page, 'Milk');
-  await describeAisle(page, '12', { side: 'R' }); // Milk starts as Fridge from category
+  await describeAisle(page, '12', { side: 'R', temp: 'chilled' });
   await tick(page, 'Bread');
   await describeWall(page, 'Right', 'Back');
   await tick(page, 'Peas');
   await openDescribe(page);
   const panel = page.locator('.where-panel');
   await panel.getByRole('tab', { name: 'Open' }).click();
+  await expect(panel.getByRole('button', { name: 'Pick what it is' })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Freezer', exact: true })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Case' }).click();
   await panel.getByRole('button', { name: 'Near the door' }).click();
   await panel.getByRole('button', { name: 'Freezer', exact: true }).click();
@@ -64,11 +66,11 @@ test('ask later, then review before you go', async ({ page }) => {
   const list = page.getByRole('dialog', { name: 'Where were these?' });
   await expect(list.locator('.place-on-map')).toHaveCount(1);
   await expect(list).toContainText('Bread');
-  await list.getByRole('button', { name: 'Aisle or category…' }).click();
-  await page.locator('.where-panel').getByRole('tab', { name: 'Category' }).click();
-  await page.locator('.where-panel').getByRole('button', { name: /Bakery/ }).click();
+  await list.getByRole('button', { name: 'Table, end, or checkout…' }).click();
+  await page.locator('.where-panel').getByRole('tab', { name: 'Checkout' }).click();
+  await page.locator('.where-panel').getByRole('button', { name: 'At the checkout' }).click();
   await expect(list.locator('.place-on-map')).toContainText('Jam');
-  await list.getByRole('button', { name: 'Aisle or category…' }).click();
+  await list.getByRole('button', { name: 'Table, end, or checkout…' }).click();
   await page.getByRole('tab', { name: 'End-cap' }).click();
   await page.getByLabel('Aisle number').fill('4');
   await page.getByRole('button', { name: 'Front end' }).click();
@@ -166,15 +168,14 @@ test('the map already has its kind: quiet-saves the spot; or all at checkout in 
   await page.locator('.trip-done-card').getByRole('button', { name: /Say where 3 things were/ }).click();
   await expect(list.locator('.place-on-map')).toHaveCount(1);
   await expect(list).toContainText('Jam');
-  await list.getByRole('button', { name: 'Aisle or category…' }).click();
-  await page.locator('.where-panel').getByRole('tab', { name: 'Aisle' }).click();
-  await page.getByLabel('Aisle number').fill('6');
-  await page.getByRole('button', { name: /^Save/ }).click();
+  await list.getByRole('button', { name: 'Table, end, or checkout…' }).click();
+  await page.locator('.where-panel').getByRole('tab', { name: 'Checkout' }).click();
+  await page.getByRole('button', { name: 'At the checkout' }).click();
   await expect(list.locator('.place-on-map')).toContainText('Tea');
-  await list.getByRole('button', { name: 'Aisle or category…' }).click();
-  await page.locator('.where-panel').getByRole('tab', { name: 'Aisle' }).click();
+  await list.getByRole('button', { name: 'Table, end, or checkout…' }).click();
+  await page.locator('.where-panel').getByRole('tab', { name: 'End-cap' }).click();
   await page.getByLabel('Aisle number').fill('7');
-  await page.getByRole('button', { name: /^Save/ }).click();
+  await page.getByRole('button', { name: 'Front end' }).click();
   await expect(list.locator('.place-on-map')).toContainText('Soap');
   await expect(list.getByRole('checkbox')).toBeChecked();
 });
@@ -189,17 +190,13 @@ test('the map knows its kind, but it was on a display; the front wall is an answ
   await changePlace(page, 'Melon');
   await openDescribe(page, 'Melon');
   await page.getByRole('tab', { name: 'Open' }).click();
-  await page.getByRole('button', { name: 'Stand / display' }).click();
+  await page.getByRole('button', { name: 'Stand', exact: true }).click();
   await page.getByRole('button', { name: 'Near the door' }).click();
   await page.getByRole('button', { name: /^Save · / }).click();
   expect((await clues(page)).Melon).toMatchObject({ kind: 'open', fixture: 'stand', near: 'entrance' });
   await page.getByRole('group', { name: 'Where’s Produce stand?' }).getByRole('button', { name: /Not sure/ }).click();
   await tick(page, 'Cards');
-  await openDescribe(page);
-  await page.getByRole('tab', { name: 'Wall' }).click();
-  await page.getByRole('button', { name: '↓ Front' }).click();
-  await page.getByRole('button', { name: 'Left of the door' }).click();
-  await page.getByRole('button', { name: 'Save · Front wall · left of the door' }).click();
+  await seedClue(page, { kind: 'wall', wall: 'front', part: 'left' });
   const corner = async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner');
   await expect.poll(async () => (await corner()).places.some((p: any) => p.id === 'g-wall-front-left-shelf')).toBe(true);
   const l = await corner();
@@ -335,7 +332,7 @@ test('answered "Aisle 1" in a store drawn by hand: the shelf there holds the ite
   expect((await saved<any[]>(page, 'layouts'))[0].places.map((p: any) => p.categories)).toEqual([[], []]);
 });
 
-test('tap a shelf on the map to place an item', async ({ page }) => {
+test('tap a shelf on the map to place an item on a section', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page, {
     layouts: [{ id: 's1', name: 'Drawn', width: 20, height: 16, entrance: { x: 1, y: 15 }, checkout: { x: 5, y: 15 },
@@ -349,7 +346,6 @@ test('tap a shelf on the map to place an item', async ({ page }) => {
   await tick(page, 'Batteries');
   const sheet = placeSheet(page, 'Batteries');
   await expect(sheet).toBeVisible();
-  // Uses the large shopping map (same as 🗺), not a nested mini-map.
   await expect(sheet.locator('.place-on-map-map')).toHaveCount(0);
   await expect(page.locator('.map-wrap svg.map')).toBeVisible();
   const tapHousehold = () => page.locator('.map-wrap svg.map').evaluate((svg, pt) => {
@@ -358,33 +354,27 @@ test('tap a shelf on the map to place an item', async ({ page }) => {
     const r = q.matrixTransform(svg.getScreenCTM());
     svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x, clientY: r.y }));
   }, [15, 5]);
-  // First tap selects (pulsing red); second confirms and stocks the area’s category.
   await tapHousehold();
-  await expect(sheet).toContainText(/Selected.*Household/i);
-  await expect(page.locator('.map-wrap .place.place-pending')).toHaveCount(1);
-  await tapHousehold();
+  const editor = page.locator('.sec-ed');
+  await expect(editor).toBeVisible();
+  await expect(editor.locator('.sec-ed-hint')).toContainText('Tap the section where Batteries was.');
+  await editor.locator('.sec-ed-empty').click();
+  await expect(editor).toHaveCount(0);
   await expect(sheet).toHaveCount(0);
   const batteries = (await saved<{ name: string; locations?: Record<string, string>; categoryId?: string }[]>(page, 'products')).find((p) => p.name === 'Batteries')!;
-  expect(batteries.locations?.s1).toMatch(/^hw(@|$)/);
-  const hw = (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw');
+  expect(batteries.locations?.s1).toMatch(/^hw@/);
   expect(batteries.categoryId).toBeTruthy();
-  expect(hw.categories).toEqual([batteries.categoryId]);
-  // A second kind on the same area is included alongside the first.
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw').categories)
+    .toEqual([batteries.categoryId]);
+  // A second kind on the same area becomes its own section.
   await addItems(page, 'Milk');
   await tick(page, 'Milk');
-  const milkSheet = placeSheet(page, 'Milk');
-  await expect(milkSheet).toBeVisible();
-  const tapDairy = () => page.locator('.map-wrap svg.map').evaluate((svg, pt) => {
-    const q = svg.createSVGPoint();
-    q.x = pt[0] + 0.5; q.y = pt[1] + 0.5;
-    const r = q.matrixTransform(svg.getScreenCTM());
-    svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x, clientY: r.y }));
-  }, [15, 5]);
-  await tapDairy();
-  // Wait for the first tap to select before the second confirms (back-to-back taps raced).
-  await expect(milkSheet).toContainText(/Selected/i);
-  await tapDairy();
-  await expect(milkSheet).toHaveCount(0);
+  await expect(placeSheet(page, 'Milk')).toBeVisible();
+  await tapHousehold();
+  const again = page.locator('.sec-ed');
+  await expect(again.locator('.sec-ed-hint')).toContainText('Tap the section where Milk was.');
+  await again.locator('.sec-ed-gap').first().click();
+  await expect(again).toHaveCount(0);
   const milk = (await saved<{ name: string; categoryId?: string }[]>(page, 'products')).find((p) => p.name === 'Milk')!;
   await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw').categories)
     .toEqual(expect.arrayContaining([batteries.categoryId, milk.categoryId]));
@@ -417,6 +407,13 @@ test('tap open floor on the map to place an item there', async ({ page }) => {
   const you = await page.locator('.map-wrap .map-you').boundingBox();
   expect(you).toBeTruthy();
   await tapFloor();
+  const editor = page.locator('.sec-ed');
+  await expect(editor).toBeVisible();
+  await expect(editor.locator('.sec-ed-hint')).toContainText('Tap the section where Crackers was.');
+  const band = editor.locator('.sec-ed-band');
+  if (await band.count()) await band.first().click();
+  else await editor.locator('.sec-ed-strip-wrap').click();
+  await expect(editor).toHaveCount(0);
   await expect(sheet).toHaveCount(0);
   const crackers = (await saved<{ name: string; locations?: Record<string, string> }[]>(page, 'products')).find((p) => p.name === 'Crackers')!;
   expect(crackers.locations?.s1).toBeTruthy();
@@ -462,33 +459,25 @@ test('departments set out along the walls: drag one, tap-to-place another', asyn
   ok();
 });
 
-test('shelf labels like B12: set up by example via Describe…', async ({ page }) => {
+test('shelf labels like B12: set up from the map, then shelf answers still build it', async ({ page }) => {
   await addItems(page, 'Cereal, Oats, Chips');
-  await tick(page, 'Cereal');
-  await openDescribe(page);
-  const panel = page.locator('.where-panel');
-  await panel.getByRole('tab', { name: 'Aisle' }).click();
-  await panel.getByLabel('Aisle number').fill('B12');
-  await panel.getByRole('button', { name: /Labels like/ }).click();
+  await enterBuildMode(page);
+  await pickTool(page, 'Map settings');
+  await page.getByRole('button', { name: 'Labels like B12…' }).click();
   const sheet = page.getByRole('dialog', { name: 'Shelf labels' });
-  await expect(sheet.getByLabel('Example label')).toHaveValue('B12');
+  await sheet.getByLabel('Example label').fill('B12');
   await expect(sheet).toContainText('Read as section B, shelf 12');
   await sheet.getByRole('radio', { name: /Facing pairs/ }).click();
   await sheet.getByRole('button', { name: 'Save' }).click();
-  await tick(page, 'Oats');
-  await openDescribe(page);
-  await page.locator('.where-panel').getByRole('tab', { name: 'Aisle' }).click();
-  await page.getByLabel('Aisle number').fill('B13');
-  await page.getByRole('button', { name: /^Save · Shelf B13/ }).click();
-  await tick(page, 'Chips');
-  await openDescribe(page);
-  await page.locator('.where-panel').getByRole('tab', { name: 'Aisle' }).click();
-  await page.getByLabel('Aisle number').fill('C4');
-  await page.getByRole('button', { name: /^Save · Shelf C4/ }).click();
+  const named = await saved<{ name: string }[]>(page, 'items');
+  const oats = named.find((p) => /oats?$/i.test(p.name))!.name;
+  const chips = named.find((p) => /chips?$/i.test(p.name))!.name;
+  await seedClue(page, { kind: 'shelf', code: 'B13', section: 'B', shelf: 13 }, oats);
+  await seedClue(page, { kind: 'shelf', code: 'C4', section: 'C', shelf: 4 }, chips);
   await expect(page.getByRole('group', { name: 'Where’s Section C?' })).toHaveCount(0);
   const corner0 = async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner');
   await expect.poll(async () => { const c = await corner0(); const f = (lb: string) => c.places.find((x: any) => x.label === lb); return f('C1') && f('B1') ? f('B1').x - f('C1').x : -1; }).toBeGreaterThan(0);
-  await enterBuildMode(page);
+  if (await page.getByRole('region', { name: 'Edit map' }).count() === 0) await enterBuildMode(page);
   await pickTool(page, 'Map settings');
   await page.locator('.gen-choice', { hasText: 'Section C' }).getByRole('button', { name: 'Place…' }).click();
   const card = page.getByRole('group', { name: 'Where’s Section C?' });
@@ -502,7 +491,9 @@ test('shelf labels like B12: set up by example via Describe…', async ({ page }
   const labels = l.places.filter((p: any) => p.id.startsWith('g-sec-')).map((p: any) => p.label);
   expect(labels).toEqual(expect.arrayContaining(['B1', 'B12', 'B13', 'C1', 'C4']));
   const products = await saved<any[]>(page, 'products');
-  expect(Object.values(products.find((x) => x.name === 'Oatmeal').clues)[0]).toEqual({ kind: 'shelf', code: 'B13', section: 'B', shelf: 13 });
+  const oat = products.find((x) => x.clues && Object.values(x.clues).some((c: { code?: string }) => c?.code === 'B13'));
+  expect(oat?.name).toMatch(/oat/i);
+  expect(Object.values(oat.clues)[0]).toEqual({ kind: 'shelf', code: 'B13', section: 'B', shelf: 13 });
 });
 
 test('a stand across aisles 2–3 at the front: the map puts it there and the shelves make way', async ({ page }) => {
@@ -512,7 +503,7 @@ test('a stand across aisles 2–3 at the front: the map puts it there and the sh
   await tick(page, 'Promo crisps');
   await openDescribe(page);
   await page.getByRole('tab', { name: 'Open' }).click();
-  await page.getByRole('button', { name: 'Stand / display' }).click();
+  await page.getByRole('button', { name: 'Stand', exact: true }).click();
   await page.getByRole('button', { name: 'Across aisles…' }).click();
   await page.getByLabel('From aisle or section').fill('2');
   await page.getByLabel('To aisle or section').fill('3');
@@ -548,6 +539,7 @@ test('across aisles picked on the mini-map, with a preview of where it goes', as
   await tick(page, 'Promo crisps');
   await openDescribe(page);
   await page.getByRole('tab', { name: 'Open' }).click();
+  await page.getByRole('button', { name: 'Stand', exact: true }).click();
   await page.getByRole('button', { name: 'Across aisles…' }).click();
   const map = page.locator('.where-panel .across-map svg.map');
   await map.locator('.aisle-label', { hasText: /AISLE 2/i }).locator('text').click({ force: true });
@@ -556,7 +548,7 @@ test('across aisles picked on the mini-map, with a preview of where it goes', as
   await expect(page.getByLabel('To aisle or section')).toHaveValue('3');
   await expect(map.locator('.map-ghost.preview')).toHaveCount(1);
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('button', { name: /^Save · Out in the open across aisles 2–3 \(back\)/ }).click();
+  await page.getByRole('button', { name: /^Save · Stand across aisles 2–3 \(back\)/ }).click();
   await expect.poll(async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner').places.some((p: any) => p.id.startsWith('g-open-x2-3-back'))).toBe(true);
 });
 
@@ -713,7 +705,7 @@ test('phone shows the whole map; placing keeps it; aisle tap is not open floor',
     q.x = pt[0] + 0.5; q.y = pt[1] + 0.5;
     const r = q.matrixTransform(svg.getScreenCTM());
     svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x, clientY: r.y }));
-  }, [4, 8]);
+  }, [4.5, 7.5]);
   await tapAisle();
   await expect(sheet).not.toContainText(/Selected this spot/i);
   await expect(page.locator('.map-wrap .floor-pending')).toHaveCount(0);

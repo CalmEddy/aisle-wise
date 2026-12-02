@@ -1058,7 +1058,7 @@ function ItemEditor({ product, catalog, layouts, layout, iconOf, onChange, onSto
         )}
         {sold && (
           <div className="clue-row">
-            <span className="muted small"><Icon name="tag" /> {clue ? describeClue(clue) : 'No aisle or category yet'}</span>
+            <span className="muted small"><Icon name="tag" /> {clue ? describeClue(clue) : 'No table, end, or checkout yet'}</span>
             <button type="button" className="link" onClick={() => setWhereAt(l)}>{clue ? 'Change' : 'Set'}</button>
             {clue && (
               <button type="button" className="link" onClick={() => onChange((p) => {

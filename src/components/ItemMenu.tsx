@@ -117,7 +117,7 @@ export function ItemMenu({ item, where, storeName, categoryId, categories, looks
         </div>
         <button className="pick" onClick={onPin}><Icon name="locate-fixed" />{pinned ? 'Stop showing on the map' : 'Show on the map'}</button>
         <button className="pick" onClick={onChangePlace}><Icon name="map-pin" />Change place on the map</button>
-        <button className="pick" onClick={onWhere}><Icon name="tag" />Aisle or category…</button>
+        <button className="pick" onClick={onWhere}><Icon name="tag" />Table, end, or checkout…</button>
         <button className="pick" onClick={onNotAvailable}><Icon name="ban" />Not sold at {storeName}</button>
         {others.length > 0 && !transfer && (
           <>
