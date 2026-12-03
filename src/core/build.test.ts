@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCategories } from './categories';
-import { areaHere, blankStore, extendCandidates, growStore, planBuild, planChoice, smallAreaAt, step, turnShelf } from './build';
+import { areaGeometryFits, areaHere, blankStore, extendCandidates, growStore, planBuild, planChoice, resizeAreaBy, smallAreaAt, step, turnShelf } from './build';
 import { exactPoint, footprint, parseExactKey } from './geometry';
-import type { Place, Shelf, StoreLayout } from './types';
+import type { Area, Place, Shelf, StoreLayout } from './types';
 
 const cat = (id: string) => defaultCategories.find((c) => c.id === id)!;
 const store = (places: Place[] = []): StoreLayout => ({ ...blankStore('Test'), id: 't', width: 20, height: 20, places });
@@ -206,6 +206,36 @@ describe('build mode', () => {
     // Or a new shelf / area instead.
     expect(planChoice(l, { x: 15, y: 10 }, undefined, 'shelf').action).toBe('create');
     expect(planChoice(l, { x: 15, y: 10 }, undefined, 'area').action).toBe('createArea');
+  });
+});
+
+describe('resizing an area', () => {
+  const area: Area = { kind: 'area', id: 'deli', label: 'Deli', x: 4, y: 4, w: 2, h: 2, categories: [] };
+  const shelf: Shelf = { kind: 'shelf', id: 's', label: 'Frozen', x: 8, y: 2, orientation: 'vertical', length: 8, categories: [] };
+
+  it('grows by the squares the corner traveled', () => {
+    expect(resizeAreaBy(store([area]), area, 'se', 1, 2)).toEqual({ x: 4, y: 4, w: 3, h: 4 });
+    expect(resizeAreaBy(store([area]), area, 'nw', -1, -1)).toEqual({ x: 3, y: 3, w: 3, h: 3 });
+    expect(resizeAreaBy(store([area]), area, 'se', -1, 0)).toEqual({ x: 4, y: 4, w: 1, h: 2 });
+  });
+
+  it('stops at the next place and at the store wall', () => {
+    const l = store([area, shelf]);
+    // Shelf occupies x = 8. A corner pulled 20 squares right stops on the open cell before it.
+    expect(resizeAreaBy(l, area, 'se', 20, 0)).toEqual({ x: 4, y: 4, w: 4, h: 2 });
+    expect(l.width).toBe(20);
+    expect(l.height).toBe(20);
+    expect(shelf).toMatchObject({ x: 8, y: 2, length: 8 });
+    const atEdge: Area = { ...area, x: 18, y: 18 };
+    expect(resizeAreaBy(store([atEdge]), atEdge, 'se', 10, 10)).toEqual({ x: 18, y: 18, w: 2, h: 2 });
+  });
+
+  it('refuses a rectangle that would cover another place, and still allows a shrink', () => {
+    const l = store([area, shelf]);
+    expect(areaGeometryFits(l, area, { x: 4, y: 4, w: 6, h: 2 })).toBe(false);
+    expect(areaGeometryFits(l, area, { x: 4, y: 4, w: 4, h: 2 })).toBe(true);
+    const covering: Area = { ...area, x: 7, w: 3 };
+    expect(areaGeometryFits(store([covering, shelf]), covering, { x: 7, y: 4, w: 1, h: 2 })).toBe(true);
   });
 });
 

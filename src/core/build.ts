@@ -3,7 +3,7 @@ import { guessCategory } from './guess';
 import { contains, exactKey, exactSpotAt, footprint, parseExactKey } from './geometry';
 import { resolveSpot } from './locate';
 import { matchNeighbour, shelfLike } from './rows';
-import type { Area, Category, ListItem, Orientation, Place, Point, Product, Shelf, StoreLayout } from './types';
+import type { Area, Category, ListItem, Orientation, Place, Point, Product, Rect, Shelf, StoreLayout } from './types';
 
 /**
  * Build mode: grow a store's map from where the shopper is standing as they
@@ -430,6 +430,64 @@ export function areaHere(l: StoreLayout, p: Point, label = nextLabel(l, 'area'))
     }
   }
   return undefined;
+}
+
+export type AreaCorner = 'nw' | 'ne' | 'sw' | 'se';
+
+const areaCornerCell = (r: Rect, c: AreaCorner): Point => ({
+  x: c === 'nw' || c === 'sw' ? r.x : r.x + r.w - 1,
+  y: c === 'nw' || c === 'ne' ? r.y : r.y + r.h - 1,
+});
+
+const oppositeAreaCorner = (c: AreaCorner): AreaCorner =>
+  ({ nw: 'se', ne: 'sw', sw: 'ne', se: 'nw' } as const)[c];
+
+const rectsOverlap = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Squares from one corner cell to another, inclusive. */
+const rectBetweenCells = (a: Point, b: Point): Rect => ({
+  x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1,
+});
+
+/**
+ * Whether an area can take this rectangle. It has to stay inside the store
+ * and off other places. A smaller rectangle inside the area is always fine,
+ * so a corner can shrink even when the area already covers something.
+ */
+export function areaGeometryFits(l: StoreLayout, area: Area, next: Rect): boolean {
+  if (next.w < 1 || next.h < 1) return false;
+  if (next.x < 0 || next.y < 0 || next.x + next.w > l.width || next.y + next.h > l.height) return false;
+  const old = footprint(area);
+  const shrinking = next.x >= old.x && next.y >= old.y && next.x + next.w <= old.x + old.w && next.y + next.h <= old.y + old.h;
+  if (shrinking) return true;
+  return !l.places.some((p) => p.id !== area.id && rectsOverlap(footprint(p), next));
+}
+
+/**
+ * Where a corner lands after the finger travels `dx` and `dy` squares.
+ * The area grows only through open floor: it stops at the next place and at
+ * the store wall. It does not push neighbours. Pushing them grows the store,
+ * the map letterboxes into the new size, and the same finger then reads as
+ * many more squares, so a short drag runs away.
+ */
+export function resizeAreaBy(l: StoreLayout, area: Area, corner: AreaCorner, dx: number, dy: number): Rect {
+  const old = footprint(area);
+  const fixed = areaCornerCell(old, oppositeAreaCorner(corner));
+  const moving = areaCornerCell(old, corner);
+  const clampCell = (n: number, max: number) => Math.max(0, Math.min(max - 1, n));
+  const steps = Math.max(Math.abs(dx), Math.abs(dy));
+  let best = old;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const next = rectBetweenCells(fixed, {
+      x: clampCell(Math.round(moving.x + dx * t), l.width),
+      y: clampCell(Math.round(moving.y + dy * t), l.height),
+    });
+    if (!areaGeometryFits(l, area, next)) break;
+    best = next;
+  }
+  return best;
 }
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
