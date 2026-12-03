@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cutPreview, cutsVertical, type CutNumbers } from '../core/cut';
 import { CutPanel } from './CutPanel';
-import { AreaPanel, ShelfBlockPanel, useAreaDraft, useBlockDrag, useShelfBlock, type BlockCorner } from './ShelfBlock';
+import { AreaPanel, ShelfBlockPanel, useAreaDraft, useBlockDrag, useShelfBlock } from './ShelfBlock';
 import { expandSelection } from '../core/groups';
 import type { LayoutQuestion } from '../core/learn';
 import type { BuildOutcome, QuickAddResult, Snapshot } from '../App';
-import { resizeAreaBy, type BuildChoice, type Direction } from '../core/build';
+import { type BuildChoice, type Direction } from '../core/build';
 import { skippedShelves } from '../core/rows';
 import type { Catalog } from '../core/catalog';
 import { Floor } from '../core/floor';
@@ -19,16 +19,16 @@ import { TemplatePicker } from './TemplatePicker';
 import { OrientationCard } from './OrientationCard';
 import { groupIntoStops, locateItem, locateProduct, productFor, resolveSpot } from '../core/locate';
 import { groupVisits, planGroupedRoute } from '../core/route';
-import type { Clue, Dept, ListItem, Orientation, Place, Placement, Point, Product, Rect, Shelf, ShelfReach, Stop, StoreLayout, Temp, Wall } from '../core/types';
+import type { AisleLabel, Clue, Dept, ListItem, Orientation, Place, Placement, Point, Product, Rect, Shelf, ShelfReach, Stop, StoreLayout, Temp, Wall } from '../core/types';
 import { resolveListSort, resolveMapView, type Display, type SectionLook } from '../display';
 import { ListSortToggle } from './DisplayToggles';
 import { EmptyArt } from './EmptyArt';
 import { ARROW_ICON, Icon } from './Icon';
 import { BrushPanel, ShopToolMenu, StoreSettings, ToolMenu, TOOLS, type BuildTool, type StoreApi } from './BuildTools';
 import { BRUSH_LENGTH, DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, type Brush } from '../core/brush';
-import { isAisleFloor, nextAisleLabel } from '../core/aisles';
+import { isAisleFloor, nextAisleLabel, type RunEnd } from '../core/aisles';
 import { shopTarget, shopTools, type ShopHit, type ShopToolId } from '../core/shopTools';
-import { PlacePanel, clamp, handlePoint } from './PlacePanel';
+import { PlacePanel, clamp } from './PlacePanel';
 import { StockEditor } from './StockEditor';
 import { SectionEditor, type EditorItem } from './SectionEditor';
 import { SetupChecklist } from './SetupChecklist';
@@ -65,13 +65,13 @@ import { areaSpots } from '../core/spots';
 import { ConflictCaption, CueCaption, CueMarker } from './PlacementCue';
 import { CONFLICT_MS, conflictTap, cueTap, KEPT_MS, pickedUpSince, type CueStatus } from '../core/cue';
 import { LabelStyleSheet } from './LabelStyleSheet';
-import { parseLabel, sequenceLabels, type LabelStyle } from '../core/labels';
+import { parseLabel, type LabelStyle } from '../core/labels';
 import { blockSubject, isBlock, pendingPlacements } from '../core/placement';
 import { MapTools, type MapAction } from './MapTools';
 import { useMapZoom } from './useMapZoom';
-import { aisleShelves, selectionRect } from '../core/aisles';
+import { aisleShelves, runsUp, selectionRect } from '../core/aisles';
 import { clearFor } from '../core/expand';
-import { selectionOrder } from '../core/renumber';
+import { renumberPlan, renumberSeed, renumberStartLabel, renumberTypedStart, selectionOrder } from '../core/renumber';
 import { TripDoneCard } from './TripDoneCard';
 import { DeptWallsSheet } from './DeptWallsSheet';
 import { offerWalls, type WallOrder } from '../core/walls';
@@ -221,6 +221,12 @@ export interface BuildApi {
   addShortShelf: (at: Point) => { placeId: string; snapshot: Snapshot } | undefined;
   /** A 2×2 (or 1×1) area on open floor, optionally named and stocked. */
   addSmallArea: (at: Point, opts?: { label?: string; categoryId?: string }) => { placeId: string; spotKey: string; snapshot: Snapshot } | undefined;
+  /** Drags one end of these shelves. A block's shelves move together. False if any would hit something. */
+  resizeEnds: (shelves: Shelf[], end: 'start' | 'end', delta: number) => boolean;
+  /** Drags one end of an aisle label that has no shelves. */
+  resizeAisleEnd: (aisle: AisleLabel, end: 'start' | 'end', delta: number) => boolean;
+  /** Moves pieces from the positions captured when the drag started. */
+  movePieces: (pieces: { places: Place[]; aisles: AisleLabel[] }, dx: number, dy: number) => boolean;
   /** Moves the entrance or checkout to a square. */
   markAt: (which: 'entrance' | 'checkout', at: Point) => void;
   /** Aisle brush: paint and step; back up one step. */
@@ -250,14 +256,10 @@ export interface BuildApi {
 /** Dragging something on the map in build mode's Walk tool, or sizing one place from the shop list. */
 type MapDrag =
   | { mode: 'move'; id: string; start: Point; orig: Place; snapshot: Snapshot; moved: boolean; last?: Point }
-  | { mode: 'resize'; id: string; origin: Point; orig: Place; snapshot: Snapshot; moved: boolean; last?: Point }
-  | { mode: 'area-corner'; id: string; corner: BlockCorner; origin: Point; orig: Place; snapshot: Snapshot; moved: boolean }
+  | { mode: 'shelf-end'; end: RunEnd; origin: Point; shelves: Shelf[]; aisle?: AisleLabel; snapshot: Snapshot; moved: boolean }
+  | { mode: 'aisle-move'; start: Point; places: Place[]; aisles: AisleLabel[]; snapshot: Snapshot; moved: boolean }
   | { mode: 'entrance' | 'checkout'; start: Point; snapshot: Snapshot; moved: boolean };
 
-const areaCornerCell = (r: Rect, c: BlockCorner): Point => ({
-  x: c === 'nw' || c === 'sw' ? r.x : r.x + r.w - 1,
-  y: c === 'nw' || c === 'ne' ? r.y : r.y + r.h - 1,
-});
 const overlapsRect = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 export function ShoppingView(props: Props) {
@@ -298,6 +300,8 @@ export function ShoppingView(props: Props) {
   const [placingEdit, setPlacingEdit] = useState<{ item: ListItem; placeId: string; revertKey?: string; sizeFirst?: boolean } | null>(null);
   /** Resize or drag one place on the shop map, then return to the section editor or the list. */
   const [shopFit, setShopFit] = useState<{ id: string; back: 'section' | 'list' } | null>(null);
+  /** An aisle chosen from its name chip, so it can be moved or resized from either end. */
+  const [shopAisleId, setShopAisleId] = useState<string | null>(null);
   /** Aisle brush or cut running on the shop map. Not build mode. */
   const [shopAction, setShopAction] = useState<'brush' | 'cut' | null>(null);
   /** Spot key from the section the placing item was just saved on, so a mismatched section can offer a new one. */
@@ -491,8 +495,26 @@ export function ShoppingView(props: Props) {
   function pickShopTool(id: ShopToolId, hit: ShopHit) {
     const placeId = hit.kind === 'place' ? hit.placeId : hit.kind === 'aisle' ? hit.placeId : undefined;
     setShopAction(null);
+    setShopAisleId(null);
     if (id === 'sections' && placeId) { setSectionsId(placeId); return; }
-    if ((id === 'move' || id === 'resize') && placeId) { setShopFit({ id: placeId, back: 'list' }); return; }
+    if (hit.kind === 'aisle' && hit.aisleId && (id === 'move' || id === 'resize')) {
+      setShopFit(null);
+      setRenumberMode(undefined);
+      setShopAisleId(hit.aisleId);
+      return;
+    }
+    if (id === 'renumber') {
+      const ids = renumberSeed(layout, hit);
+      if (!ids.length) return;
+      setShopFit(null);
+      setRenumberMode({ ids, start: renumberStartLabel(layout, ids), flip: false });
+      return;
+    }
+    if ((id === 'move' || id === 'resize') && placeId) {
+      setRenumberMode(undefined);
+      setShopFit({ id: placeId, back: 'list' });
+      return;
+    }
     if (id === 'turn' && placeId) {
       const snapshot = props.build.turnShelfHere(placeId);
       setToast({ snapshot: snapshot ?? props.build.snapshot(), added: [], mode: 'list', note: snapshot ? 'Turned' : 'No room to turn' });
@@ -580,6 +602,9 @@ export function ShoppingView(props: Props) {
       anchor, title,
       rows: [[
         ...(canTurn ? [{ key: 'turn', iconName: 'rotate-cw' as const, label: onlyAisles ? `Turn ${what}` : `Turn ${title}`, onClick: turn }] : []),
+        { key: 'renumber', iconName: 'hash' as const, label: 'Renumber', onClick: () => {
+          setRenumberMode({ ids, start: renumberStartLabel(layout, ids), flip: false });
+        } },
         { key: 'delete', iconName: 'trash-2' as const, label: onlyAisles ? `Delete ${what} and shelves` : `Delete ${title}`, danger: true, onClick: () => {
           if (ids.length === 1 && layout.places.some((p) => p.id === ids[0]) && !layout.aisles?.some((a) => a.id === ids[0])) {
             const snapshot = props.build.snapshot();
@@ -682,15 +707,15 @@ export function ShoppingView(props: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const buildMapRef = useRef<HTMLDivElement>(null);
   const shopMapRef = useRef<HTMLDivElement>(null);
-  /** Corner and end handles, at least 44px across (radius 22px in grid squares). */
-  const [handleR, setHandleR] = useState(0.7);
+  /** Corner and end handles: a small knob, with a larger invisible grab target. */
+  const [handleR, setHandleR] = useState(0.45);
   const toolsBtnRef = useRef<HTMLButtonElement>(null);
   // ---- The editor screen: zoom, the bottom sheet, Undo ----
   useLayoutEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
     const pps = pxPerSquare(svg);
-    if (pps > 0) setHandleR(22 / pps);
+    if (pps > 0) setHandleR(8 / pps);
   });
   const zoom = useMapZoom(svgRef, layout.width, layout.height, {
     canPan: () => tool === 'walk' && !mapDrag.current,
@@ -735,55 +760,51 @@ export function ShoppingView(props: Props) {
     if (!d) return;
     const g = gridOf(e);
     const c = { x: clamp(Math.floor(g.x), 0, layout.width - 1), y: clamp(Math.floor(g.y), 0, layout.height - 1) };
-    if (d.mode === 'area-corner') {
+    if (d.mode === 'shelf-end') {
       const dx = squaresTraveled(g.x - d.origin.x);
       const dy = squaresTraveled(g.y - d.origin.y);
-      if (!dx && !dy && !d.moved) return;
-      if (d.orig.kind !== 'area') return;
-      const next = resizeAreaBy(layout, d.orig, d.corner, dx, dy);
-      const start = footprint(d.orig);
-      d.moved = next.x !== start.x || next.y !== start.y || next.w !== start.w || next.h !== start.h;
-      props.build.updatePlace(d.id, { x: next.x, y: next.y, w: next.w, h: next.h });
+      const vertical = d.shelves[0]
+        ? d.shelves.filter((s) => s.orientation === 'vertical').length * 2 >= d.shelves.length
+        : !d.aisle || d.aisle.h >= d.aisle.w;
+      const delta = vertical ? dy : dx;
+      if (!delta && !d.moved) return;
+      const ok = d.shelves.length
+        ? props.build.resizeEnds(d.shelves, d.end, delta)
+        : d.aisle ? props.build.resizeAisleEnd(d.aisle, d.end, delta) : false;
+      if (ok) d.moved = true;
       return;
     }
-    if (d.mode === 'resize') {
-      const dx = squaresTraveled(g.x - d.origin.x);
-      const dy = squaresTraveled(g.y - d.origin.y);
-      if (!d.moved && !dx && !dy) return;
-      d.last = c;
-      if (d.orig.kind === 'shelf') {
-        d.moved = true;
-        const o = d.orig;
-        const max = o.orientation === 'vertical' ? layout.height - o.y : layout.width - o.x;
-        props.build.updatePlace(d.id, { length: clamp(o.length + (o.orientation === 'vertical' ? dy : dx), 2, max) } as Partial<Place>);
-      } else {
-        const next = resizeAreaBy(layout, d.orig, 'se', dx, dy);
-        const start = footprint(d.orig);
-        d.moved = next.x !== start.x || next.y !== start.y || next.w !== start.w || next.h !== start.h;
-        props.build.updatePlace(d.id, { x: next.x, y: next.y, w: next.w, h: next.h });
-      }
+    if (d.mode === 'aisle-move') {
+      const dx = c.x - d.start.x;
+      const dy = c.y - d.start.y;
+      if (!dx && !dy && !d.moved) return;
+      if (props.build.movePieces({ places: d.places, aisles: d.aisles }, dx, dy)) d.moved = true;
       return;
     }
     const dx = c.x - d.start.x;
     const dy = c.y - d.start.y;
     if (!d.moved && !dx && !dy) return;
     d.moved = true;
-    if (!('orig' in d)) {
+    if (d.mode === 'entrance' || d.mode === 'checkout') {
       props.build.markAt(d.mode, c);
       return;
     }
+    if (d.mode !== 'move') return;
     d.last = c;
     props.build.updatePlace(d.id, { x: d.orig.x + dx, y: d.orig.y + dy });
   }
   function endMapDrag() {
     const d = mapDrag.current;
     mapDrag.current = null;
-    if (!d?.moved) return;
-    // The click that the drag's release fires straight away shouldn't also move you.
-    ignoreTap.current = true;
-    setTimeout(() => { ignoreTap.current = false; }, 0);
+    if (!d) return;
+    // The click that the drag's release fires straight away shouldn't also move you or clear the selection.
+    if (d.moved || d.mode === 'shelf-end' || d.mode === 'aisle-move') {
+      ignoreTap.current = true;
+      setTimeout(() => { ignoreTap.current = false; }, 0);
+    }
+    if (!d.moved) return;
     // Let go on another piece in its line: it takes that one's place, and the ones between move over.
-    if ('orig' in d && d.mode === 'move' && d.last) {
+    if (d.mode === 'move' && d.last) {
       const at = d.last;
       const onto = layout.places.find((p) => p.id !== d.id && contains(footprint(p), at));
       if (onto && props.build.movePlaceOnto(d.id, onto.id, { x: d.orig.x, y: d.orig.y })) {
@@ -791,8 +812,11 @@ export function ShoppingView(props: Props) {
         return;
       }
     }
-    const what = !('orig' in d) ? (d.mode === 'entrance' ? 'Entrance moved.' : 'Checkout moved.')
-      : d.mode === 'move' ? `Moved “${d.orig.label || d.orig.kind}”.` : `Resized “${d.orig.label || d.orig.kind}”.`;
+    const what = d.mode === 'entrance' ? 'Entrance moved.'
+      : d.mode === 'checkout' ? 'Checkout moved.'
+        : d.mode === 'move' ? `Moved “${d.orig.label || d.orig.kind}”.`
+          : d.mode === 'aisle-move' ? 'Moved the aisle.'
+            : 'Resized.';
     setNote({ kind: 'message', text: what, snapshot: d.snapshot });
   }
 
@@ -837,7 +861,7 @@ export function ShoppingView(props: Props) {
       cancelToolHold();
       return;
     }
-    if (el?.closest('button, a, .zoom-buttons, .map-tools, .tool-menu, .block-corner-handle, .resize-handle, .marker-hit, .plus-handle')) return;
+    if (el?.closest('button, a, .zoom-buttons, .map-tools, .tool-menu, .block-corner-handle, .resize-handle, .handle-hit, .marker-hit, .plus-handle')) return;
     if (mapDrag.current) return;
     cancelToolHold();
     const x = e.clientX;
@@ -853,8 +877,13 @@ export function ShoppingView(props: Props) {
       holdOpened.current = true;
       window.setTimeout(() => { swallowToolClick.current = false; }, 400);
       const shop = mapEl.classList.contains('shop-map');
-      const hit = shop ? shopTarget(layout, cellFrom(mapEl, { x, y })) : undefined;
-      setToolMenu({ ...menuAt({ x, y }, mapEl, shop ? { w: 168, h: 120 } : undefined), hit });
+      const signAisle = (el?.closest('.aisle-sign') as Element | null)?.getAttribute('data-aisle') ?? undefined;
+      const cell = cellFrom(mapEl, { x, y });
+      const found = shop ? shopTarget(layout, cell) : undefined;
+      const hit = shop && signAisle
+        ? { kind: 'aisle' as const, aisleId: signAisle, placeId: found?.kind === 'aisle' ? found.placeId : undefined, cell }
+        : found;
+      setToolMenu({ ...menuAt({ x, y }, mapEl, shop ? { w: 250, h: 200 } : undefined), hit });
     }, HOLD_MS);
     toolHold.current = { id, x, y, timer };
   }
@@ -893,6 +922,11 @@ export function ShoppingView(props: Props) {
     if (!place && aisleTapped.current && props.mapChanges.includes(aisleTapped.current)) props.onSeenChange(aisleTapped.current);
     // The aisle's sign or walkway, if that's what was tapped, wins over a shelf alongside it.
     const aisleId = aisleTapped.current;
+    if (renumberMode && aisleId) {
+      setRenumberMode((m) => m ? { ...m, ids: m.ids.includes(aisleId) ? m.ids.filter((x) => x !== aisleId) : [...m.ids, aisleId] } : m);
+      aisleTapped.current = undefined;
+      return;
+    }
     setEditingId(aisleId ? undefined : place?.id);
     setEditingAisleId(aisleId);
     aisleTapped.current = undefined;
@@ -1008,26 +1042,26 @@ export function ShoppingView(props: Props) {
     // A department is chosen but nothing's drawn: numbered spots on the free floor, tap one to place it.
     areaSpots(layout).spots.forEach((rect, i) => ghosts.push({ rect, kind: 'next', label: String(i + 1), onTap: () => addDraftArea(rect) }));
   } else if (renumberMode) {
-    const order = selectionOrder(layout, renumberMode.ids);
-    const seq = sequenceLabels(renumberMode.start || '1', order.length, layout.labels);
-    const ordered = renumberMode.flip ? [...order].reverse() : order;
-    ordered.forEach((o, i) => {
+    const start = renumberTypedStart(layout, renumberMode.ids, renumberMode.start || '1');
+    const plan = renumberPlan(layout, renumberMode.ids, start, { flip: renumberMode.flip });
+    const aislePick = plan.some((o) => o.kind === 'aisle');
+    plan.forEach((o) => {
       if (o.kind === 'aisle') {
         const a = layout.aisles?.find((x) => x.id === o.id);
-        if (a) ghosts.push({ rect: a, kind: 'fill', label: seq[i], onTap: () => setRenumberMode({ ...renumberMode, start: seq[0] === seq[i] ? renumberMode.start : seq[i] }) });
+        if (a) ghosts.push({ rect: a, kind: 'fill', label: o.label });
       } else {
         const p = layout.places.find((x) => x.id === o.id);
-        if (p) ghosts.push({
+        if (!p) return;
+        ghosts.push({
           rect: footprint(p),
           kind: 'fill',
-          label: seq[i],
-          onTap: () => {
+          label: o.label,
+          onTap: aislePick ? undefined : () => {
             const geo = selectionOrder(layout, renumberMode.ids);
             const at = geo.findIndex((x) => x.id === o.id);
             setRenumberMode({
               ...renumberMode,
               flip: false,
-              start: renumberMode.start,
               ids: at >= 0 ? [...geo.slice(at), ...geo.slice(0, at)].map((x) => x.id) : renumberMode.ids,
             });
           },
@@ -1884,6 +1918,7 @@ export function ShoppingView(props: Props) {
   const mapForced = !!whereBarFor || !!setupKind || !!shopFit || !!shopAction;
   const doorDrag = !building && role === 'shop' && setupKind === 'entrance';
   const shopPlace = !building && shopFit ? layout.places.find((p) => p.id === shopFit.id) : undefined;
+  const shopAisle = !building && shopAisleId ? layout.aisles?.find((a) => a.id === shopAisleId) : undefined;
   // The add box, and whether it's on screen: when it isn't (a long list), a slim "Add an item" bar brings it back.
   const composeRef = useRef<HTMLDivElement>(null);
   const [composeVisible, setComposeVisible] = useState(true);
@@ -1904,7 +1939,7 @@ export function ShoppingView(props: Props) {
   // While shopping the map is a strip showing you and your next stop (🗺 for the whole map); building shows it all.
   // While placing an item, always show the whole map so taps hit shelves clearly on a phone.
   // Wide side-by-side uses the full map in the map column (strip is phone-only when map is shown).
-  const mapStrip = role === 'shop' && !building && !wideShop && mapView === 'strip' && !whereBarFor && !setupKind && !shopFit && !shopAction;
+  const mapStrip = role === 'shop' && !building && !wideShop && mapView === 'strip' && !whereBarFor && !setupKind && !shopFit && !shopAction && !shopAisle && !renumberMode;
   /** The Stores screen shows the whole map as a plain picture (no you-are-here, items or taps). */
   const mapPreview = role === 'stores' && !building;
 
@@ -1912,6 +1947,136 @@ export function ShoppingView(props: Props) {
   /** A tool that has options to set: they get the bottom sheet. */
   const drawing = building && (blocking || draftingArea || cutting || tool === 'brush');
   const toolHint = editing || editingAisle ? 'Drag to move. + adds the next block. Sections says what is on it.' : toolInfo.hint;
+
+  const litAisles = [
+    ...chosenAisles,
+    ...(shopAisle ? [shopAisle.id] : []),
+    ...(renumberMode ? renumberMode.ids.filter((id) => layout.aisles?.some((a) => a.id === id)) : []),
+  ];
+  function shelvesForResize(id: string): Shelf[] {
+    const ids = new Set(expandSelection(layout, [id]));
+    return layout.places.filter((p): p is Shelf => p.kind === 'shelf' && ids.has(p.id));
+  }
+  function beginAisleMove(a: AisleLabel, e: React.PointerEvent) {
+    beginMapDrag({
+      mode: 'aisle-move', start: cellOf(e), places: aisleShelves(layout, a), aisles: [a],
+      snapshot: props.build.snapshot(), moved: false,
+    }, e);
+  }
+  function downOnPlace(place: Place, e: React.PointerEvent) {
+    // A tap on a shelf still selects that shelf. The aisle moves from its walkway.
+    if (building && tool === 'walk' && place.id === editing?.id) {
+      beginMapDrag({ mode: 'move', id: place.id, start: cellOf(e), orig: place, snapshot: props.build.snapshot(), moved: false }, e);
+      return;
+    }
+    if (shopPlace && place.id === shopPlace.id) {
+      beginMapDrag({ mode: 'move', id: place.id, start: cellOf(e), orig: place, snapshot: props.build.snapshot(), moved: false }, e);
+    }
+  }
+  const hitR = Math.max(handleR * 2.6, 1);
+  function knob(key: string, x: number, y: number, label: string, onDown: (e: React.PointerEvent) => void) {
+    return (
+      <g key={key} onPointerDown={onDown}>
+        <circle className="handle-hit" cx={x} cy={y} r={hitR} />
+        <circle className="block-corner-handle" cx={x} cy={y} r={handleR} aria-label={label} />
+      </g>
+    );
+  }
+  function shelfHandles(shelves: Shelf[]) {
+    return shelves.flatMap((s) => (['start', 'end'] as const).map((end) => {
+      const p = s.orientation === 'vertical'
+        ? { x: s.x + 0.5, y: end === 'start' ? s.y : s.y + s.length }
+        : { x: end === 'start' ? s.x : s.x + s.length, y: s.y + 0.5 };
+      return (
+        <g key={`${s.id}-${end}`} onPointerDown={(e) => beginMapDrag({
+          mode: 'shelf-end', end, origin: gridOf(e), shelves, snapshot: props.build.snapshot(), moved: false,
+        }, e)}>
+          <circle className="handle-hit" cx={p.x} cy={p.y} r={hitR} />
+          <circle className="resize-handle" cx={p.x} cy={p.y} r={handleR} aria-label={end === 'start' ? 'Resize shelf start' : 'Resize shelf end'} />
+        </g>
+      );
+    }));
+  }
+  function aisleOverlay(a: AisleLabel) {
+    const shelves = aisleShelves(layout, a);
+    const vertical = a.h >= a.w;
+    const along = vertical ? a.h : a.w;
+    const inset = Math.min(0.65, along / 3);
+    const ends = vertical
+      ? [{ end: 'start' as const, x: a.x + a.w / 2, y: a.y + inset }, { end: 'end' as const, x: a.x + a.w / 2, y: a.y + a.h - inset }]
+      : [{ end: 'start' as const, x: a.x + inset, y: a.y + a.h / 2 }, { end: 'end' as const, x: a.x + a.w - inset, y: a.y + a.h / 2 }];
+    return (
+      <g key={`aisle-${a.id}`}>
+        <rect className="marker-hit" x={a.x} y={a.y} width={a.w} height={a.h} aria-label={`Move ${a.label}`}
+          onPointerDown={(e) => beginAisleMove(a, e)} />
+        {ends.map(({ end, x, y }) => (
+          <g key={end} onPointerDown={(e) => beginMapDrag({
+            mode: 'shelf-end', end, origin: gridOf(e), shelves,
+            aisle: shelves.length ? undefined : a,
+            snapshot: props.build.snapshot(), moved: false,
+          }, e)}>
+            <circle className="handle-hit" cx={x} cy={y} r={hitR} />
+            <circle className="resize-handle" cx={x} cy={y} r={handleR} aria-label={end === 'start' ? 'Resize aisle start' : 'Resize aisle end'} />
+          </g>
+        ))}
+      </g>
+    );
+  }
+  const activeShelves = shopPlace?.kind === 'shelf'
+    ? shelvesForResize(shopPlace.id)
+    : building && tool === 'walk' && editing?.kind === 'shelf' ? shelvesForResize(editing.id) : [];
+  const activeAisle = shopAisle ?? (building && tool === 'walk' ? editingAisle : undefined);
+  function renumberControls() {
+    if (!renumberMode) return null;
+    const vertical = runsUp(layout, renumberMode.ids);
+    const forward = vertical ? 'Left to right' : 'Top to bottom';
+    const back = vertical ? 'Right to left' : 'Bottom to top';
+    return (
+      <div className="renumber-bar" role="group" aria-label="Renumber">
+        <p className="muted small renumber-hint">Tap aisle signs to add or remove them.</p>
+        <label className="renumber-start">Start
+          <input aria-label="Starting number" inputMode="numeric" value={renumberMode.start}
+            onChange={(e) => setRenumberMode({ ...renumberMode, start: e.target.value })} />
+        </label>
+        <button type="button" className="btn" aria-pressed={!renumberMode.flip} onClick={() => setRenumberMode({ ...renumberMode, flip: false })}>{forward}</button>
+        <button type="button" className="btn" aria-pressed={renumberMode.flip} onClick={() => setRenumberMode({ ...renumberMode, flip: true })}>{back}</button>
+        <button type="button" className="btn" disabled={!renumberMode.ids.length} onClick={() => {
+          const start = renumberTypedStart(layout, renumberMode.ids, renumberMode.start || '1');
+          const snapshot = props.build.aisles.renumberFrom(renumberMode.ids, start, renumberMode.flip);
+          setRenumberMode(undefined);
+          setShopAisleId(null);
+          say('Renumbered.', snapshot);
+        }}>Apply</button>
+        <button type="button" className="btn primary" onClick={() => setRenumberMode(undefined)}>Done</button>
+      </div>
+    );
+  }
+  function shopTap(x: number, y: number, place?: Place) {
+    if (ignoreTap.current || swallowToolClick.current) return;
+    const aisleId = aisleTapped.current;
+    aisleTapped.current = undefined;
+    if (renumberMode) {
+      if (aisleId) setRenumberMode((m) => m ? { ...m, ids: m.ids.includes(aisleId) ? m.ids.filter((id) => id !== aisleId) : [...m.ids, aisleId] } : m);
+      return;
+    }
+    // A chip over a shelf must not swallow a placement cue. The cue uses the shelf under the finger.
+    if (aisleId && !(cue && cueSpot)) {
+      setShopAisleId(aisleId);
+      setShopFit(null);
+      return;
+    }
+    if (cue?.conflict && cueSpot && cueOldSpot) {
+      const r = conflictTap({ placeId: cueOldSpot.placeId, mark: cueOldSpot.mark }, { placeId: cueSpot.placeId, mark: cueSpot.mark }, { x, y, placeId: place?.id });
+      if (r === 'keep') { answerConflict(false); return; }
+      if (r === 'move') { answerConflict(true); return; }
+    } else if (cue && cueSpot) {
+      const r = cueTap({ placeId: cueSpot.placeId, mark: cueSpot.mark }, { x, y, placeId: place?.id });
+      if (r === 'keep') { keepCue(); return; }
+      if (r === 'move' && place) { moveCue(place, x, y); return; }
+    }
+    if (shopAisleId) setShopAisleId(null);
+    setPosition(floor.snap({ x: Math.floor(x), y: Math.floor(y) }));
+  }
 
   const storeMap = (
           <StoreMap
@@ -1931,8 +2096,8 @@ export function ShoppingView(props: Props) {
             changedIds={cueSpot && !building ? [cueSpot.placeId, ...(cueOldSpot ? [cueOldSpot.placeId] : [])] : undefined}
             onPlaceTap={mapPreview ? (place) => setFixId((id) => (id === place.id ? undefined : place.id)) : undefined}
             selectedAisleId={editingAisle?.id}
-            selectedAisleIds={chosenAisles}
-            onAisleTap={building && tool === 'walk' ? (id) => { aisleTapped.current = id; } : undefined}
+            selectedAisleIds={litAisles}
+            onAisleSignTap={!mapPreview && !whereBarFor ? (id) => { aisleTapped.current = id; } : undefined}
             ref={svgRef}
             onMapTap={blocking || draftingArea || cutting || selecting || mapPreview ? undefined
               : whereBarFor && placeMap ? (x, y, place) => {
@@ -1942,25 +2107,8 @@ export function ShoppingView(props: Props) {
                   placeMap.tapPlace(place, { x, y });
                 }
                 : building ? buildTap
-                  : (x, y, place) => {
-                      // While the cue is showing, a tap on its marker or shelf keeps it, and on another shelf moves the item.
-                      if (cue?.conflict && cueSpot && cueOldSpot) {
-                        const r = conflictTap({ placeId: cueOldSpot.placeId, mark: cueOldSpot.mark }, { placeId: cueSpot.placeId, mark: cueSpot.mark }, { x, y, placeId: place?.id });
-                        if (r === 'keep') { answerConflict(false); return; }
-                        if (r === 'move') { answerConflict(true); return; }
-                      } else if (cue && cueSpot) {
-                        const r = cueTap({ placeId: cueSpot.placeId, mark: cueSpot.mark }, { x, y, placeId: place?.id });
-                        if (r === 'keep') { keepCue(); return; }
-                        if (r === 'move' && place) { moveCue(place, x, y); return; }
-                      }
-                      const cell = floor.snap({ x: Math.floor(x), y: Math.floor(y) });
-                      setPosition(cell);
-                    }}
-            onPlacePointerDown={building && tool === 'walk' ? (place, e) => {
-              if (place.id === editing?.id) beginMapDrag({ mode: 'move', id: place.id, start: cellOf(e), orig: place, snapshot: props.build.snapshot(), moved: false }, e);
-            } : shopPlace ? (place, e) => {
-              if (place.id === shopPlace.id) beginMapDrag({ mode: 'move', id: place.id, start: cellOf(e), orig: place, snapshot: props.build.snapshot(), moved: false }, e);
-            } : undefined}
+                  : shopTap}
+            onPlacePointerDown={(shopPlace || shopAisle || (building && tool === 'walk' && (editing || editingAisle))) ? downOnPlace : undefined}
             svgProps={blocking ? { className: 'map drawing', ...block.svgHandlers } : draftingArea ? {
               className: 'map drawing',
               ...areaDraft.svgHandlers,
@@ -1976,7 +2124,7 @@ export function ShoppingView(props: Props) {
               onPointerMove: onMapDragMove,
               onPointerUp: endMapDrag,
               onPointerCancel: endMapDrag,
-            } : (shopPlace || doorDrag) ? {
+            } : (shopPlace || shopAisle || doorDrag) ? {
               className: 'map tappable',
               onPointerMove: onMapDragMove,
               onPointerUp: endMapDrag,
@@ -1995,63 +2143,19 @@ export function ShoppingView(props: Props) {
             {blocking && block.rect && (
               <rect className="map-block-outline" x={block.rect.x} y={block.rect.y} width={block.rect.w} height={block.rect.h} />
             )}
-            {blocking && block.corners.map(({ corner, x, y }) => (
-              <circle key={corner} className="block-corner-handle" cx={x + 0.5} cy={y + 0.5} r={handleR}
-                aria-label={`Resize block ${corner}`}
-                onPointerDown={(e) => { cancelToolHold(); block.beginCorner(corner, e); }} />
-            ))}
+            {blocking && block.corners.map(({ corner, x, y }) => knob(corner, x + 0.5, y + 0.5, `Resize block ${corner}`, (e) => { cancelToolHold(); block.beginCorner(corner, e); }))}
             {draftingArea && areaDraft.rect && (
               <rect className="map-block-outline" x={areaDraft.rect.x} y={areaDraft.rect.y} width={areaDraft.rect.w} height={areaDraft.rect.h} />
             )}
-            {draftingArea && areaDraft.corners.map(({ corner, x, y }) => (
-              <circle key={corner} className="block-corner-handle" cx={x + 0.5} cy={y + 0.5} r={handleR}
-                aria-label={`Resize area ${corner}`}
-                onPointerDown={(e) => { cancelToolHold(); areaDraft.beginCorner(corner, e); }} />
-            ))}
+            {draftingArea && areaDraft.corners.map(({ corner, x, y }) => knob(corner, x + 0.5, y + 0.5, `Resize area ${corner}`, (e) => { cancelToolHold(); areaDraft.beginCorner(corner, e); }))}
             {building && tool === 'walk' && (['entrance', 'checkout'] as const).map((which) => (
               <rect key={which} className="marker-hit" x={layout[which].x - 0.5} y={layout[which].y - 0.5} width={2} height={2}
                 onPointerDown={(e) => beginMapDrag({ mode: which, start: cellOf(e), snapshot: props.build.snapshot(), moved: false }, e)} />
             ))}
-            {building && tool === 'walk' && editing?.kind === 'shelf' && (() => {
-              const h = handlePoint(editing);
-              return (
-                <circle className="resize-handle" cx={h.x} cy={h.y} r={Math.max(handleR, 0.6)} aria-label="Resize"
-                  onPointerDown={(e) => beginMapDrag({ mode: 'resize', id: editing.id, origin: gridOf(e), orig: editing, snapshot: props.build.snapshot(), moved: false }, e)} />
-              );
-            })()}
             {cue && cueOldSpot && !building && <CueMarker mark={cueOldSpot.mark} icon={cue.icon} status="old" />}
             {cue && cueSpot && !building && <CueMarker mark={cueSpot.mark} icon={cue.icon} status={cue.status} />}
-            {building && tool === 'walk' && editing?.kind === 'area' && (['nw', 'ne', 'sw', 'se'] as BlockCorner[]).map((corner) => {
-              const f = footprint(editing);
-              const pt = areaCornerCell(f, corner);
-              return (
-                <circle key={corner} className="block-corner-handle" cx={pt.x + 0.5} cy={pt.y + 0.5} r={handleR}
-                  aria-label={`Resize area ${corner}`}
-                  onPointerDown={(e) => beginMapDrag({
-                    mode: 'area-corner', id: editing.id, corner,
-                    origin: gridOf(e), orig: editing, snapshot: props.build.snapshot(), moved: false,
-                  }, e)} />
-              );
-            })}
-            {shopPlace?.kind === 'shelf' && (() => {
-              const h = handlePoint(shopPlace);
-              return (
-                <circle className="resize-handle" cx={h.x} cy={h.y} r={Math.max(handleR, 0.6)} aria-label="Resize"
-                  onPointerDown={(e) => beginMapDrag({ mode: 'resize', id: shopPlace.id, origin: gridOf(e), orig: shopPlace, snapshot: props.build.snapshot(), moved: false }, e)} />
-              );
-            })()}
-            {shopPlace?.kind === 'area' && (['nw', 'ne', 'sw', 'se'] as BlockCorner[]).map((corner) => {
-              const f = footprint(shopPlace);
-              const pt = areaCornerCell(f, corner);
-              return (
-                <circle key={corner} className="block-corner-handle" cx={pt.x + 0.5} cy={pt.y + 0.5} r={handleR}
-                  aria-label={`Resize area ${corner}`}
-                  onPointerDown={(e) => beginMapDrag({
-                    mode: 'area-corner', id: shopPlace.id, corner,
-                    origin: gridOf(e), orig: shopPlace, snapshot: props.build.snapshot(), moved: false,
-                  }, e)} />
-              );
-            })}
+            {!building && activeShelves.length > 0 && shelfHandles(activeShelves)}
+            {!building && activeAisle && aisleOverlay(activeAisle)}
             {doorDrag && (
               <rect className="marker-hit" x={layout.entrance.x - 0.5} y={layout.entrance.y - 0.5} width={2} height={2}
                 aria-label="Drag IN to the door"
@@ -2425,13 +2529,19 @@ export function ShoppingView(props: Props) {
                 <Icon name="map" /> <span>Map</span> <span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span>
               </button>
             )}
-            {setupKind !== 'direction' && setupKind !== 'departments' && (items.length > 0 || !!setupKind || !!shopFit) && (layout.places.length > 0 || !!setupKind || !!shopFit) && (
+            {setupKind !== 'direction' && setupKind !== 'departments' && (items.length > 0 || !!setupKind || !!shopFit || !!shopAisle || !!renumberMode) && (layout.places.length > 0 || !!setupKind || !!shopFit || !!shopAisle || !!renumberMode) && (
               mapOpen ? (
                 <div ref={shopMapRef} className={`map-wrap shop-map${setupKind ? ' setup-map' : ''}`}
                   onPointerDownCapture={beginToolHold}
                   onPointerMoveCapture={moveToolHold}
                   onPointerUpCapture={endToolHold}
-                  onPointerCancelCapture={endToolHold}>
+                  onPointerCancelCapture={endToolHold}
+                  onClickCapture={(e) => {
+                    if (!swallowToolClick.current) return;
+                    swallowToolClick.current = false;
+                    e.stopPropagation();
+                    e.preventDefault();
+                  }}>
                   {storeMap}
                   {cue?.conflict && cueSpot && cueOldSpot && (
                     <ConflictCaption name={cue.name} savedLabel={cueOldSpot.placeLabel} hereLabel={cueSpot.placeLabel}
@@ -2445,7 +2555,8 @@ export function ShoppingView(props: Props) {
                   {hereLabel && items.length > 0 && (
                     <p className="you-at muted small" aria-live="polite">You’re at {hereLabel}</p>
                   )}
-                  {(shopFit || shopAction) && (
+                  {renumberMode && renumberControls()}
+                  {(shopFit || shopAction || shopAisle) && !renumberMode && (
                     <>
                       {shopAction === 'brush' && (
                         <div className="shop-brush-pad">
@@ -2463,7 +2574,7 @@ export function ShoppingView(props: Props) {
                         {shopAction === 'brush' && (
                           <button type="button" className="btn" disabled={brushSteps.length === 0} aria-label="Undo step" onClick={brushBackUp}><Icon name="undo-2" /></button>
                         )}
-                        <button type="button" className="btn primary" onClick={() => { if (shopAction) finishShopAction(); else finishShopFit(); }}>Done</button>
+                        <button type="button" className="btn primary" onClick={() => { if (shopAction) finishShopAction(); else { finishShopFit(); setShopAisleId(null); } }}>Done</button>
                       </div>
                     </>
                   )}
@@ -2570,13 +2681,11 @@ export function ShoppingView(props: Props) {
               highlightId={here?.id}
               selectedId={editing?.id}
               selectedAisleId={editingAisle?.id}
-              selectedAisleIds={chosenAisles}
+              selectedAisleIds={litAisles}
               onAisleTap={building && tool === 'walk' ? (id) => { aisleTapped.current = id; } : undefined}
               ref={svgRef}
               onMapTap={blocking || draftingArea || cutting || selecting ? undefined : building ? buildTap : (x, y) => setPosition(floor.snap({ x: Math.floor(x), y: Math.floor(y) }))}
-              onPlacePointerDown={building && tool === 'walk' ? (place, e) => {
-                if (place.id === editing?.id) beginMapDrag({ mode: 'move', id: place.id, start: cellOf(e), orig: place, snapshot: props.build.snapshot(), moved: false }, e);
-              } : undefined}
+              onPlacePointerDown={building && tool === 'walk' ? downOnPlace : undefined}
               svgProps={blocking ? { className: 'map drawing', ...block.svgHandlers } : draftingArea ? {
                 className: 'map drawing',
                 ...areaDraft.svgHandlers,
@@ -2603,42 +2712,17 @@ export function ShoppingView(props: Props) {
               {blocking && block.rect && (
                 <rect className="map-block-outline" x={block.rect.x} y={block.rect.y} width={block.rect.w} height={block.rect.h} />
               )}
-              {blocking && block.corners.map(({ corner, x, y }) => (
-                <circle key={corner} className="block-corner-handle" cx={x + 0.5} cy={y + 0.5} r={handleR}
-                  aria-label={`Resize block ${corner}`}
-                  onPointerDown={(e) => { cancelToolHold(); block.beginCorner(corner, e); }} />
-              ))}
+              {blocking && block.corners.map(({ corner, x, y }) => knob(corner, x + 0.5, y + 0.5, `Resize block ${corner}`, (e) => { cancelToolHold(); block.beginCorner(corner, e); }))}
               {draftingArea && areaDraft.rect && (
                 <rect className="map-block-outline" x={areaDraft.rect.x} y={areaDraft.rect.y} width={areaDraft.rect.w} height={areaDraft.rect.h} />
               )}
-              {draftingArea && areaDraft.corners.map(({ corner, x, y }) => (
-                <circle key={corner} className="block-corner-handle" cx={x + 0.5} cy={y + 0.5} r={handleR}
-                  aria-label={`Resize area ${corner}`}
-                  onPointerDown={(e) => { cancelToolHold(); areaDraft.beginCorner(corner, e); }} />
-              ))}
+              {draftingArea && areaDraft.corners.map(({ corner, x, y }) => knob(corner, x + 0.5, y + 0.5, `Resize area ${corner}`, (e) => { cancelToolHold(); areaDraft.beginCorner(corner, e); }))}
               {building && tool === 'walk' && (['entrance', 'checkout'] as const).map((which) => (
                 <rect key={which} className="marker-hit" x={layout[which].x - 0.5} y={layout[which].y - 0.5} width={2} height={2}
                   onPointerDown={(e) => beginMapDrag({ mode: which, start: cellOf(e), snapshot: props.build.snapshot(), moved: false }, e)} />
               ))}
-              {building && tool === 'walk' && editing?.kind === 'shelf' && (() => {
-                const h = handlePoint(editing);
-                return (
-                  <circle className="resize-handle" cx={h.x} cy={h.y} r={Math.max(handleR, 0.6)} aria-label="Resize"
-                    onPointerDown={(e) => beginMapDrag({ mode: 'resize', id: editing.id, origin: gridOf(e), orig: editing, snapshot: props.build.snapshot(), moved: false }, e)} />
-                );
-              })()}
-              {building && tool === 'walk' && editing?.kind === 'area' && (['nw', 'ne', 'sw', 'se'] as BlockCorner[]).map((corner) => {
-                const f = footprint(editing);
-                const pt = areaCornerCell(f, corner);
-                return (
-                  <circle key={corner} className="block-corner-handle" cx={pt.x + 0.5} cy={pt.y + 0.5} r={handleR}
-                    aria-label={`Resize area ${corner}`}
-                    onPointerDown={(e) => beginMapDrag({
-                      mode: 'area-corner', id: editing.id, corner,
-                      origin: gridOf(e), orig: editing, snapshot: props.build.snapshot(), moved: false,
-                    }, e)} />
-                );
-              })}
+              {building && activeShelves.length > 0 && shelfHandles(activeShelves)}
+              {building && activeAisle && aisleOverlay(activeAisle)}
               {plans.map((p) => (
                 <g key={`plus-${p.side}`} className="plus-handle" role="button" tabIndex={0}
                   aria-label={plusLabel(p)}
@@ -2743,7 +2827,7 @@ export function ShoppingView(props: Props) {
             </section>
           ) : (
             <section className="build-bar" aria-label="Editor hint">
-              <p className="muted small">{toolHint}</p>
+              {renumberMode ? renumberControls() : <p className="muted small">{toolHint}</p>}
               {stepsLeft > 0 && (
                 <button type="button" className="chip setup-chip" onClick={() => setMapCardOpen(true)}>
                   Setup {steps.length - stepsLeft} of {steps.length}

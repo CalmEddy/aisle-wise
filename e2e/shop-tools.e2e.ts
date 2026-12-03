@@ -38,7 +38,8 @@ test('a long press offers tools for the shelf or the open floor, and Sections ke
   await expect(menu.getByRole('button', { name: 'Sections' })).toHaveCount(0);
   await menu.getByRole('button', { name: 'Area' }).click();
   await expect(page.locator('.shop-fit-bar').getByRole('button', { name: 'Done' })).toBeVisible();
-  await expect(page.locator('circle[aria-label^="Resize area"]')).toHaveCount(4);
+  await expect(page.locator('circle[aria-label^="Resize area"]')).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'Resize' })).toHaveCount(0);
   await page.locator('.shop-fit-bar').getByRole('button', { name: 'Done' }).click();
 
   await longPress(page, 4, 4);
@@ -46,6 +47,7 @@ test('a long press offers tools for the shelf or the open floor, and Sections ke
   await expect(menu.getByRole('button', { name: 'Move' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Resize' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Turn' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Renumber' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Delete' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Shelf' })).toHaveCount(0);
   await menu.getByRole('button', { name: 'Sections' }).click();
@@ -54,6 +56,9 @@ test('a long press offers tools for the shelf or the open floor, and Sections ke
   await page.locator('.sec-ed').getByRole('button', { name: 'Done' }).click();
   await longPress(page, 6, 4);
   await expect(menu.getByRole('button', { name: 'Sections' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Move' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Resize' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Renumber' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Cut aisles' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Area' })).toHaveCount(0);
   await page.keyboard.press('Escape');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAisle, clipAisles, isAisleFloor, moveAisles, nextAisleLabel, paintAisle, syncAisles, turnAisles, walkwayAt } from './aisles';
+import { addAisle, aisleShelves, clipAisles, isAisleFloor, moveAisles, nextAisleLabel, paintAisle, placeShelfEnds, syncAisles, translatePieces, turnAisles, walkwayAt } from './aisles';
 import { paintStep } from './brush';
 import { growStore } from './build';
 import type { Shelf, StoreLayout } from './types';
@@ -249,5 +249,40 @@ describe('aisles follow their shelves', () => {
   it('leaves a store without aisles alone', () => {
     const l = store([h('x', 4)]);
     expect(syncAisles(l)).toBe(l);
+  });
+});
+
+describe('shelf ends', () => {
+  it('grows and shrinks a shelf from either end, and a block together', () => {
+    const left = v('left', 3, 4, 6);
+    const right = v('right', 5, 4, 6);
+    const l = store([left, right]);
+    const grown = placeShelfEnds(l, [left, right], 'end', 2);
+    expect(grown.ok).toBe(true);
+    expect(grown.layout.places.map((p) => p.kind === 'shelf' && p.length)).toEqual([8, 8]);
+    const fromTop = placeShelfEnds(l, [left], 'start', -2);
+    const shelf = fromTop.layout.places.find((p) => p.id === 'left');
+    expect(shelf).toMatchObject({ y: 2, length: 8 });
+    const blocked = store([left, v('wall', 3, 10, 4)]);
+    const into = placeShelfEnds(blocked, [left], 'end', 3);
+    expect(into.ok).toBe(false);
+    expect(into.layout.places.find((p) => p.id === 'left')).toMatchObject({ y: 4, length: 6 });
+  });
+
+  it('lengthens both sides of an aisle and moves them together', () => {
+    const left = v('6L', 3);
+    const right = v('6R', 6);
+    let l = store([left, right]);
+    l = addAisle(l, { x: 4, y: 4, w: 2, h: 10 }, 'Aisle 6').layout;
+    const a = l.aisles![0];
+    const sides = aisleShelves(l, a);
+    const grown = placeShelfEnds(l, sides, 'end', 2);
+    expect(grown.ok).toBe(true);
+    expect(grown.layout.places.every((p) => p.kind === 'shelf' && p.length === 12)).toBe(true);
+    expect(grown.layout.aisles![0].h).toBe(12);
+    const moved = translatePieces(l, { places: sides, aisles: [a] }, 0, 1);
+    expect(moved.ok).toBe(true);
+    expect(moved.layout.aisles![0].y).toBe(5);
+    expect(moved.layout.places.find((p) => p.id === '6L')).toMatchObject({ y: 5 });
   });
 });

@@ -42,6 +42,8 @@ interface Props {
   ghosts?: MapGhost[];
   /** Tapping an aisle label (build mode); without it labels can't be tapped. */
   onAisleTap?: (id: string) => void;
+  /** Name chip only. The walkway stays a normal tap (used on the shop list). */
+  onAisleSignTap?: (id: string) => void;
   selectedAisleId?: string;
   /** A group of selected aisles (the Select tool). */
   selectedAisleIds?: string[];
@@ -146,7 +148,7 @@ export function aisleSigns(aisles: AisleLabel[], store: { width: number; height:
 
 /** Bird's-eye store map in grid units. Drop targets carry `data-drop`. */
 export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
-  { layout, you, dots = [], pins = [], ghosts = [], onAisleTap, selectedAisleId, selectedAisleIds, changedIds, view, preview, focus, look, onMapTap, highlightId, pendingId, pendingAt, selectedId, showGrid, onPlaceTap, onPlacePointerDown, children, svgProps },
+  { layout, you, dots = [], pins = [], ghosts = [], onAisleTap, onAisleSignTap, selectedAisleId, selectedAisleIds, changedIds, view, preview, focus, look, onMapTap, highlightId, pendingId, pendingAt, selectedId, showGrid, onPlaceTap, onPlacePointerDown, children, svgProps },
   ref,
 ) {
   const pad = focus ? 1.5 : 0.5;
@@ -266,12 +268,14 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
           <circle cx={c(you.x)} cy={c(you.y)} r={1} />
         </g>
       )}
+      {children}
+      {/* After the resize handles, so a chip that sits on a shelf end still receives the tap. */}
       <g className="aisle-signs">
         {(layout.aisles ?? []).map((a) => {
           const r = signs.get(a.id)!;
           return (
-            <g key={`sign-${a.id}`} className={`aisle-label aisle-sign${a.guess ? ' guess' : ''}${chosen.has(a.id) ? ' selected' : ''}${changed.has(a.id) ? ' changed' : ''}${onAisleTap ? ' tappable' : ''}`}
-              onClick={onAisleTap ? () => onAisleTap(a.id) : undefined}>
+            <g key={`sign-${a.id}`} data-aisle={a.id} className={`aisle-label aisle-sign${a.guess ? ' guess' : ''}${chosen.has(a.id) ? ' selected' : ''}${changed.has(a.id) ? ' changed' : ''}${(onAisleTap || onAisleSignTap) ? ' tappable' : ''}`}
+              onClick={(onAisleSignTap ?? onAisleTap) ? () => (onAisleSignTap ?? onAisleTap)!(a.id) : undefined}>
               <rect className="sign-hit" x={r.x - 0.4} y={r.y - 0.4} width={r.w + 0.8} height={r.h + 0.8} />
               <rect className="sign" x={r.x} y={r.y} width={r.w} height={r.h} rx={0.4} />
               <text x={r.x + r.w / 2} y={r.y + r.h / 2} textAnchor="middle" dominantBaseline="central" fontSize={0.8}>{a.label}</text>
@@ -279,7 +283,6 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
           );
         })}
       </g>
-      {children}
     </svg>
   );
 });

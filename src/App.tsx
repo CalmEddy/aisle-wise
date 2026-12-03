@@ -29,7 +29,7 @@ import { Floor } from './core/floor';
 import { hasOldAisles, migrateToShelves } from './core/migrate';
 import { areaGeometryFits, areaHere, moveHere, nextLabel, pickUp, rekeyResized, smallAreaAt, step, turnPair, turnShelf, type BuildAction, type BuildChoice, type Direction, type ExtendCandidate, type SideOption } from './core/build';
 import { DEFAULT_BRUSH, paintStep, type Brush } from './core/brush';
-import { addAisle, clipAisles, numberWalkways, syncAisles, removeAisle, renameAisle, selectionIn, deleteAisles, moveAisles, moveShelf, turnAisles } from './core/aisles';
+import { addAisle, clipAisles, numberWalkways, syncAisles, removeAisle, renameAisle, selectionIn, deleteAisles, moveAisles, moveShelf, placeAisleEnd, placeShelfEnds, translatePieces, turnAisles, type RunEnd } from './core/aisles';
 import { addPurchases, purchasesFromCart, type Purchase } from './core/purchases';
 import { recordPick, startTrip, TRIP_GAP, unrecordPick, type Trip } from './core/trips';
 import { parseAmount } from './core/items';
@@ -46,7 +46,7 @@ import {
   addToMasterList, applyBothShare, applyListShare, applyStoreShare, decodeShare, shareFromHash, type Share, type SharedItem,
 } from './core/share';
 import type { Clue, GeoPoint, ItemUnit, Rect, SectionShape, ShelfReach } from './core/types';
-import { MAIN_LIST, type Area, type Category, type ListItem, type Orientation, type Place, type Point, type Product, type Shelf, type ShoppingList, type StoreLayout } from './core/types';
+import { MAIN_LIST, type AisleLabel, type Area, type Category, type ListItem, type Orientation, type Place, type Point, type Product, type Shelf, type ShoppingList, type StoreLayout } from './core/types';
 import {
   clearCart, cleanShopWith, combineLists, copyItem, defaultLists,
   itemsOn, listOf, moveItem, removeList, sameThing, setTripItemDone, shopTrip,
@@ -763,6 +763,27 @@ export default function App() {
   }
 
   /** Edits a shelf or area in the current store (build mode's edit panel). */
+  /** Drags one end of these shelves (a block moves together). False if any of them would hit something. */
+  function resizeEnds(shelves: Shelf[], end: RunEnd, delta: number): boolean {
+    const r = placeShelfEnds(layout, shelves, end, delta);
+    if (!r.ok) return false;
+    if (r.layout !== layout) replaceLayout(r.layout);
+    return true;
+  }
+  /** Drags one end of an aisle label that has no shelves. */
+  function resizeAisleEnd(aisle: AisleLabel, end: RunEnd, delta: number): boolean {
+    const r = placeAisleEnd(layout, aisle, end, delta);
+    if (!r.ok) return false;
+    if (r.layout !== layout) replaceLayout(r.layout);
+    return true;
+  }
+  /** Moves pieces from the positions captured when the drag started. */
+  function movePieces(pieces: { places: Place[]; aisles: AisleLabel[] }, dx: number, dy: number): boolean {
+    const r = translatePieces(layout, pieces, dx, dy);
+    if (!r.ok) return false;
+    if (r.layout !== layout) replaceLayout(r.layout);
+    return true;
+  }
   /** Changes a shelf or area. Moving or resizing a shelf keeps its aisles; returns false if it would land on something. */
   function updatePlace(placeId: string, patch: Partial<Place>): boolean {
     const place = layout.places.find((p) => p.id === placeId);
@@ -1693,7 +1714,7 @@ export default function App() {
     quickAdd,
     build: {
       pickUpHere, moveHereAndBuild, placeChosen, addShelves, addBlock, turnShelfHere, renamePlace, addAreaHere, stepTo, markHere,
-      startStore, clearSetup, updatePlace, stockPlaces, swapPlace, movePlaceOnto, deletePlace, snapshot: snapshotNow, addPlaceAt, addArea, addShortShelf, addSmallArea, markAt, brushStep, brushBack, aisles: aisleApi,
+      startStore, clearSetup, updatePlace, resizeEnds, resizeAisleEnd, movePieces, stockPlaces, swapPlace, movePlaceOnto, deletePlace, snapshot: snapshotNow, addPlaceAt, addArea, addShortShelf, addSmallArea, markAt, brushStep, brushBack, aisles: aisleApi,
       store: {
         layouts, renameStore, resizeStore, copyStore, deleteStore, setDetails: setStoreDetails, setLocation: setStoreLocation, deleteNow: deleteStoreNow, shareStore: () => openShare({ list: false, map: true }), resetDemo, isDemo: layout.id === demoLayout.id,
         gen: layout.gen, setGen, answers: products.filter((p) => p.clues?.[layout.id]).length, question: learned.question, answer: answerLayout, layoutHas, blocks: storeBlocks,

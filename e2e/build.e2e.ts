@@ -163,8 +163,8 @@ test('selecting an aisle selects its shelves; delete removes them', async ({ pag
   await expect(page.locator('.aisle-group-outline')).toHaveCount(1);
   const tools = page.getByRole('toolbar', { name: 'Change Aisle 1' });
   await expect(tools).toBeVisible();
-  // Palette: turn and delete (Sections is on the left toolbar).
-  await expect(tools.getByRole('button')).toHaveCount(2);
+  // Palette: turn, renumber, and delete (Sections is on the left toolbar).
+  await expect(tools.getByRole('button')).toHaveCount(3);
   await tools.getByRole('button', { name: 'Delete aisle and shelves' }).click();
   const l = await layout(page);
   expect(l.aisles).toHaveLength(0);
@@ -288,7 +288,7 @@ test('dragging a shelf away from its aisle widens the aisle; resize handle lengt
   l = await layout(page);
   expect(l.aisles.find((a: any) => a.id === 'A')).toMatchObject({ y: 5, h: 11 });
   // Length via the resize handle at the far end.
-  await page.locator('svg.map .resize-handle').click({ force: true });
+  await page.getByLabel('Resize shelf end').click({ force: true });
   await dragMap(page, [9, 15], [9, 16]);
   l = await layout(page);
   expect(l.places.find((p: any) => p.id === 'a1').length).toBeGreaterThanOrEqual(10);

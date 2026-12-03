@@ -38,4 +38,29 @@ describe('renumberSelection', () => {
     const next = renumberSelection(l, ['a1', 'a2', 'a3'], 'Aisle 1', { flip: true });
     expect(next.aisles!.map((a) => a.label)).toEqual(['Aisle 3', 'Aisle 2', 'Aisle 1']);
   });
+
+  it('rewrites shelf side labels from the aisle chips, in either direction', () => {
+    const side = (id: string, label: string, x: number): Shelf => ({
+      kind: 'shelf', id, label, orientation: 'vertical', x, y: 2, length: 8, categories: [],
+    });
+    const l: StoreLayout = {
+      id: 't', name: 'T', width: 30, height: 24,
+      entrance: { x: 2, y: 23 }, checkout: { x: 15, y: 23 },
+      places: [
+        side('l6', '6L', 3), side('r6', '6R', 6),
+        side('l4', '4L', 8), side('r4', '4R', 11),
+        side('frozen', 'Frozen', 14),
+      ],
+      aisles: [
+        { id: 'a6', label: 'Aisle 6', x: 4, y: 2, w: 2, h: 8 },
+        { id: 'a4', label: 'Aisle 4', x: 9, y: 2, w: 2, h: 8 },
+      ],
+    };
+    const next = renumberSelection(l, ['a6', 'a4'], 'Aisle 1');
+    expect(next.aisles!.map((a) => a.label)).toEqual(['Aisle 1', 'Aisle 2']);
+    expect(next.places.map((p) => p.label)).toEqual(['1L', '1R', '2L', '2R', 'Frozen']);
+    const back = renumberSelection(l, ['a6', 'a4'], 'Aisle 1', { flip: true });
+    expect(back.aisles!.map((a) => a.label)).toEqual(['Aisle 2', 'Aisle 1']);
+    expect(back.places.map((p) => p.label)).toEqual(['2L', '2R', '1L', '1R', 'Frozen']);
+  });
 });
