@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { chipChoices, choiceForCategory, type ChipChoice } from '../core/chips';
-import { sectionShapes, footprint, runsAlongX } from '../core/geometry';
+import { chipChoices, choiceForCategory, tempFor, type ChipChoice } from '../core/chips';
+import { exactKey, exactSpotAt, sectionShapes, footprint, runsAlongX } from '../core/geometry';
 import {
-  alongPlace, describeDrop, dropAt, moveSection, placesStocking, putOn, sectionIndexAt, spansOf, strandedOn, takeOff,
+  alongPlace, describeDrop, dropAt, moveSection, placesStocking, putOn, restockOffer, sectionIndexAt, spansOf, strandedOn, takeOff,
   type Drop, type Moved,
 } from '../core/stock';
-import { stocks, type ParentFn } from '../core/taxonomy';
+import { stocks, topOf, type ParentFn } from '../core/taxonomy';
 import type { Category, Place, Product, StoreLayout } from '../core/types';
 import { placeUnder, StoreMap, toGrid } from './StoreMap';
 import { CategoryPicker } from './CategoryPicker';
@@ -13,18 +13,37 @@ import { Icon } from './Icon';
 import { placeIdOf } from '../core/holdings';
 import { useMapZoom } from './useMapZoom';
 import { ZoomButtons } from './ZoomButtons';
+import { StockTour, STOCK_TOUR } from './StockTour';
 
-/** What is being carried: a category from the tray, or a section lifted off a shelf. */
-type Source = { kind: 'chip'; choice: ChipChoice } | { kind: 'section'; placeId: string; index: number };
-/** Where it would land. */
-type Target = { kind: 'place'; placeId: string; drop: Drop } | { kind: 'tray' };
+/** An item on a shopping list that can be dropped on a shelf (it has a master-list entry to save the place on). */
+export interface StockItem {
+  /** The master-list item's id (where the saved place goes). */
+  productId: string;
+  name: string;
+  /** Its kind (category id), when it has one. */
+  kind?: string;
+  /** Whether it has a place in this store already. */
+  placed: boolean;
+}
+
+/** What is being carried: a category or a list item from the tray, or a section lifted off a shelf. */
+type Source = { kind: 'chip'; choice: ChipChoice } | { kind: 'item'; item: StockItem } | { kind: 'section'; placeId: string; index: number };
+/** Where it would land: on a place (`at` is the map position, for an item's exact spot). */
+type Target = { kind: 'place'; placeId: string; drop: Drop; at: { x: number; y: number }; t: number } | { kind: 'tray' };
+
+/** What the tray offers. */
+type Tab = 'kinds' | 'items';
+const sourceKey = (s: Source | undefined) => (s?.kind === 'chip' ? s.choice.key : s?.kind === 'item' ? `item:${s.item.productId}` : undefined);
+
+/** The item a drop saved, to put on the shelf along with the shelf's change. */
+export interface DroppedItem { productId: string; key: string }
 
 /**
  * Stock the shelves, on the map. The categories wait in a tray under the map: drag one onto a shelf (onto a section
  * to take its place, between sections to add it), or tap one and then tap the shelf, over and over. Drag a section
  * to swap it with another or move it to another shelf; drop it back on the tray to take it off.
  */
-export function StockEditor({ layout, products, categories, looks, parent, start, onApply, onDone }: {
+export function StockEditor({ layout, products, categories, looks, parent, start, items, tour, onEditMap, onApply, onDone }: {
   /** The store as the app reads it (sections worked out from the items put there). */
   layout: StoreLayout;
   products: readonly Product[];
@@ -33,14 +52,23 @@ export function StockEditor({ layout, products, categories, looks, parent, start
   parent: ParentFn;
   /** A blank store starts with these chips (what's on the lists, or the most common), not all of them; More… finds the rest. */
   start?: { choices: ChipChoice[]; counts: ReadonlyMap<string, number> };
-  /** Changes places, and says what happened (for the Undo message) and which items lose their saved spot. */
-  onApply: (patches: Moved, note: string, forgetSpots: string[]) => void;
+  /** Items on the lists, to drop on shelves. */
+  items?: readonly StockItem[];
+  /** Show the first-use tour (it can always be opened again from the header). */
+  tour?: boolean;
+  /** Leaves for Edit map. */
+  onEditMap?: () => void;
+  /** Changes places, and says what happened (for the Undo message), which items lose their saved spot, and the item dropped (its place is saved). */
+  onApply: (patches: Moved, note: string, forgetSpots: string[], dropped?: DroppedItem) => void;
   onDone: () => void;
 }) {
   const nameOf = (id: string | undefined) => (id === undefined ? '' : categories.find((c) => c.id === id)?.name ?? 'Deleted category');
   const iconOf = (id: string) => looks.get(id)?.icon ?? categories.find((c) => c.id === id)?.icon;
   const choices = useMemo(() => start?.choices ?? chipChoices(categories, looks).filter((c) => c.categories.length > 0), [start, categories, looks]);
   const [more, setMore] = useState(false);
+  const [tab, setTab] = useState<Tab>('kinds');
+  /** The tour card's step (unset: closed). */
+  const [tourStep, setTourStep] = useState<number | undefined>(tour ? 0 : undefined);
   /** Tapped, waiting for a tap on the map. */
   const [picked, setPicked] = useState<Source>();
   /** Tapped on the map: the section whose card is open. */
@@ -63,35 +91,52 @@ export function StockEditor({ layout, products, categories, looks, parent, start
 
   const labelOf = (s: Source): string => {
     if (s.kind === 'chip') return s.choice.label;
+    if (s.kind === 'item') return s.item.name;
     const p = layout.places.find((x) => x.id === s.placeId);
     return nameOf(p?.categories[s.index]);
   };
   const iconFor = (s: Source): string | undefined => {
     if (s.kind === 'chip') return s.choice.icon;
+    if (s.kind === 'item') return s.item.kind ? iconOf(topOf(s.item.kind)) : undefined;
     const p = layout.places.find((x) => x.id === s.placeId);
     return p ? iconOf(p.categories[s.index]) : undefined;
   };
   const colorFor = (s: Source): string | undefined => {
     if (s.kind === 'chip') return s.choice.color;
+    if (s.kind === 'item') return s.item.kind ? looks.get(topOf(s.item.kind))?.color : undefined;
     const p = layout.places.find((x) => x.id === s.placeId);
     return p ? looks.get(p.categories[s.index])?.color : undefined;
   };
 
   /** The place under a screen point, and how far along it the point is. */
-  function placeAtPoint(x: number, y: number): { place: Place; t: number } | undefined {
+  function placeAtPoint(x: number, y: number): { place: Place; t: number; g: { x: number; y: number } } | undefined {
     const el = document.elementFromPoint(x, y);
     const svg = el?.closest('svg.map') as SVGSVGElement | null;
     if (!svg || svg !== svgRef.current) return undefined;
     const g = toGrid(svg, x, y);
     const place = placeUnder(layoutRef.current, g.x, g.y);
-    return place ? { place, t: alongPlace(place, g.x, g.y) } : undefined;
+    return place ? { place, t: alongPlace(place, g.x, g.y), g: { x: g.x, y: g.y } } : undefined;
   }
 
   /** What a screen point is over: a place and where on it, or the tray. */
   function targetAt(x: number, y: number): Target | undefined {
     if (document.elementFromPoint(x, y)?.closest('[data-stock-tray]')) return { kind: 'tray' };
     const at = placeAtPoint(x, y);
-    return at && { kind: 'place', placeId: at.place.id, drop: dropAt(at.place, at.t) };
+    return at && { kind: 'place', placeId: at.place.id, drop: dropAt(at.place, at.t), at: at.g, t: at.t };
+  }
+
+  /**
+   * What a drop of `source` means. While setting a store up, a kind or an item dropped on a section goes beside it
+   * (on the nearer side), so a shelf can hold several: there's nothing guessed to replace. Swapping is done by
+   * dragging a section onto another.
+   */
+  function targetFor(x: number, y: number, source: Source | undefined): Target | undefined {
+    const target = targetAt(x, y);
+    if (!start || !source || source.kind === 'section' || target?.kind !== 'place' || target.drop.kind !== 'replace') return target;
+    const place = layoutRef.current.places.find((p) => p.id === target.placeId);
+    const span = place && spansOf(place)[target.drop.index];
+    if (!span) return target;
+    return { ...target, drop: { kind: 'insert', index: target.t < (span.from + span.to) / 2 ? target.drop.index : target.drop.index + 1 } };
   }
 
   /** Puts what's carried down, and tells the app what changed. */
@@ -99,6 +144,21 @@ export function StockEditor({ layout, products, categories, looks, parent, start
     const l = layoutRef.current;
     const patches: Moved = {};
     let note = '';
+    if (source.kind === 'item') {
+      if (target.kind !== 'place') return;
+      const to = l.places.find((p) => p.id === target.placeId);
+      if (!to) return;
+      // The exact spot is saved; the shelf takes the item's kind if nothing on it stocks that.
+      const key = exactKey(to.id, exactSpotAt(to, target.at.x, target.at.y));
+      const kind = source.item.kind;
+      const offer = to.categories.length ? restockOffer(to, key, kind, parent) : undefined;
+      const patch = offer?.patch ?? (kind && !to.categories.length ? putOn(to, { kind: 'insert', index: 0 }, [kind], tempFor([kind])) : undefined);
+      if (patch) patches[to.id] = patch;
+      note = `${source.item.name} saved on ${to.label || 'the shelf'}${patch && kind ? `, with ${nameOf(kind)} added there` : ''}.`;
+      onApply(patches, note, [], { productId: source.item.productId, key });
+      setSel(undefined);
+      return;
+    }
     if (target.kind === 'tray') {
       if (source.kind !== 'section') return;
       const from = l.places.find((p) => p.id === source.placeId);
@@ -146,13 +206,13 @@ export function StockEditor({ layout, products, categories, looks, parent, start
   /** A tap that wasn't a drag: on a chip, pick it up; on the map, put what's picked down or open a section. */
   live.current.tap = (source, x, y) => {
     const picked = live.current.picked;
-    if (source?.kind === 'chip') {
-      const same = picked?.kind === 'chip' && picked.choice.key === source.choice.key;
+    if (source?.kind === 'chip' || source?.kind === 'item') {
+      const same = !!picked && sourceKey(picked) === sourceKey(source);
       setPicked(same ? undefined : source);
       setSel(undefined);
       return;
     }
-    const target = targetAt(x, y);
+    const target = targetFor(x, y, picked);
     if (target?.kind === 'place' && picked) { live.current.apply(picked, target); return; }
     if (target?.kind !== 'place') { setSel(undefined); if (picked?.kind === 'section') setPicked(undefined); return; }
     const at = placeAtPoint(x, y)!;
@@ -168,14 +228,14 @@ export function StockEditor({ layout, products, categories, looks, parent, start
       if (!p.dragging && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 8) return;
       if (!p.source) return;
       p.dragging = true;
-      setDrag({ source: p.source, x: e.clientX, y: e.clientY, over: targetAt(e.clientX, e.clientY) });
+      setDrag({ source: p.source, x: e.clientX, y: e.clientY, over: targetFor(e.clientX, e.clientY, p.source) });
     };
     const up = (e: PointerEvent) => {
       const p = press.current;
       if (!p || p.id !== e.pointerId) return;
       press.current = null;
       if (p.dragging) {
-        const target = targetAt(e.clientX, e.clientY);
+        const target = targetFor(e.clientX, e.clientY, p.source);
         setDrag(undefined);
         if (target && p.source) live.current.apply(p.source, target);
         return;
@@ -209,10 +269,11 @@ export function StockEditor({ layout, products, categories, looks, parent, start
   // What the map shows while carrying or choosing.
   const carrying = drag?.source ?? picked;
   const holders = useMemo(() => {
-    if (carrying?.kind !== 'chip') return [] as { place: Place; rect: { x: number; y: number; w: number; h: number } }[];
+    const kinds = carrying?.kind === 'chip' ? carrying.choice.categories : carrying?.kind === 'item' && carrying.item.kind ? [carrying.item.kind] : undefined;
+    if (!kinds) return [] as { place: Place; rect: { x: number; y: number; w: number; h: number } }[];
     const out: { place: Place; rect: { x: number; y: number; w: number; h: number } }[] = [];
     for (const place of layout.places) {
-      for (const s of sectionShapes(place)) if (stocks(carrying.choice.categories, s.categoryId, parent)) out.push({ place, rect: s.rect });
+      for (const s of sectionShapes(place)) if (stocks(kinds, s.categoryId, parent)) out.push({ place, rect: s.rect });
     }
     return out;
   }, [carrying, layout, parent]);
@@ -222,14 +283,16 @@ export function StockEditor({ layout, products, categories, looks, parent, start
   const hint = drag
     ? drag.over?.kind === 'tray'
       ? (drag.source.kind === 'section' ? `Let go to take ${labelOf(drag.source)} off.` : 'Drop it on a shelf.')
+      : overPlace && over && drag.source.kind === 'item'
+        ? `Let go to save ${labelOf(drag.source)} here${overPlace.label ? ` · ${overPlace.label}` : ''}.`
       : overPlace && over
         ? `${describeDrop(overPlace, over.drop, nameOf, labelOf(drag.source))}${overPlace.label ? ` · ${overPlace.label}` : ''}`
         : 'Drop it on a shelf or area.'
-    : picked?.kind === 'chip'
+    : picked?.kind === 'chip' || picked?.kind === 'item'
       ? `Tap a shelf to put ${labelOf(picked)} there. Tap it again to stop.`
       : picked?.kind === 'section'
         ? `Tap where ${labelOf(picked)} should go: on a section to swap, between sections to move it.`
-        : 'Drag a category onto a shelf, or tap one and then tap the shelf. Tap a section to change it. Pinch or use + to zoom.';
+        : 'Drag a category onto a shelf, or tap one and then tap the shelf. Tap a section to change it or take it off. Pinch or use + to zoom.';
 
   const selPlace = sel && layout.places.find((p) => p.id === sel.placeId);
   const selCat = selPlace && sel.index >= 0 ? selPlace.categories[sel.index] : undefined;
@@ -238,7 +301,7 @@ export function StockEditor({ layout, products, categories, looks, parent, start
     : 0;
   const nudge = (d: number) => {
     if (!selPlace || sel === undefined) return;
-    live.current.apply({ kind: 'section', placeId: selPlace.id, index: sel.index }, { kind: 'place', placeId: selPlace.id, drop: { kind: 'replace', index: sel.index + d } });
+    live.current.apply({ kind: 'section', placeId: selPlace.id, index: sel.index }, { kind: 'place', placeId: selPlace.id, drop: { kind: 'replace', index: sel.index + d }, at: { x: 0, y: 0 }, t: 0 });
   };
 
   const chip = (c: ChipChoice) => {
@@ -256,13 +319,35 @@ export function StockEditor({ layout, products, categories, looks, parent, start
     );
   };
 
+  const itemChip = (it: StockItem) => {
+    const on = picked?.kind === 'item' && picked.item.productId === it.productId;
+    const color = it.kind ? looks.get(topOf(it.kind))?.color : undefined;
+    return (
+      <button key={it.productId} type="button" data-chip={`item:${it.productId}`}
+        className={`cat-chip-btn stock-chip${on ? ' active' : ''}${it.placed ? '' : ' unplaced'}${drag?.source.kind === 'item' && drag.source.item.productId === it.productId ? ' dragging' : ''}`}
+        style={color ? ({ '--cat': color } as React.CSSProperties) : undefined}
+        aria-pressed={on}
+        aria-label={`${it.name}${it.placed ? ', has a place' : ', no place yet'}`}
+        onPointerDown={(e) => begin({ kind: 'item', item: it }, e)}>
+        <span aria-hidden="true">{it.kind ? iconOf(topOf(it.kind)) : ''}</span> {it.name}
+      </button>
+    );
+  };
+  /** The part of the screen the tour is talking about. */
+  const focus = tourStep === undefined ? undefined : STOCK_TOUR[tourStep]?.focus;
+  const showItems = tab === 'items' && !!items?.length;
+
   return (
     <section className="card stock-editor" aria-label="Stock the shelves">
       <div className="fix-head">
         <h3>Stock the shelves</h3>
+        {tourStep === undefined && <button type="button" className="link" onClick={() => setTourStep(0)}>Tour</button>}
         <button type="button" className="btn primary" onClick={onDone}>Done</button>
       </div>
-      <div className="map-wrap shop-map store-preview stock-map" {...zoom.handlers}>
+      {tourStep !== undefined && (
+        <StockTour step={tourStep} onStep={setTourStep} onClose={() => setTourStep(undefined)} onEditMap={onEditMap} />
+      )}
+      <div className={`map-wrap shop-map store-preview stock-map${focus === 'map' ? ' tour-focus' : ''}`} {...zoom.handlers}>
         <StoreMap
           ref={svgRef}
           layout={layout}
@@ -278,7 +363,7 @@ export function StockEditor({ layout, products, categories, looks, parent, start
               const r = sectionShapes(selPlace)[sel.index].rect;
               return <rect className="stock-sel" x={r.x - 0.1} y={r.y - 0.1} width={r.w + 0.2} height={r.h + 0.2} rx={0.35} />;
             })()}
-            {overPlace && over && <DropMark place={overPlace} drop={over.drop} />}
+            {overPlace && over && drag?.source.kind !== 'item' && <DropMark place={overPlace} drop={over.drop} />}
           </g>
         </StoreMap>
         <ZoomButtons scale={zoom.scale} onIn={() => zoom.zoomIn()} onOut={zoom.zoomOut} onFit={zoom.fit} />
@@ -310,12 +395,18 @@ export function StockEditor({ layout, products, categories, looks, parent, start
           )}
         </div>
       )}
-      <div className={`stock-tray${drag?.source.kind === 'section' && drag.over?.kind === 'tray' ? ' drop-off' : ''}`} data-stock-tray="" role="group" aria-label="Categories">
+      <div className={`stock-tray${focus === 'tray' ? ' tour-focus' : ''}${drag?.source.kind === 'section' && drag.over?.kind === 'tray' ? ' drop-off' : ''}`} data-stock-tray="" role="group" aria-label="Categories">
+        {!!items?.length && (
+          <div className="chips stock-tabs" role="group" aria-label="What to place">
+            <button type="button" className={`chip${!showItems ? ' active' : ''}`} aria-pressed={!showItems} onClick={() => setTab('kinds')}>Kinds</button>
+            <button type="button" className={`chip${showItems ? ' active' : ''}`} aria-pressed={showItems} onClick={() => setTab('items')}>Your list · {items.length}</button>
+          </div>
+        )}
         <div className="chips wrap">
-          {choices.map(chip)}
-          <button type="button" className="cat-chip-btn more" aria-expanded={more} onClick={() => setMore((m) => !m)}>More…</button>
+          {showItems ? items!.map(itemChip) : choices.map(chip)}
+          {!showItems && <button type="button" className="cat-chip-btn more" aria-expanded={more} onClick={() => setMore((m) => !m)}>More…</button>}
         </div>
-        {more && (
+        {more && !showItems && (
           <CategoryPicker
             categories={categories}
             onPick={(id) => {
@@ -331,7 +422,7 @@ export function StockEditor({ layout, products, categories, looks, parent, start
         )}
         <p className="muted small stock-legend">
           {start ? (start.counts.size ? 'These are the kinds of things on your lists, with how many of each. ' : 'These are the most common kinds. ') : ''}
-          Dashed chips aren’t on the map yet. Pick one up to see where it is now.
+          {showItems ? 'Dashed items have no place here yet. Drop one on the exact spot where it is.' : 'Dashed chips aren’t on the map yet. Pick one up to see where it is now.'}
         </p>
       </div>
       {drag && (
