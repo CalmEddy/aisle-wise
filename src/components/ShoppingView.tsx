@@ -29,7 +29,7 @@ import { BRUSH_LENGTH, DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, typ
 import { isAisleFloor, nextAisleLabel, type RunEnd } from '../core/aisles';
 import { shopTarget, shopTools, type ShopHit, type ShopToolId } from '../core/shopTools';
 import { PlacePanel, clamp } from './PlacePanel';
-import { StockEditor } from './StockEditor';
+import { StockEditor, type StockItem } from './StockEditor';
 import { SectionEditor, type EditorItem } from './SectionEditor';
 import { SetupChecklist } from './SetupChecklist';
 import { StoreCard } from './StoreCard';
@@ -318,9 +318,25 @@ export function ShoppingView(props: Props) {
   }, [layout.gen?.blank, items, catalog, props.looks]);
   // A new blank store opens Stock shelves once the door is set.
   const stockFirst = role === 'stores' && !layout.gen?.setup && !!layout.gen?.stockFirst;
+  /** Stock shelves was opened by the new store's setup: it comes with the tour. */
+  const [stockTour, setStockTour] = useState(false);
+  /** Items on the lists (any list) that can be dropped on a shelf: those with a master-list entry, once each. */
+  const stockItems = useMemo((): StockItem[] => {
+    const seen = new Set<string>();
+    const out: StockItem[] = [];
+    for (const i of items) {
+      if (i.done) continue;
+      const p = productFor(i, catalog);
+      if (!p || seen.has(p.id)) continue;
+      seen.add(p.id);
+      out.push({ productId: p.id, name: i.name, kind: p.categoryId, placed: !!p.locations?.[layout.id] });
+    }
+    return out;
+  }, [items, catalog, layout.id]);
   useEffect(() => {
     if (!stockFirst) return;
     setStocking(true);
+    setStockTour(true);
     props.build.store.setGen({ stockFirst: undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stockFirst]);
@@ -2474,11 +2490,16 @@ export function ShoppingView(props: Props) {
               looks={props.looks}
               parent={catalog.parentFn}
               start={startChipsHere}
-              onApply={(patches, note, forgetSpots) => {
+              items={stockItems}
+              tour={stockTour}
+              onEditMap={() => { setStocking(false); setStockTour(false); props.setDisplay((d) => ({ ...d, buildMode: true })); }}
+              onApply={(patches, note, forgetSpots, dropped) => {
+                // The snapshot is taken first, so Undo takes back the shelf and the item's place together.
                 const snapshot = props.build.stockPlaces(patches as Record<string, Partial<Place>>, forgetSpots);
+                if (dropped) props.setProductLocation(dropped.productId, dropped.key);
                 setToast({ snapshot, added: [], mode: 'list', note });
               }}
-              onDone={() => setStocking(false)}
+              onDone={() => { setStocking(false); setStockTour(false); }}
             />
           ) : (
             <>

@@ -2018,3 +2018,9 @@ details[open] > summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .sec-ed-dchip.found { animation: none; } }
 .cat-options .cat-group { padding: 6px 12px 2px; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.68rem; }
 .cat-options .cat-item { padding-left: 20px; }
+
+/* Stocking tour: what the current step is about, and the tray's Kinds / Your list switch */
+.tour-focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+.stock-tabs { margin-bottom: 6px; }
+.stock-tour .tour-nav { display: flex; gap: 6px; }
+.stock-editor .fix-head h3 { flex: 1; }
