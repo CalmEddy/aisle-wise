@@ -1,10 +1,10 @@
 import type { Step, StepId } from '../core/checklist';
 
 const ACTION: Record<StepId, string> = {
-  door: 'Set the door',
-  aisles: 'Draw aisles',
+  door: 'Door',
+  aisles: 'Aisle brush',
   numbers: 'Number them',
-  stocked: 'Stock them',
+  stocked: 'Sections',
 };
 
 /**
@@ -26,10 +26,17 @@ export function SetupChecklist({ steps, onShow, onAct }: {
         {steps.map((s) => (
           <li key={s.id} className={`${s.done ? 'is-done' : ''}${s.blocked ? ' blocked' : ''}`}>
             <span className="check" role="img" aria-label={s.done ? 'Done' : 'Not done'}>{s.done ? '✓' : ''}</span>
-            <div className="what">
-              <b>{s.label}</b>
-              <span className="muted small">{s.text}</span>
-            </div>
+            {!s.done && !s.blocked ? (
+              <button type="button" className="what" onClick={() => onAct(s)}>
+                <b>{s.label}</b>
+                <span className="muted small">{s.text}</span>
+              </button>
+            ) : (
+              <div className="what">
+                <b>{s.label}</b>
+                <span className="muted small">{s.text}</span>
+              </div>
+            )}
             {!s.done && !s.blocked && (
               <div className="acts">
                 {s.show && <button type="button" className="btn" onClick={() => onShow(s)}>Show me</button>}

@@ -129,7 +129,10 @@ test('the map palette turns an aisle with its shelves, and the tools are named',
   await expect(page.getByRole('button', { name: 'Tools', exact: true })).toContainText('Edit');
   await page.locator('.build-map').click({ position: { x: 28, y: 140 }, delay: 600 });
   const menu = page.getByRole('menu', { name: 'Build tools' });
-  await expect(menu.getByRole('button')).toContainText(['Edit', 'Select many', 'Sections', 'Aisle brush', 'Shelf block', 'Cut aisles', 'Area', 'Entrance', 'Checkout', 'Map settings']);
+  await expect(menu.getByRole('button')).toContainText(['Aisle brush', 'Shelf block', 'Area', 'Cut aisles', 'Edit', 'Select many', 'Sections', 'Entrance', 'Checkout', 'Map settings']);
+  await expect(menu.getByText('Draw', { exact: true })).toBeVisible();
+  await expect(menu.getByText('Change', { exact: true })).toBeVisible();
+  await expect(menu.getByText('Store', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await page.locator('svg.map .aisle-sign text').first().click({ force: true });
@@ -529,6 +532,7 @@ test('Sections: tap a category, then the strip, to say what is on a shelf; cold 
   await enterBuildMode(page);
   await page.locator('svg.map g.place.shelf').nth(3).click({ force: true });
   await openSections(page);
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Categories' }).click();
   const snacks = () => layout(page).then((l) => l.places.filter((p: any) => p.kind === 'shelf' && p.categories.includes('snacks')).length);
   const had = await snacks();
   await page.locator('[data-src="cat:snacks"]').click();
@@ -641,4 +645,31 @@ test('"+" at the end of an aisle carries it on past a cross aisle: same aisle, s
   expect(l.places.filter((p: any) => p.kind === 'shelf').map((p: any) => [p.x, p.y, p.label]).sort((a: any[], b: any[]) => a[0] - b[0] || a[1] - b[1])).toEqual([[10, 8, '1L'], [10, 20, '1L'], [13, 8, '1R'], [13, 20, '1R']]);
   expect(l.aisles).toHaveLength(1);
   expect(l.aisles[0]).toMatchObject({ label: 'Aisle 1', x: 11, w: 2, y: 8, h: 22 });
+});
+
+test('a short corner drag grows an area by about one square', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await fresh(page, threeAisles());
+  await enterBuildMode(page);
+  await pickTool(page, 'Area');
+  await dragMap(page, [24, 6], [26, 8]);
+  const box = () => page.locator('.map-block-outline').evaluate((el) => ({
+    x: Number(el.getAttribute('x')),
+    y: Number(el.getAttribute('y')),
+    w: Number(el.getAttribute('width')),
+    h: Number(el.getAttribute('height')),
+  }));
+  const before = await box();
+  expect(before.w).toBeLessThan(8);
+  expect(before.h).toBeLessThan(8);
+  const se: [number, number] = [before.x + before.w - 1, before.y + before.h - 1];
+  await dragMap(page, se, [se[0] + 1, se[1] + 1]);
+  const after = await box();
+  expect(after.w).toBeGreaterThanOrEqual(before.w);
+  expect(after.w).toBeLessThanOrEqual(before.w + 2);
+  expect(after.h).toBeGreaterThanOrEqual(before.h);
+  expect(after.h).toBeLessThanOrEqual(before.h + 2);
+  expect(after.w).toBeLessThan(20);
+  expect(after.h).toBeLessThan(20);
+  ok();
 });

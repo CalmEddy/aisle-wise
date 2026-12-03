@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { nextBlockStart, sequenceLabels } from '../core/labels';
 import { blockOrientation, fillBlock } from '../core/rows';
 import type { Category, Orientation, Point, Rect, Shelf, StoreLayout } from '../core/types';
-import { toGrid } from './StoreMap';
+import { squaresTraveled, toGrid } from './screenGrid';
 import { Icon } from './Icon';
 
 /** Squares from one corner to another, inclusive (may extend past the store). */
@@ -133,19 +133,38 @@ export function ShelfBlockPanel({ rect, shelves, orientation, setOrientation, do
 type Gesture =
   | { kind: 'draw'; anchor: Point }
   | { kind: 'move'; origin: Point; startRect: Rect }
-  | { kind: 'resize'; corner: BlockCorner; fixed: Point };
+  | { kind: 'resize'; corner: BlockCorner; fixed: Point; origin: Point; startRect: Rect };
+
+const clampCell = (n: number, max: number) => Math.max(0, Math.min(max - 1, n));
 
 /**
  * Shared draft rectangle: draw once, then drag inside to move and corners to
  * resize (opposite corner stays fixed). Used by shelf blocks and areas.
+ * A corner moves by the whole squares the finger has traveled since it went
+ * down, clamped to the store, so a twitch does not jump the rectangle.
  */
-export function useRectDraft(onNewDraw?: () => void) {
+export function useRectDraft(onNewDraw?: () => void, bounds?: { width: number; height: number }) {
   const [rect, setRect] = useState<Rect>();
   const gesture = useRef<Gesture>();
+  const boundsRef = useRef(bounds);
+  boundsRef.current = bounds;
 
+  const raw = (e: React.PointerEvent): Point => toGrid(e.currentTarget as SVGElement, e.clientX, e.clientY);
   const cell = (e: React.PointerEvent<SVGSVGElement>): Point => {
-    const p = toGrid(e.currentTarget, e.clientX, e.clientY);
+    const p = raw(e);
     return { x: Math.floor(p.x), y: Math.floor(p.y) };
+  };
+  const resizeTo = (g: Extract<Gesture, { kind: 'resize' }>, e: React.PointerEvent) => {
+    const p = raw(e);
+    const dx = squaresTraveled(p.x - g.origin.x);
+    const dy = squaresTraveled(p.y - g.origin.y);
+    const start = cornerPoint(g.startRect, g.corner);
+    const limit = boundsRef.current;
+    const moved = {
+      x: limit ? clampCell(start.x + dx, limit.width) : start.x + dx,
+      y: limit ? clampCell(start.y + dy, limit.height) : start.y + dy,
+    };
+    setRect(rectBetween(g.fixed, moved));
   };
 
   const hitCorner = (r: Rect, p: Point): BlockCorner | undefined => {
@@ -174,7 +193,8 @@ export function useRectDraft(onNewDraw?: () => void) {
       const el = e.currentTarget as SVGElement;
       const svg = el.ownerSVGElement ?? el;
       svg.setPointerCapture?.(e.pointerId);
-      gesture.current = { kind: 'resize', corner, fixed: cornerPoint(rect, opposite(corner)) };
+      const p = toGrid(svg, e.clientX, e.clientY);
+      gesture.current = { kind: 'resize', corner, fixed: cornerPoint(rect, opposite(corner)), origin: p, startRect: rect };
     },
     svgHandlers: {
       onPointerDown: (e: React.PointerEvent<SVGSVGElement>) => {
@@ -183,7 +203,7 @@ export function useRectDraft(onNewDraw?: () => void) {
         if (rect) {
           const corner = hitCorner(rect, c);
           if (corner) {
-            gesture.current = { kind: 'resize', corner, fixed: cornerPoint(rect, opposite(corner)) };
+            gesture.current = { kind: 'resize', corner, fixed: cornerPoint(rect, opposite(corner)), origin: raw(e), startRect: rect };
             return;
           }
           if (containsCell(rect, c)) {
@@ -209,7 +229,7 @@ export function useRectDraft(onNewDraw?: () => void) {
           setRect({ ...g.startRect, x: g.startRect.x + dx, y: g.startRect.y + dy });
           return;
         }
-        setRect(rectBetween(g.fixed, c));
+        resizeTo(g, e);
       },
       onPointerUp: () => { gesture.current = undefined; },
       onPointerCancel: () => { gesture.current = undefined; },
@@ -232,7 +252,7 @@ export function useShelfBlock(layout: StoreLayout, double: boolean, lane: number
     setChosen(undefined);
     setStartIndex(0);
     setFlip(false);
-  });
+  }, { width: layout.width, height: layout.height });
   const rect = draft.rect;
   const effectiveStart = startTouched ? startLabel : defaultStart;
   const orientation = chosen ?? (rect ? blockOrientation(rect) : 'vertical');
@@ -278,8 +298,8 @@ export function useShelfBlock(layout: StoreLayout, double: boolean, lane: number
 }
 
 /** Area tool: same draft gestures as a shelf block; the rect is the area. */
-export function useAreaDraft() {
-  const draft = useRectDraft();
+export function useAreaDraft(bounds?: { width: number; height: number }) {
+  const draft = useRectDraft(undefined, bounds);
   const [label, setLabel] = useState('');
   /** The chip tapped under "What is it?" (what it stocks and whether it's cold come with it). */
   const [choice, setChoice] = useState<ChipChoice>();

@@ -42,7 +42,7 @@ describe('setup checklist', () => {
 
   it('shelves with nothing on them are listed until each says what is on it', () => {
     const l = store([v('a', 3, ['produce']), v('b', 6), v('c', 9)]);
-    expect(get(l, 'stocked')).toMatchObject({ done: false, text: '2 shelves or area still empty.' });
+    expect(get(l, 'stocked')).toMatchObject({ done: false, text: '2 shelves or area still empty. Open Sections on the first one.' });
     expect(get(l, 'stocked').show?.places).toEqual(['b', 'c']);
     expect(get(store([v('a', 3, ['produce']), v('b', 6, ['snacks'])]), 'stocked').done).toBe(true);
   });

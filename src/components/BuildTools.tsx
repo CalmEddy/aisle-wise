@@ -28,6 +28,13 @@ export const TOOLS: { id: BuildTool; iconName: IconName; label: string; short: s
   { id: 'map', iconName: 'sliders-horizontal', label: 'Map settings', short: 'Map', hint: 'The map’s size, numbering, walls and how it learns from trips.' },
 ];
 
+/** Draw, then change what's there, then the store itself. */
+const TOOL_GROUPS: { label: string; ids: BuildTool[] }[] = [
+  { label: 'Draw', ids: ['brush', 'block', 'area', 'cut'] },
+  { label: 'Change', ids: ['walk', 'select', 'sections'] },
+  { label: 'Store', ids: ['entrance', 'checkout', 'map'] },
+];
+
 /** Every build tool, opened by a long press on the map or the tool button in the top bar. */
 export function ToolMenu({ tool, setTool, onClose, style }: {
   tool: BuildTool;
@@ -35,14 +42,23 @@ export function ToolMenu({ tool, setTool, onClose, style }: {
   onClose: () => void;
   style?: CSSProperties;
 }) {
+  const byId = new Map(TOOLS.map((t) => [t.id, t]));
   return (
     <div className="tool-menu" role="menu" aria-label="Build tools" style={style}>
-      {TOOLS.map((t) => (
-        <button key={t.id} type="button" className={tool === t.id ? 'active' : ''} aria-pressed={tool === t.id}
-          aria-label={t.label} onClick={() => { setTool(t.id); onClose(); }}>
-          <Icon name={t.iconName} size="1.25rem" />
-          <span>{t.label}</span>
-        </button>
+      {TOOL_GROUPS.map((group) => (
+        <div key={group.label} className="tool-menu-group" role="group" aria-label={group.label}>
+          <p className="tool-menu-label">{group.label}</p>
+          {group.ids.map((id) => {
+            const t = byId.get(id)!;
+            return (
+              <button key={t.id} type="button" className={tool === t.id ? 'active' : ''} aria-pressed={tool === t.id}
+                aria-label={t.label} onClick={() => { setTool(t.id); onClose(); }}>
+                <Icon name={t.iconName} size="1.25rem" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
       ))}
     </div>
   );

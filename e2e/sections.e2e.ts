@@ -45,6 +45,8 @@ async function openEditor(page: Page) {
   await tapMap(page, 12, 13);
   await pickTool(page, 'Sections');
   await expect(page.locator('.sec-ed')).toBeVisible();
+  await expect(page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true');
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Categories' }).click();
 }
 
 test('section editor: the aisle side as sections; Left/Right toggle; categories dragged between sections', async ({ page }) => {
@@ -96,6 +98,14 @@ test('section editor: list items go on any section, make a section when dropped 
   // Nothing was checked off.
   const items = await saved<any[]>(page, 'items');
   expect(items.every((i) => i.done === false)).toBe(true);
+
+  // Saved items opens a scrollable list of what is on this shelf.
+  await page.getByRole('button', { name: 'Saved items' }).click();
+  const savedList = page.getByRole('dialog', { name: 'Saved items' });
+  await expect(savedList).toContainText('Whole milk');
+  await expect(savedList).toContainText('Pork chops');
+  await savedList.getByRole('button', { name: 'Close' }).click();
+  await expect(savedList).toHaveCount(0);
   ok();
 });
 
@@ -124,7 +134,7 @@ test('section editor list: search stays at the top; items whose kind is on this 
   await expect(page.locator('.sec-ed-grab b')).toHaveCount(2);
 });
 
-test('setup checklist: door, aisles drawn, aisles numbered (Show me, Number them, Undo), shelves stocked (Stock them)', async ({ page }) => {
+test('setup checklist: door, aisles drawn, aisles numbered (Show me, Number them, Undo), shelves stocked (Sections)', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page, {
     layouts: [{
@@ -158,8 +168,8 @@ test('setup checklist: door, aisles drawn, aisles numbered (Show me, Number them
   await page.getByRole('region', { name: 'Set up your store' }).getByRole('button', { name: 'Number them' }).click();
   await expect(page.getByRole('region', { name: 'Set up your store' })).toContainText('3 of 4');
 
-  // Stock them opens the Section Editor on the first empty shelf.
-  await page.getByRole('region', { name: 'Set up your store' }).getByRole('button', { name: 'Stock them' }).click();
+  // Sections opens the Section Editor on the first empty shelf.
+  await page.getByRole('region', { name: 'Set up your store' }).getByRole('button', { name: 'Sections', exact: true }).click();
   await expect(page.locator('.sec-ed')).toBeVisible();
   ok();
 });

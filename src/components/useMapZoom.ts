@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from 'react';
 import type { Rect } from '../core/types';
+import { EDITOR_PAD, anchoredCenter, toGrid, unitsPerPixel } from './screenGrid';
 
 export const MAX_ZOOM = 8;
 
@@ -33,24 +34,28 @@ export function useMapZoom(svgRef: RefObject<SVGSVGElement>, width: number, heig
     const h = height / scale;
     return { scale, cx: Math.max(w / 2, Math.min(width - w / 2, v.cx)), cy: Math.max(h / 2, Math.min(height - h / 2, v.cy)) };
   };
-  /** Grid squares per screen pixel at a zoom level (the map fits its box, keeping its shape). */
+  /** Grid squares per screen pixel, including the half-square viewBox pad. */
   const perPx = (scale: number) => {
     const box = svgRef.current?.getBoundingClientRect();
     if (!box || !box.width || !box.height) return 0;
-    return Math.max(width / scale / box.width, height / scale / box.height);
+    return unitsPerPixel(scale, width, height, box.width, box.height, EDITOR_PAD);
   };
   // The map is drawn centred across and resting on the bottom edge of its box (the front of the store at the bottom).
-  /** The grid point under a screen point, in the current view. */
-  const gridAt = (sx: number, sy: number, v: View) => {
-    const box = svgRef.current!.getBoundingClientRect();
-    const k = perPx(v.scale);
-    return { x: v.cx + (sx - (box.left + box.width / 2)) * k, y: v.cy + height / v.scale / 2 + (sy - box.bottom) * k };
+  /** The grid point under a screen point, from the svg's viewBox (same math as drawing and resizing). */
+  const gridAt = (sx: number, sy: number, _v: View) => {
+    const svg = svgRef.current;
+    if (!svg) return { x: width / 2, y: height / 2 };
+    return toGrid(svg, sx, sy);
   };
   /** The view at `scale` that keeps grid point `anchor` under screen point (sx, sy). */
   const anchored = (anchor: { x: number; y: number }, sx: number, sy: number, scale: number): View => {
-    const box = svgRef.current!.getBoundingClientRect();
-    const k = perPx(scale);
-    return clampView({ scale, cx: anchor.x - (sx - (box.left + box.width / 2)) * k, cy: anchor.y - height / scale / 2 - (sy - box.bottom) * k });
+    const r = svgRef.current!.getBoundingClientRect();
+    const { cx, cy } = anchoredCenter({
+      anchor, sx, sy, scale, width, height,
+      box: { left: r.left, top: r.top, width: r.width, height: r.height },
+      pad: EDITOR_PAD,
+    });
+    return clampView({ scale, cx, cy });
   };
   const two = () => {
     const [a, b] = [...pointers.current.values()];
