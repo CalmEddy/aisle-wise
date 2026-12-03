@@ -58,6 +58,15 @@ it (with **Undo** / **Change**); when it isn’t sure it asks “Where was it?�
 Answers redraw the map (`src/core/generate.ts`). Door and shelf-length
 guesses apply quietly at the end of a trip.
 
+### Starting with empty shelves
+
+When you add a store you choose how its shelves start. **Empty shelves** (the default once you
+have anything on a list) draws the aisles and an empty run of shelving on each outer wall, with
+none of the layout's guessed categories. Once you've set the door, **Stock shelves** opens by
+itself with chips for the kinds of things on *all* your lists, most first, each with its item
+count (**More…** finds any other). With no list yet it offers the six most common kinds.
+**Typical aisles** is the older start, with the layout's guesses drawn dashed.
+
 ### Stocking the shelves on the map
 
 **Stores → Stock shelves** is for correcting the guess without opening any editor.

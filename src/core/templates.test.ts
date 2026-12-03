@@ -78,3 +78,29 @@ describe('the default store maps', () => {
     for (const c of low) expect(l.places.some((p) => p.categories.includes(c)), c).toBe(false);
   });
 });
+
+describe('a store that starts blank', () => {
+  it('has the layout but none of the template’s guessed categories', () => {
+    for (const t of STORE_TEMPLATES) {
+      const guessed = storeFromTemplate('A', t.id, undefined, {});
+      const blank = storeFromTemplate('A', t.id, undefined, { blank: true });
+      expect(blank.gen).toMatchObject({ blank: true, stockFirst: true, template: t.id });
+      expect(guessed.gen?.blank).toBeUndefined();
+      expect(blank.places.flatMap((p) => p.categories), t.id).toEqual([]);
+      expect(blank.aisles?.length, t.id).toBe(guessed.aisles?.length);
+    }
+  });
+
+  it('has an empty run of shelving on each outer wall to stock', () => {
+    const blank = storeFromTemplate('A', 'conventional', undefined, { blank: true });
+    expect(blank.places.filter((p) => /^g-wall-(left|back|right)-shelf$/.test(p.id))).toHaveLength(3);
+    expect(blank.places.some((p) => /^g-dept-/.test(p.id))).toBe(false);
+  });
+
+  it('stays blank as it is regenerated', () => {
+    const blank = storeFromTemplate('A', 'conventional', undefined, { blank: true });
+    const again = regenerate(blank, storeModel(blank, []));
+    expect(again.places.flatMap((p) => p.categories)).toEqual([]);
+    expect(templateKinds(blank, []).size).toBe(0);
+  });
+});

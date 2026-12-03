@@ -55,6 +55,8 @@ Replace StoreSheet → TemplatePicker → setup card with one `SetupWizard` (ful
 4. **Landmarks** (optional): chips Produce, Bakery, Deli, Meat, Dairy, Frozen, Checkout. Drag/tap onto the map. Reuse `placementOptions` ghost spots; chips are the front end of `PlacementCard`, not a new system.
 5. **Start shopping**: map shown with dashed "approximate" parts.
 
+Note: a store created with **Empty shelves** (`gen.blank`, the default when there is a list) skips every seed, so the pre-fill below applies only to the **Typical aisles** start.
+
 Pre-fill aisles (makes the map useful on day one): add or raise seeds for the common aisle categories (cereal, canned, pasta, snacks, baking, drinks, household) in `storeTemplates.ts`. Render low-confidence seeds as **assumed** (dashed, via Phase 1) instead of dropping them below `PIN_CONFIDENCE`. Keep the confidence value for sorting, and show assumed aisle labels as "Aisle 4 · Cereal?".
 
 Also: location permission is requested only from **Remember this location**, with a one-line reason.

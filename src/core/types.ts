@@ -138,6 +138,13 @@ export interface GeneratedMap extends Arrangement {
   /** Aisles to draw at least (1 to this), as the shopper set it when choosing the template. */
   aisleCount?: number;
   /**
+   * Started without the template's guessed categories: the aisles and the outer walls are drawn empty, and the
+   * shopper says what goes where (Stock shelves).
+   */
+  blank?: boolean;
+  /** A blank store whose shelves haven't been offered for stocking yet: Stock shelves opens once, after the door. */
+  stockFirst?: boolean;
+  /**
    * Where the map had each changed part when the shopper changed it. When the map is rebuilt and the part's place
    * moves (an aisle added beside it, the store grows), the changed part moves by as much, keeping the changes.
    */

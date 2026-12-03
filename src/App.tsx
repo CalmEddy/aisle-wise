@@ -22,7 +22,7 @@ import { withHoldings } from './core/holdings';
 import { moveOnto, swapAlong } from './core/swap';
 import { endKey, extended, extensionsDue, withReach, type Extension } from './core/extend';
 import { buildHere, hereOptions, type HereOption } from './core/here';
-import { storeFromTemplate, storeModel } from './core/templates';
+import { storeFromTemplate, storeModel, type FromTemplateOpts } from './core/templates';
 import { defaultDisplay, type Display, type SectionLook } from './display';
 import { demoLayout } from './core/demoLayout';
 import { Floor } from './core/floor';
@@ -1281,7 +1281,7 @@ export default function App() {
   activeIdRef.current = activeId;
 
   /** A new, empty store where you're standing (it learns its layout as you shop). */
-  function newStoreHere(name: string, templateId = DEFAULT_TEMPLATE_ID, aisles?: number, opts?: { mirror?: boolean }) {
+  function newStoreHere(name: string, templateId = DEFAULT_TEMPLATE_ID, aisles?: number, opts?: FromTemplateOpts) {
     const fresh = { ...storeFromTemplate(name, templateId, aisles, opts), ...(here && { geo: here }) };
     setLayouts((prev) => [...prev, fresh]);
     setActiveId(fresh.id);
@@ -1295,7 +1295,7 @@ export default function App() {
     setNotice(`${layout.name} will be picked when you’re here.`);
   }
 
-  function startStore(templateId = DEFAULT_TEMPLATE_ID, aisles?: number, opts?: { mirror?: boolean }) {
+  function startStore(templateId = DEFAULT_TEMPLATE_ID, aisles?: number, opts?: FromTemplateOpts) {
     const fresh = storeFromTemplate(`New store ${layouts.length + 1}`, templateId, aisles, opts);
     setLayouts((prev) => [...prev, fresh]);
     setActiveId(fresh.id);
@@ -1683,6 +1683,10 @@ export default function App() {
 
   // The tour cards show on Shop and on the Lists tab (the list-making steps are about the Lists tab's tools).
   const onShopTab = view === 'list';
+  // A new store with empty shelves goes on to stocking them once its door is set.
+  useEffect(() => {
+    if (view === 'list' && layout.gen?.stockFirst && !layout.gen.setup) { setView('setup'); setSetupTab('stores'); }
+  }, [view, layout.gen?.stockFirst, layout.gen?.setup, setView, setSetupTab]);
   const onListsTab = view === 'setup' && setupTab === 'lists';
   const tourCardShown = !!tour.step && !layout.gen?.setup
     && (onShopTab || (onListsTab && (tour.step === 'add' || LISTS_STEPS.includes(tour.step))));
@@ -2128,6 +2132,7 @@ export default function App() {
           here={here}
           locating={locating}
           listTotals={listTotals(items, catalog, layouts)}
+          hasList={items.length > 0}
           onPick={(id) => setActiveId(id)}
           onNew={newStoreHere}
           onSaveHere={saveStoreHere}

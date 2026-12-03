@@ -24,20 +24,22 @@ type Target = { kind: 'place'; placeId: string; drop: Drop } | { kind: 'tray' };
  * to take its place, between sections to add it), or tap one and then tap the shelf, over and over. Drag a section
  * to swap it with another or move it to another shelf; drop it back on the tray to take it off.
  */
-export function StockEditor({ layout, products, categories, looks, parent, onApply, onDone }: {
+export function StockEditor({ layout, products, categories, looks, parent, start, onApply, onDone }: {
   /** The store as the app reads it (sections worked out from the items put there). */
   layout: StoreLayout;
   products: readonly Product[];
   categories: readonly Category[];
   looks: ReadonlyMap<string, { color: string; icon: string }>;
   parent: ParentFn;
+  /** A blank store starts with these chips (what's on the lists, or the most common), not all of them; More… finds the rest. */
+  start?: { choices: ChipChoice[]; counts: ReadonlyMap<string, number> };
   /** Changes places, and says what happened (for the Undo message) and which items lose their saved spot. */
   onApply: (patches: Moved, note: string, forgetSpots: string[]) => void;
   onDone: () => void;
 }) {
   const nameOf = (id: string | undefined) => (id === undefined ? '' : categories.find((c) => c.id === id)?.name ?? 'Deleted category');
   const iconOf = (id: string) => looks.get(id)?.icon ?? categories.find((c) => c.id === id)?.icon;
-  const choices = useMemo(() => chipChoices(categories, looks).filter((c) => c.categories.length > 0), [categories, looks]);
+  const choices = useMemo(() => start?.choices ?? chipChoices(categories, looks).filter((c) => c.categories.length > 0), [start, categories, looks]);
   const [more, setMore] = useState(false);
   /** Tapped, waiting for a tap on the map. */
   const [picked, setPicked] = useState<Source>();
@@ -249,7 +251,7 @@ export function StockEditor({ layout, products, categories, looks, parent, onApp
         aria-pressed={on}
         aria-label={`${c.label}${here === 0 ? ', not on the map yet' : `, on ${here} part${here === 1 ? '' : 's'} of the map`}`}
         onPointerDown={(e) => begin({ kind: 'chip', choice: c }, e)}>
-        <span aria-hidden="true">{c.icon}</span> {c.label}
+        <span aria-hidden="true">{c.icon}</span> {c.label}{start?.counts.get(c.key) ? <span className="muted small"> · {start.counts.get(c.key)}</span> : null}
       </button>
     );
   };
@@ -327,7 +329,10 @@ export function StockEditor({ layout, products, categories, looks, parent, onApp
             autoFocus
           />
         )}
-        <p className="muted small stock-legend">Dashed chips aren’t on the map yet. Pick one up to see where it is now.</p>
+        <p className="muted small stock-legend">
+          {start ? (start.counts.size ? 'These are the kinds of things on your lists, with how many of each. ' : 'These are the most common kinds. ') : ''}
+          Dashed chips aren’t on the map yet. Pick one up to see where it is now.
+        </p>
       </div>
       {drag && (
         <div className="dept-ghost chip stock-ghost" style={{ left: drag.x, top: drag.y, ...(colorFor(drag.source) && { '--cat': colorFor(drag.source) } as React.CSSProperties) }} aria-hidden="true">

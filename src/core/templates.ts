@@ -1,6 +1,6 @@
 import { DEFAULT_TEMPLATE_ID, PIN_CONFIDENCE, templateById, type Seed, type StoreTemplate } from '../data/storeTemplates';
 import { blankStore } from './build';
-import { buildModel, regenerate, SEED_PREFIX, type StoreModel } from './generate';
+import { buildModel, regenerate, SEED_PREFIX, type SectionModel, type StoreModel } from './generate';
 import { parentOf, topOf } from './taxonomy';
 import type { Clue, Product, StoreLayout } from './types';
 
@@ -35,7 +35,7 @@ function answered(products: readonly Product[], layoutId: string): (category: st
 /** The template's seeds still standing in at this store, sure enough to go on the map. */
 export function seedsInUse(layout: StoreLayout, products: readonly Product[]): Seed[] {
   const t = templateById(layout.gen?.template);
-  if (!t) return [];
+  if (!t || layout.gen?.blank) return [];
   const has = answered(products, layout.id);
   return t.seeds.filter((s) => s.confidence >= PIN_CONFIDENCE && !has(s.category));
 }
@@ -51,7 +51,19 @@ export function seedProducts(layout: StoreLayout, products: readonly Product[]):
 
 /** What the store's map is built from: the answers, plus the template's seeds where nothing's been answered. */
 export function storeModel(layout: StoreLayout, products: Product[]): StoreModel {
-  return buildModel([...products, ...seedProducts(layout, products)], layout.id, { aisleCount: layout.gen?.aisleCount });
+  const model = buildModel([...products, ...seedProducts(layout, products)], layout.id, { aisleCount: layout.gen?.aisleCount });
+  return layout.gen?.blank ? withOuterWalls(model) : model;
+}
+
+/**
+ * A blank store's outer walls: one empty run of shelving along each of the left, back and right walls, so there's
+ * somewhere to put what isn't on an aisle. A wall the answers already put something on keeps its own sections.
+ */
+function withOuterWalls(model: StoreModel): StoreModel {
+  const walls: SectionModel[] = (['left', 'back', 'right'] as const)
+    .filter((wall) => !model.sections.some((s) => s.wall === wall))
+    .map((wall) => ({ key: `${wall}-shelf`, wall, along: 0.5, count: 1, categories: [] }));
+  return walls.length ? { ...model, sections: [...model.sections, ...walls] } : model;
 }
 
 /** Kinds of things placed on the map only by the template (worth asking about when checked off). */
@@ -70,6 +82,8 @@ const withoutWalls = ({ wallOrder: _, ...rest }: StoreTemplate['gen']) => rest;
 export type FromTemplateOpts = {
   /** Flip left/right (aisle 1 and produce on the far side). */
   mirror?: boolean;
+  /** Leave out the template's guessed categories: empty aisles and walls, stocked by the shopper. */
+  blank?: boolean;
 };
 
 /** A new store from a template, with this many aisles. */
@@ -87,6 +101,7 @@ export function storeFromTemplate(name: string, templateId: string, aisles?: num
       template: t.id,
       ...(t.aisles > 0 && { aisleCount: aisles ?? t.aisles }),
       ...(opts?.mirror && { aisleOne: 'far', produce: 'far' }),
+      ...(opts?.blank && { blank: true, stockFirst: true }),
       setup: 'entrance',
     },
   };
