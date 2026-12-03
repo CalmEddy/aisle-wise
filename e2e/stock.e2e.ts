@@ -124,7 +124,7 @@ test('items saved on a shelf for what was replaced go by their kind again', asyn
   expect(product.locations?.[l.id]).toBeUndefined();
 });
 
-test('putting an item on a section of another kind offers to make the section its kind, with Undo', async ({ page }) => {
+test('Change place puts the item in a section of its kind, with Undo', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page);
   await page.getByRole('button', { name: /Change store/ }).click();
@@ -159,14 +159,15 @@ test('putting an item on a section of another kind offers to make the section it
   // It opens on the shelf the app guessed (a cereal one): back out to the whole store.
   const whole = dialog.getByRole('button', { name: 'Whole store' });
   if (await whole.count()) await whole.click();
-  // One tap on a shelf opens the section editor. The first section is another kind.
+  // One tap puts Cheerios in a section of its kind. The shelf's other sections stay.
   await tap(0.5 / was.length);
-  await page.locator('.sec-ed-band').first().click();
-  await expect(page.locator('.toast')).toContainText(/Cheerios is .+, shelved with /);
-  await page.locator('.toast').getByRole('button', { name: /^Make it / }).click();
+  await expect(page.locator('.sec-ed')).toHaveCount(0);
+  await expect(page.locator('.toast')).toContainText(/Cheerios:/);
   await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories.length).toBe(was.length + 1);
   expect((await corner(page)).places.find((p: any) => p.id === shelf.id).categories[0]).toBe(was[0]);
-  await expect(page.locator('.toast')).toContainText(/added beside/);
+  const store = await corner(page);
+  const cheerios = (await saved<any[]>(page, 'products')).find((p) => p.name === 'Cheerios');
+  expect(cheerios.locations?.[store.id]).toMatch(new RegExp(`^${shelf.id}@`));
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await corner(page)).places.find((p: any) => p.id === shelf.id).categories).toEqual(was);
   ok();

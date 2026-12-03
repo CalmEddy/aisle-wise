@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chipsOf, groupStack, groupMiddle, otherSide, planDrop, sectionAt, sectionOrder, stackOf, type Group, type Plan } from './sections';
+import { chipsOf, groupStack, groupMiddle, otherSide, placeInSection, planDrop, sectionAt, sectionOrder, stackOf, type Group, type Plan } from './sections';
+import type { Place } from './types';
 
 const PARENT: Record<string, string> = { chicken: 'meat', pork: 'meat', beef: 'meat', oatmeal: 'breakfast', cereal: 'breakfast', milk: 'dairy', soup: 'canned' };
 const parent = (id: string) => PARENT[id];
@@ -102,5 +103,20 @@ describe('sections', () => {
     expect(otherSide(l, 'a')).toMatchObject({ side: 'left', aisle: 'Aisle 1', other: { id: 'b' } });
     expect(otherSide(l, 'd')).toMatchObject({ side: 'right', other: { id: 'c' } });
     expect(otherSide(l, 'z')).toBeUndefined();
+  });
+
+  it('puts an item in the section of its kind, or adds that section', () => {
+    const shelf = (categories: string[]): Place => ({
+      kind: 'shelf', id: 's', label: '2L', orientation: 'vertical', x: 1, y: 1, length: 8, categories,
+    });
+    const there = placeInSection(shelf(['produce', 'breakfast']), 'oatmeal', parent);
+    expect(there.patch).toBeUndefined();
+    expect(there.categoryId).toBe('breakfast');
+    expect(there.key).toBe('s@0.75,0.5');
+    const added = placeInSection(shelf(['produce']), 'oatmeal', parent);
+    expect(added.patch?.categories).toEqual(['produce', 'breakfast']);
+    expect(added.categoryId).toBe('breakfast');
+    expect(added.key).toBe('s@0.75,0.5');
+    expect(placeInSection(shelf(['produce']), undefined, parent).key).toBe('s');
   });
 });

@@ -1,3 +1,5 @@
+import { exactKey, runsAlongX } from './geometry';
+import { patchFor, type StockPatch } from './stock';
 import { stocks, type ParentFn } from './taxonomy';
 import type { Place, StoreLayout } from './types';
 
@@ -183,6 +185,42 @@ export function sectionAt(groups: readonly Group[], u: number): number | undefin
     start = end;
   }
   return groups.length - 1;
+}
+
+/** Where an item of `categoryId` belongs on a place: the section that already stocks its kind, or a new one of that kind. */
+export interface SectionPlacement {
+  /** Exact spot in that section, or the place id when the item has no kind. */
+  key: string;
+  /** The new section, when the place did not already stock the kind. */
+  patch?: StockPatch & { own?: string[] };
+  /** The section's category, when there is one. */
+  categoryId?: string;
+}
+
+/** A spot in the middle of the section at `t` (0–1) along the place. */
+function spotAlong(place: Place, t: number): string {
+  const alongX = place.kind === 'shelf' || runsAlongX(place);
+  return exactKey(place.id, alongX ? { u: t, v: 0.5 } : { u: 0.5, v: t });
+}
+
+/**
+ * The section an item belongs in, without asking. A shelf that already stocks
+ * its kind (or that kind's category) gets the item in the middle of that
+ * section. Otherwise a section of the kind is added at the end.
+ */
+export function placeInSection(place: Place, categoryId: string | undefined, parent: ParentFn): SectionPlacement {
+  const stack = [...(place.own ?? place.categories)];
+  const groups = groupStack(stack, parent);
+  const match = categoryId === undefined ? -1 : groups.findIndex((g) => stocks(g.ids, categoryId, parent));
+  if (match >= 0) return { key: spotAlong(place, groupMiddle(groups, match)), categoryId: groups[match].top };
+  if (!categoryId) return { key: place.id };
+  const top = parent(categoryId) ?? categoryId;
+  const next = stack.includes(top) ? stack : [...stack, top];
+  const nextGroups = groupStack(next, parent);
+  const found = nextGroups.findIndex((g) => stocks(g.ids, categoryId, parent));
+  const index = found >= 0 ? found : nextGroups.length - 1;
+  const patch = next.join('|') === stack.join('|') ? undefined : { ...patchFor(place, next), ...(place.own && { own: next }) };
+  return { key: spotAlong(place, groupMiddle(nextGroups, index)), patch, categoryId: nextGroups[index]?.top ?? top };
 }
 
 /** The middle of a section along its place (0–1): its entries are equal shares of the place. */

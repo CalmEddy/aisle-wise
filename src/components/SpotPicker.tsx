@@ -80,9 +80,11 @@ export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, 
         <SheetClose onClose={onCancel} />
         <h2>{title}</h2>
         <p className="muted small">
-          {focus
-            ? <>Tap the exact spot in <b>{focus.label || 'this place'}</b>.</>
-            : <>At {layout.name}. Tap the shelf or area on the map.</>}
+          {onOpenPlace
+            ? <>At {layout.name}. Tap a shelf or area. It goes in the section for its kind.</>
+            : focus
+              ? <>Tap the exact spot in <b>{focus.label || 'this place'}</b>.</>
+              : <>At {layout.name}. Tap the shelf or area on the map.</>}
         </p>
 
         <StoreMap
