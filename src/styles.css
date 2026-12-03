@@ -260,11 +260,12 @@ button { cursor: pointer; }
 
 /* Layout editor */
 .marker-hit { fill: transparent; cursor: move; }
-.resize-handle { fill: var(--you); stroke: var(--surface); stroke-width: 0.3; cursor: nwse-resize; }
+.resize-handle { fill: #f4f0e6; stroke: #c47b12; stroke-width: 0.45; cursor: ns-resize; pointer-events: auto; }
 .block-corner-handle {
-  fill: var(--you); stroke: var(--surface); stroke-width: 0.25; cursor: nwse-resize;
+  fill: #f4f0e6; stroke: #c47b12; stroke-width: 0.4; cursor: nwse-resize;
   pointer-events: auto;
 }
+.handle-hit { fill: transparent; stroke: none; pointer-events: auto; }
 .toolbar { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: none; }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 0.85rem; color: var(--muted); }
 .field input:not([type='number']), .field select {
@@ -1308,8 +1309,12 @@ svg.map { -webkit-user-select: none; user-select: none; -webkit-touch-callout: n
 .tool-menu button[aria-pressed='true'] { background: var(--accent); color: #fff; border-color: transparent; }
 .tool-menu-label { margin: 8px 4px 2px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .tool-menu-group:first-child .tool-menu-label { margin-top: 2px; }
-.shop-tool-menu { flex-direction: row; flex-wrap: wrap; min-width: 0; width: max-content; max-width: 168px; gap: 6px; padding: 6px; }
-.shop-tool-menu button { width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.shop-tool-menu { flex-direction: row; flex-wrap: wrap; min-width: 0; width: max-content; max-width: 250px; gap: 4px; padding: 6px; }
+.shop-tool-menu button {
+  flex-direction: column; width: 76px; height: auto; min-height: 56px; padding: 4px 2px; gap: 2px;
+  justify-content: center; font-size: 0.62rem; line-height: 1.1; text-align: center;
+}
+.shop-tool-menu button span { max-width: 72px; white-space: normal; }
 .shop-tool-menu button.danger { color: #e5383b; }
 .shop-brush-pad { position: absolute; left: 8px; bottom: 64px; z-index: 5; padding: 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / 16%); }
 .map .cat-match { fill: color-mix(in srgb, #e5383b 24%, transparent); stroke: #e5383b; stroke-width: 0.32; animation: stock-pulse 1.2s ease-in-out infinite; }
@@ -1852,6 +1857,18 @@ details[open] > summary::before { transform: rotate(90deg); }
   box-shadow: 0 2px 10px rgb(0 0 0 / 16%);
 }
 .shop-fit-bar p { flex: 1; margin: 0; font-size: 0.86rem; }
+.renumber-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.shop-map .renumber-bar {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5;
+  padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 16%);
+}
+.renumber-hint { flex: 1 1 100%; margin: 0; }
+.renumber-start { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 700; }
+.renumber-bar input {
+  width: 4.2rem; font-size: 16px; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text);
+}
 .sec-ed-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--you); flex: none; }
 .sec-ed-card .grow { flex: 1 1 8rem; font-size: 0.86rem; }
 .sec-ed-drawers { background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgb(0 0 0 / 10%); border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }

@@ -166,6 +166,97 @@ export function aislesIn(l: StoreLayout, box: Rect): string[] {
   return (l.aisles ?? []).filter((a) => overlaps(a, box)).map((a) => a.id);
 }
 
+/** Which end of a shelf or aisle is being dragged. Start is the top of a vertical run and the left of a horizontal one. */
+export type RunEnd = 'start' | 'end';
+
+/**
+ * One shelf after dragging an end by `delta` squares. The other end stays
+ * put. Length never drops below 2, and the shelf stays inside the store.
+ */
+export function shelfResized(orig: Shelf, end: RunEnd, delta: number, bounds: { width: number; height: number }): Shelf {
+  const vertical = orig.orientation === 'vertical';
+  const start = vertical ? orig.y : orig.x;
+  const far = start + orig.length;
+  const limit = vertical ? bounds.height : bounds.width;
+  if (end === 'end') {
+    const nextFar = Math.max(start + 2, Math.min(limit, far + delta));
+    return { ...orig, length: nextFar - start };
+  }
+  const nextStart = Math.max(0, Math.min(far - 2, start + delta));
+  const length = far - nextStart;
+  return vertical ? { ...orig, y: nextStart, length } : { ...orig, x: nextStart, length };
+}
+
+/**
+ * Puts each shelf at the length it would have if `end` moved by `delta`
+ * from the geometry in `originals` (the drag's starting shelves, not the
+ * live ones). All of them update, or none do.
+ */
+export function placeShelfEnds(l: StoreLayout, originals: Shelf[], end: RunEnd, delta: number): { layout: StoreLayout; ok: boolean } {
+  let cur = l;
+  let changed = false;
+  for (const orig of originals) {
+    const target = shelfResized(orig, end, delta, cur);
+    const live = cur.places.find((p) => p.id === orig.id);
+    if (!live || live.kind !== 'shelf') return { layout: l, ok: false };
+    if (live.x === target.x && live.y === target.y && live.length === target.length) continue;
+    const patch: Partial<Shelf> = live.orientation === 'vertical'
+      ? { y: target.y, length: target.length }
+      : { x: target.x, length: target.length };
+    const r = moveShelf(cur, orig.id, patch);
+    if (!r.ok) return { layout: l, ok: false };
+    cur = r.layout;
+    changed = true;
+  }
+  return { layout: changed ? cur : l, ok: true };
+}
+
+/** Lengthens or shortens an aisle label that has no shelves beside it. */
+export function placeAisleEnd(l: StoreLayout, orig: AisleLabel, end: RunEnd, delta: number): { layout: StoreLayout; ok: boolean } {
+  const vertical = orig.h >= orig.w;
+  const start = vertical ? orig.y : orig.x;
+  const len = vertical ? orig.h : orig.w;
+  const far = start + len;
+  const limit = vertical ? l.height : l.width;
+  const nextFar = end === 'end' ? Math.max(start + 1, Math.min(limit, far + delta)) : far;
+  const nextStart = end === 'start' ? Math.max(0, Math.min(far - 1, start + delta)) : start;
+  const next: AisleLabel = vertical
+    ? { ...orig, y: nextStart, h: nextFar - nextStart }
+    : { ...orig, x: nextStart, w: nextFar - nextStart };
+  if (next.x === orig.x && next.y === orig.y && next.w === orig.w && next.h === orig.h) return { layout: l, ok: true };
+  if (!fits(l, new Set(), new Set([orig.id]), [next])) return { layout: l, ok: false };
+  return { layout: { ...l, aisles: (l.aisles ?? []).map((a) => (a.id === orig.id ? next : a)) }, ok: true };
+}
+
+/**
+ * Moves these exact pieces by dx, dy from the positions in `pieces`
+ * (captured when the drag started). Unchanged if they would hit something
+ * or leave the store.
+ */
+export function translatePieces(
+  l: StoreLayout,
+  pieces: { places: Place[]; aisles: AisleLabel[] },
+  dx: number,
+  dy: number,
+): { layout: StoreLayout; ok: boolean } {
+  if (!pieces.places.length && !pieces.aisles.length) return { layout: l, ok: false };
+  if (!dx && !dy) return { layout: l, ok: true };
+  const placeIds = new Set(pieces.places.map((p) => p.id));
+  const labelIds = new Set(pieces.aisles.map((a) => a.id));
+  const shift = <T extends { x: number; y: number }>(r: T): T => ({ ...r, x: r.x + dx, y: r.y + dy });
+  const places = pieces.places.map(shift);
+  const labels = pieces.aisles.map(shift);
+  if (!fits(l, placeIds, labelIds, [...labels, ...places.map(placeRect)])) return { layout: l, ok: false };
+  return {
+    layout: {
+      ...l,
+      places: l.places.map((p) => places.find((n) => n.id === p.id) ?? p),
+      aisles: (l.aisles ?? []).map((a) => labels.find((n) => n.id === a.id) ?? a),
+    },
+    ok: true,
+  };
+}
+
 /** Moves a selection (aisles with their shelves, and places) by dx, dy squares. Unchanged if they'd hit something or leave the store. */
 export function moveAisles(l: StoreLayout, ids: string[], dx: number, dy: number): { layout: StoreLayout; ok: boolean } {
   const { labels, places } = group(l, ids);

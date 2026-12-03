@@ -9,9 +9,9 @@ export type ShopHit =
   | { kind: 'aisle'; aisleId?: string; placeId?: string; cell: Point }
   | { kind: 'floor'; cell: Point };
 
-/** A shop-map tool. The word is the button's accessible name; the menu shows the icon. */
+/** A shop-map tool. The word is the button's name, under its icon. */
 export type ShopToolId =
-  | 'sections' | 'move' | 'resize' | 'turn' | 'delete'
+  | 'sections' | 'move' | 'resize' | 'turn' | 'renumber' | 'delete'
   | 'shelf' | 'area' | 'brush' | 'cut' | 'door' | 'checkout';
 
 function nearer(layout: StoreLayout, cell: Point, ids: string[]): string | undefined {
@@ -42,15 +42,24 @@ export function shopTarget(layout: StoreLayout, cell: Point): ShopHit {
   return { kind: 'floor', cell };
 }
 
-/** Tools that apply to that long-press. A shelf can turn; an area cannot. */
+/**
+ * Tools for that long-press. A shelf can turn and resize; an area is moved
+ * with the arrow. An aisle can be moved, resized, and renumbered from its chip.
+ */
 export function shopTools(layout: StoreLayout, hit: ShopHit): ShopToolId[] {
   if (hit.kind === 'place') {
     const place = layout.places.find((p) => p.id === hit.placeId);
-    const ids: ShopToolId[] = ['sections', 'move', 'resize'];
-    if (place?.kind === 'shelf') ids.push('turn');
-    ids.push('delete');
+    const ids: ShopToolId[] = ['sections', 'move'];
+    if (place?.kind === 'shelf') ids.push('resize', 'turn');
+    ids.push('renumber', 'delete');
     return ids;
   }
-  if (hit.kind === 'aisle') return hit.placeId ? ['sections', 'cut'] : ['cut'];
+  if (hit.kind === 'aisle') {
+    const ids: ShopToolId[] = [];
+    if (hit.placeId) ids.push('sections');
+    if (hit.aisleId) ids.push('move', 'resize', 'renumber');
+    ids.push('cut');
+    return ids;
+  }
   return ['shelf', 'area', 'brush', 'door', 'checkout'];
 }

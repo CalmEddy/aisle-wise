@@ -36,12 +36,13 @@ const TOOL_GROUPS: { label: string; ids: BuildTool[] }[] = [
   { label: 'Store', ids: ['entrance', 'checkout', 'map'] },
 ];
 
-/** Icons for the shop-map long-press. The accessible name is the only text. */
+/** Icons for the shop-map long-press. The label sits under the icon. */
 const SHOP_ICONS: Record<ShopToolId, IconName> = {
   sections: 'layers',
   move: 'arrow-up-right',
   resize: 'maximize',
   turn: 'rotate-cw',
+  renumber: 'hash',
   delete: 'trash-2',
   shelf: 'layout-list',
   area: 'layout-grid',
@@ -56,6 +57,7 @@ const SHOP_LABEL: Record<ShopToolId, string> = {
   move: 'Move',
   resize: 'Resize',
   turn: 'Turn',
+  renumber: 'Renumber',
   delete: 'Delete',
   shelf: 'Shelf',
   area: 'Area',
@@ -78,6 +80,7 @@ export function ShopToolMenu({ ids, onPick, onClose, style }: {
         <button key={id} type="button" className={id === 'delete' ? 'danger' : undefined} aria-label={SHOP_LABEL[id]}
           onClick={() => { onPick(id); onClose(); }}>
           <Icon name={SHOP_ICONS[id]} size="1.25rem" />
+          <span>{SHOP_LABEL[id]}</span>
         </button>
       ))}
     </div>
