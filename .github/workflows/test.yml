@@ -1,13 +1,18 @@
 name: Tests
 
-# Pull requests and branches other than main (main runs the same tests in Deploy).
+# Pull requests, and a manual run. Main runs the same tests in Deploy.
+#
+# A commit on an open pull request also fires push. Those two runs used to
+# share one concurrency group, so the push run was cancelled after a few
+# seconds. GitHub keeps that cancelled check on the commit, and the merge
+# box lists it as a failure beside the pull_request run that actually tests.
 on:
   pull_request:
-  push:
-    branches-ignore: [main]
   workflow_dispatch:
 
-# Same branch from push + PR share one lane; a new push cancels the hung/older run.
+# A newer commit cancels the older run, so a hung browser suite does not
+# keep going next to the run that replaced it. The cancelled run belongs to
+# the previous commit, not the head the merge box is looking at.
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
