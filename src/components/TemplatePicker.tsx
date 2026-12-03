@@ -8,9 +8,11 @@ import { SheetClose } from './Dismiss';
 const FEATURED = new Set<string>(FEATURED_TEMPLATE_IDS);
 
 /** What a new store starts as: map gallery first; the rarer layouts under More. */
-export function TemplatePicker({ name: initialName, onCreate, onBack, onClose }: {
+export function TemplatePicker({ name: initialName, hasList, onCreate, onBack, onClose }: {
   /** What the store is called to start with (editable here). */
   name: string;
+  /** Whether there's anything on a shopping list: then the shelves start empty, to be stocked from it. */
+  hasList?: boolean;
   onCreate: (name: string, templateId: string, aisles?: number, opts?: FromTemplateOpts) => void;
   onBack?: () => void;
   onClose: () => void;
@@ -19,6 +21,8 @@ export function TemplatePicker({ name: initialName, onCreate, onBack, onClose }:
   const [aisles, setAisles] = useState<number>();
   const [name, setName] = useState(initialName);
   const [more, setMore] = useState(false);
+  /** Whether the shelves start empty (you say what goes where) instead of with the layout's guesses. */
+  const [blank, setBlank] = useState(!!hasList);
   const t = templateById(templateId);
   const count = aisles ?? t?.aisles;
   const preview = useMemo(
@@ -80,6 +84,16 @@ export function TemplatePicker({ name: initialName, onCreate, onBack, onClose }:
           <button type="button" className="link" onClick={() => setMore(true)}>More layouts…</button>
         )}
         <p className="small">{t?.description}</p>
+        <div className="template-gallery-grid" role="radiogroup" aria-label="How the shelves start">
+          {[
+            { on: true, label: 'Empty shelves', text: hasList ? 'You place the kinds of things on your lists.' : 'You place the most common kinds.' },
+            { on: false, label: 'Typical aisles', text: 'A guess at what goes where, shown dashed.' },
+          ].map((x) => (
+            <button key={x.label} type="button" role="radio" aria-checked={blank === x.on} className={`template-card${blank === x.on ? ' active' : ''}`} onClick={() => setBlank(x.on)}>
+              <span className="template-card-label">{x.label}<span className="muted small"> · {x.text}</span></span>
+            </button>
+          ))}
+        </div>
         {t && t.aisles > 0 && (
           <details className="template-adjust">
             <summary>Adjust</summary>
@@ -92,7 +106,7 @@ export function TemplatePicker({ name: initialName, onCreate, onBack, onClose }:
           <button
             className="btn primary"
             onClick={() => {
-              onCreate(name.trim() || 'New store', templateId, t && t.aisles > 0 ? count : undefined);
+              onCreate(name.trim() || 'New store', templateId, t && t.aisles > 0 ? count : undefined, blank ? { blank: true } : undefined);
               onClose();
             }}
           >

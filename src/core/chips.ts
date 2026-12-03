@@ -97,3 +97,28 @@ export function placedKeys(
   }
   return out;
 }
+
+/** The categories most people stock first, for a store with no list to go by. */
+export const COMMON_CATEGORY_IDS = ['produce', 'dairy_eggs', 'meat_seafood', 'bakery_bread', 'frozen', 'snacks'] as const;
+
+/**
+ * The chips to start stocking a blank store with: the kinds of things on the lists (all of them), most first, with how
+ * many items each has. Without anything on a list that has a kind, the six most common ones.
+ */
+export function startChips(
+  kinds: readonly (string | undefined)[],
+  categories: readonly Category[],
+  looks: ReadonlyMap<string, Look>,
+): { choices: ChipChoice[]; counts: Map<string, number>; fromList: boolean } {
+  const all = chipChoices(categories, looks).filter((c) => c.categories.length > 0);
+  const counts = new Map<string, number>();
+  for (const kind of kinds) {
+    if (!kind) continue;
+    const key = `cat:${topOf(kind)}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const fromList = all.filter((c) => counts.has(c.key)).sort((a, b) => counts.get(b.key)! - counts.get(a.key)!);
+  if (fromList.length) return { choices: fromList, counts, fromList: true };
+  const common = COMMON_CATEGORY_IDS.flatMap((id) => all.filter((c) => c.key === `cat:${id}`));
+  return { choices: common, counts: new Map(), fromList: false };
+}

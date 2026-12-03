@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { TemplatePicker } from './TemplatePicker';
+import type { FromTemplateOpts } from '../core/templates';
 import { formatPrice } from '../core/items';
 import { cheapestStoreTotal, type StoreListTotal } from '../core/prices';
 import { AT_STORE_METRES, distanceText, storesByDistance } from '../core/stores';
@@ -12,7 +13,7 @@ import { SheetClose } from './Dismiss';
  * right where you're standing, or saving where the current store is so it's
  * picked automatically next time. Optional list-price estimates per store.
  */
-export function StoreSheet({ layouts, activeId, here, locating, listTotals, onPick, onNew, onSaveHere, onClose }: {
+export function StoreSheet({ layouts, activeId, here, locating, listTotals, hasList, onPick, onNew, onSaveHere, onClose }: {
   layouts: StoreLayout[];
   activeId: string;
   /** Where you are, if known. */
@@ -21,16 +22,18 @@ export function StoreSheet({ layouts, activeId, here, locating, listTotals, onPi
   locating: 'finding' | 'off' | 'ok';
   /** Estimated list cost per store (from remembered product prices). */
   listTotals?: StoreListTotal[];
+  /** Whether anything is on a shopping list (a new store's shelves then start empty, to stock from it). */
+  hasList?: boolean;
   onPick: (id: string) => void;
-  /** A new store: its name, the default map it starts from and how many aisles. */
-  onNew: (name: string, templateId: string, aisles?: number) => void;
+  /** A new store: its name, the default map it starts from, how many aisles, and how it starts. */
+  onNew: (name: string, templateId: string, aisles?: number, opts?: FromTemplateOpts) => void;
   onSaveHere: () => void;
   onClose: () => void;
 }) {
   /** Naming a new store: then choosing what it starts as. */
   const [naming, setNaming] = useState<string>();
   if (naming !== undefined) {
-    return <TemplatePicker name={naming} onCreate={onNew} onBack={() => setNaming(undefined)} onClose={onClose} />;
+    return <TemplatePicker name={naming} hasList={hasList} onCreate={onNew} onBack={() => setNaming(undefined)} onClose={onClose} />;
   }
   const rows = storesByDistance(layouts, here);
   const active = layouts.find((l) => l.id === activeId);

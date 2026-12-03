@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCategories } from './categories';
-import { chipChoices, choiceForCategory, tempFor } from './chips';
+import { chipChoices, choiceForCategory, COMMON_CATEGORY_IDS, startChips, tempFor } from './chips';
 
 const looks = new Map(defaultCategories.filter((c) => !c.parent).map((c) => [c.id, { color: c.color, icon: c.icon }]));
 
@@ -109,5 +109,23 @@ describe('which chips are already on the map', () => {
   it('is case-insensitive about names, and empty for an empty store', () => {
     expect(placedKeys([place('  produce ', [])], chips).has('cat:produce')).toBe(true);
     expect(placedKeys([], chips).size).toBe(0);
+  });
+});
+
+describe('chips to start stocking a blank store', () => {
+  it('are the kinds of things on the lists, most first, counted by top-level kind', () => {
+    const r = startChips(['dairy_milk', 'dairy_butter', 'produce_fruits', 'dairy_eggs_sub', undefined, 'snacks_chips'], defaultCategories, looks);
+    expect(r.fromList).toBe(true);
+    expect(r.choices.map((c) => c.key)).toEqual(['cat:dairy_eggs', 'cat:produce', 'cat:snacks']);
+    expect(r.counts.get('cat:dairy_eggs')).toBe(3);
+  });
+
+  it('are the six most common kinds when no list item has one', () => {
+    for (const kinds of [[], [undefined, undefined]]) {
+      const r = startChips(kinds, defaultCategories, looks);
+      expect(r.fromList).toBe(false);
+      expect(r.choices.map((c) => c.key)).toEqual(COMMON_CATEGORY_IDS.map((id) => `cat:${id}`));
+      expect(r.choices).toHaveLength(6);
+    }
   });
 });

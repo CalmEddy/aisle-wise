@@ -60,7 +60,7 @@ import { WhereList } from './WhereList';
 import { PlacementCard } from './PlacementCard';
 import { FixPartCard } from './FixPartCard';
 import { productCategoryIds } from '../core/productCategories';
-import { chipChoices, placedKeys } from '../core/chips';
+import { chipChoices, placedKeys, startChips } from '../core/chips';
 import { areaSpots } from '../core/spots';
 import { ConflictCaption, CueCaption, CueMarker } from './PlacementCue';
 import { CONFLICT_MS, conflictTap, cueTap, KEPT_MS, pickedUpSince, type CueStatus } from '../core/cue';
@@ -201,7 +201,7 @@ export interface BuildApi {
   stepTo: (dir: Direction) => void;
   markHere: (which: 'entrance' | 'checkout') => Snapshot;
   /** A new store in the editor, from a default map . */
-  startStore: (templateId: string, aisles?: number, opts?: { mirror?: boolean }) => void;
+  startStore: (templateId: string, aisles?: number, opts?: { mirror?: boolean; blank?: boolean }) => void;
   /** Clears first-time setup on the active store. */
   clearSetup: () => void;
   updatePlace: (placeId: string, patch: Partial<Place>) => boolean;
@@ -310,6 +310,20 @@ export function ShoppingView(props: Props) {
   const [mapCardOpen, setMapCardOpen] = useState(false);
   /** The Stores screen is stocking the shelves (categories dragged onto the map). */
   const [stocking, setStocking] = useState(false);
+  /** A blank store starts stocking with the kinds of things on all the lists (or the six most common). */
+  const startChipsHere = useMemo(() => {
+    if (!layout.gen?.blank) return undefined;
+    const { choices, counts } = startChips(items.map((i) => productFor(i, catalog)?.categoryId), catalog.categories, props.looks);
+    return { choices, counts };
+  }, [layout.gen?.blank, items, catalog, props.looks]);
+  // A new blank store opens Stock shelves once the door is set.
+  const stockFirst = role === 'stores' && !layout.gen?.setup && !!layout.gen?.stockFirst;
+  useEffect(() => {
+    if (!stockFirst) return;
+    setStocking(true);
+    props.build.store.setGen({ stockFirst: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stockFirst]);
   const fixing = role === 'stores' && !building ? layout.places.find((p) => p.id === fixId) : undefined;
   // Build mode: the aisle label being edited.
   const [editingAisleId, setEditingAisleId] = useState<string>();
@@ -2459,6 +2473,7 @@ export function ShoppingView(props: Props) {
               categories={catalog.categories}
               looks={props.looks}
               parent={catalog.parentFn}
+              start={startChipsHere}
               onApply={(patches, note, forgetSpots) => {
                 const snapshot = props.build.stockPlaces(patches as Record<string, Partial<Place>>, forgetSpots);
                 setToast({ snapshot, added: [], mode: 'list', note });
@@ -3001,12 +3016,14 @@ export function ShoppingView(props: Props) {
         />
       )}
       {newStoreOpen && (
-        <TemplatePicker name="" onClose={() => setNewStoreOpen(false)} onCreate={(_name, id, aisles) => {
-          props.build.startStore(id, aisles);
+        <TemplatePicker name="" hasList={items.length > 0} onClose={() => setNewStoreOpen(false)} onCreate={(_name, id, aisles, opts) => {
+          props.build.startStore(id, aisles, opts);
           setEditingId(undefined);
           setNote({
             kind: 'message',
-            text: 'Store started from a default map. Tap the door on the map, then shop: dashed parts are guesses.',
+            text: opts?.blank
+              ? 'Store started with empty shelves. Tap the door on the map, then say what goes where.'
+              : 'Store started from a default map. Tap the door on the map, then shop: dashed parts are guesses.',
           });
         }} />
       )}
