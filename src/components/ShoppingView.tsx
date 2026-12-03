@@ -35,7 +35,7 @@ import { SetupChecklist } from './SetupChecklist';
 import { StoreCard } from './StoreCard';
 import { setupSteps, type Step } from '../core/checklist';
 import { plusPlans, type PlusBlock, type PlusPlan } from '../core/plus';
-import { sectionOrder } from '../core/sections';
+import { placeInSection, sectionOrder } from '../core/sections';
 import { ZoomButtons } from './ZoomButtons';
 import { checkLayout } from '../core/validate';
 import { SpotPicker } from './SpotPicker';
@@ -843,8 +843,20 @@ export function ShoppingView(props: Props) {
     if (!map) return { left: 8, top: 8 };
     const menuW = box?.w ?? 220;
     const menuH = Math.min(box?.h ?? 440, Math.max(box ? 56 : 120, map.height - 16));
-    const left = Math.max(8, Math.min(client.x - map.left, map.width - menuW - 8));
-    const top = Math.max(8, Math.min(client.y - map.top, map.height - menuH - 8));
+    const ax = client.x - map.left;
+    const ay = client.y - map.top;
+    const gap = 16;
+    // Keep the thing that was pressed in view: sit the menu above it, or below, then to the side.
+    let top = ay - menuH - gap;
+    if (top < 8) top = Math.min(ay + gap, map.height - menuH - 8);
+    top = Math.max(8, Math.min(top, map.height - menuH - 8));
+    let left = ax - menuW / 2;
+    left = Math.max(8, Math.min(left, map.width - menuW - 8));
+    const covers = ax >= left && ax <= left + menuW && ay >= top && ay <= top + menuH;
+    if (covers) {
+      const toRight = ax + gap;
+      left = toRight + menuW <= map.width - 8 ? toRight : Math.max(8, ax - menuW - gap);
+    }
     return { left, top };
   }
   function clearToolDrafts() {
@@ -2033,7 +2045,7 @@ export function ShoppingView(props: Props) {
     const back = vertical ? 'Right to left' : 'Bottom to top';
     return (
       <div className="renumber-bar" role="group" aria-label="Renumber">
-        <p className="muted small renumber-hint">Tap aisle signs to add or remove them.</p>
+        <p className="muted small renumber-hint">Tap aisle signs to add or remove them. Shelf labels take the new number and keep L or R.</p>
         <label className="renumber-start">Start
           <input aria-label="Starting number" inputMode="numeric" value={renumberMode.start}
             onChange={(e) => setRenumberMode({ ...renumberMode, start: e.target.value })} />
@@ -2542,6 +2554,7 @@ export function ShoppingView(props: Props) {
                     e.stopPropagation();
                     e.preventDefault();
                   }}>
+                  <div className="map-stage">
                   {storeMap}
                   {cue?.conflict && cueSpot && cueOldSpot && (
                     <ConflictCaption name={cue.name} savedLabel={cueOldSpot.placeLabel} hereLabel={cueSpot.placeLabel}
@@ -2552,13 +2565,14 @@ export function ShoppingView(props: Props) {
                     <CueCaption status={cue.status} name={cue.name} label={cueSpot.label} top={cueSpot.mark.y > layout.height * 0.55} onKeep={keepCue} onUndo={undoCue}
                       onChange={() => { const it = cueItem; setCue(null); if (it) setWhereBarFor(it); }} />
                   )}
+                  </div>
                   {hereLabel && items.length > 0 && (
                     <p className="you-at muted small" aria-live="polite">You’re at {hereLabel}</p>
                   )}
-                  {renumberMode && renumberControls()}
-                  {(shopFit || shopAction || shopAisle) && !renumberMode && (
-                    <>
-                      {shopAction === 'brush' && (
+                  {(renumberMode || shopFit || shopAction || shopAisle) && (
+                    <div className="map-dock">
+                      {renumberMode && renumberControls()}
+                      {shopAction === 'brush' && !renumberMode && (
                         <div className="shop-brush-pad">
                           <div className="arrows" role="group" aria-label={`Paint and step ${BRUSH_LENGTH} squares`}>
                             {(['up', 'left', 'down', 'right'] as const).map((d) => (
@@ -2570,13 +2584,15 @@ export function ShoppingView(props: Props) {
                           </div>
                         </div>
                       )}
-                      <div className="shop-fit-bar">
-                        {shopAction === 'brush' && (
-                          <button type="button" className="btn" disabled={brushSteps.length === 0} aria-label="Undo step" onClick={brushBackUp}><Icon name="undo-2" /></button>
-                        )}
-                        <button type="button" className="btn primary" onClick={() => { if (shopAction) finishShopAction(); else { finishShopFit(); setShopAisleId(null); } }}>Done</button>
-                      </div>
-                    </>
+                      {(shopFit || shopAction || shopAisle) && !renumberMode && (
+                        <div className="shop-fit-bar">
+                          {shopAction === 'brush' && (
+                            <button type="button" className="btn" disabled={brushSteps.length === 0} aria-label="Undo step" onClick={brushBackUp}><Icon name="undo-2" /></button>
+                          )}
+                          <button type="button" className="btn primary" onClick={() => { if (shopAction) finishShopAction(); else { finishShopFit(); setShopAisleId(null); } }}>Done</button>
+                        </div>
+                      )}
+                    </div>
                   )}
                   {toolMenu?.hit && !building && (
                     <>
@@ -3177,8 +3193,18 @@ export function ShoppingView(props: Props) {
           onOpenPlace={(place) => {
             const item = picking.item ?? items.find((i) => productFor(i, catalog)?.id === picking.productId);
             if (!item) return;
+            const product = picking.productId ? catalog.productById.get(picking.productId) : productFor(item, catalog);
+            const spot = placeInSection(place, product?.categoryId, catalog.parentFn);
+            const snapshot = props.build.snapshot();
+            if (spot.patch) props.build.updatePlace(place.id, spot.patch);
+            if (product) props.setProductLocation(product.id, spot.key);
+            else setLocation(item, spot.key);
+            const section = spot.categoryId ? catalog.categoryById.get(spot.categoryId)?.name : undefined;
             setPicking(null);
-            placeOnSection(item, place.id);
+            setToast({
+              snapshot, added: [], mode: 'list',
+              note: section ? `${item.name}: ${place.label || 'there'} · ${section}` : `${item.name}: ${place.label || 'saved'}`,
+            });
           }}
           onPick={(key) => {
             if (picking.productId) props.setProductLocation(picking.productId, key);

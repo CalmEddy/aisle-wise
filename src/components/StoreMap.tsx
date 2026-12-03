@@ -61,6 +61,8 @@ interface Props {
   highlightId?: string;
   /** Place selected for two-tap confirm (pulsing red). */
   pendingId?: string;
+  /** The part being edited: a pulsing red outline, stronger than the selection dash. */
+  pulseId?: string;
   /** Open-floor cell selected for two-tap confirm (pulsing red). */
   pendingAt?: Point;
   selectedId?: string;
@@ -148,7 +150,7 @@ export function aisleSigns(aisles: AisleLabel[], store: { width: number; height:
 
 /** Bird's-eye store map in grid units. Drop targets carry `data-drop`. */
 export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
-  { layout, you, dots = [], pins = [], ghosts = [], onAisleTap, onAisleSignTap, selectedAisleId, selectedAisleIds, changedIds, view, preview, focus, look, onMapTap, highlightId, pendingId, pendingAt, selectedId, showGrid, onPlaceTap, onPlacePointerDown, children, svgProps },
+  { layout, you, dots = [], pins = [], ghosts = [], onAisleTap, onAisleSignTap, selectedAisleId, selectedAisleIds, changedIds, view, preview, focus, look, onMapTap, highlightId, pendingId, pendingAt, pulseId, selectedId, showGrid, onPlaceTap, onPlacePointerDown, children, svgProps },
   ref,
 ) {
   const pad = focus ? 1.5 : 0.5;
@@ -194,6 +196,7 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
           selected={selectedId === place.id || aisleShelfIds.has(place.id) || chosen.has(place.id)}
           changed={changed.has(place.id)}
           look={look}
+          pulse={pulseId === place.id}
           onTap={onPlaceTap}
           onPointerDown={onPlacePointerDown}
         />
@@ -274,7 +277,7 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
         {(layout.aisles ?? []).map((a) => {
           const r = signs.get(a.id)!;
           return (
-            <g key={`sign-${a.id}`} data-aisle={a.id} className={`aisle-label aisle-sign${a.guess ? ' guess' : ''}${chosen.has(a.id) ? ' selected' : ''}${changed.has(a.id) ? ' changed' : ''}${(onAisleTap || onAisleSignTap) ? ' tappable' : ''}`}
+            <g key={`sign-${a.id}`} data-aisle={a.id} className={`aisle-label aisle-sign${chosen.has(a.id) ? ' selected' : ''}${changed.has(a.id) ? ' changed' : ''}${(onAisleTap || onAisleSignTap) ? ' tappable' : ''}`}
               onClick={(onAisleSignTap ?? onAisleTap) ? () => (onAisleSignTap ?? onAisleTap)!(a.id) : undefined}>
               <rect className="sign-hit" x={r.x - 0.4} y={r.y - 0.4} width={r.w + 0.8} height={r.h + 0.8} />
               <rect className="sign" x={r.x} y={r.y} width={r.w} height={r.h} rx={0.4} />
@@ -297,7 +300,7 @@ function closedBack(place: Place): Segment[] {
     : { x1: place.x, y1: place.y + edge, x2: place.x + place.length, y2: place.y + edge }];
 }
 
-function PlaceShape({ place, backs, highlighted, pending, selected, changed, look, onTap, onPointerDown }: {
+function PlaceShape({ place, backs, highlighted, pending, pulse, selected, changed, look, onTap, onPointerDown }: {
   place: Place;
   /** Just added or changed by the map: outlined. */
   changed?: boolean;
@@ -306,6 +309,8 @@ function PlaceShape({ place, backs, highlighted, pending, selected, changed, loo
   highlighted: boolean;
   /** Two-tap place selection: pulsing red outline. */
   pending?: boolean;
+  /** The section editor's mini-map: pulsing red so the part stands out. */
+  pulse?: boolean;
   selected: boolean;
   look?: SectionLook;
   onTap?: (p: Place) => void;
@@ -319,7 +324,7 @@ function PlaceShape({ place, backs, highlighted, pending, selected, changed, loo
   // The label's size (drawn by PlaceLabel), so section icons can keep clear of it.
   const size = isShelf ? Math.min(0.78, ((vertical ? f.h : f.w) / Math.max(1, place.label.length)) * 1.6) : 0;
   const noCat = isUncategorizedPlace(place);
-  const cls = ['place', place.kind, isShelf && place.back && 'wall', place.temp, changed && 'changed', place.guess && 'guess', noCat && 'uncategorized', highlighted && 'drop-over', pending && 'place-pending', selected && 'selected'].filter(Boolean).join(' ');
+  const cls = ['place', place.kind, isShelf && place.back && 'wall', place.temp, changed && 'changed', place.guess && 'guess', noCat && 'uncategorized', highlighted && 'drop-over', pending && 'place-pending', pulse && 'pulse-red', selected && 'selected'].filter(Boolean).join(' ');
   const sections = look?.colorOf || look?.iconOf ? sectionShapes(place) : [];
   const pad = 0.6; // easier to tap a thin shelf
 
@@ -366,7 +371,7 @@ function PlaceShape({ place, backs, highlighted, pending, selected, changed, loo
         </>
       )}
       {changed && <rect className="change-frame" x={f.x - 0.35} y={f.y - 0.35} width={f.w + 0.7} height={f.h + 0.7} rx={isShelf ? 0.45 : 0.8} />}
-      {pending && (
+      {(pending || pulse) && (
         <>
           <rect className="pending-frame" x={f.x - 0.4} y={f.y - 0.4} width={f.w + 0.8} height={f.h + 0.8} rx={isShelf ? 0.5 : 0.85} />
           <rect className="pending-frame ring" x={f.x - 0.4} y={f.y - 0.4} width={f.w + 0.8} height={f.h + 0.8} rx={isShelf ? 0.5 : 0.85} />

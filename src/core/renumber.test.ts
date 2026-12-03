@@ -63,4 +63,20 @@ describe('renumberSelection', () => {
     expect(back.aisles!.map((a) => a.label)).toEqual(['Aisle 2', 'Aisle 1']);
     expect(back.places.map((p) => p.label)).toEqual(['2L', '2R', '1L', '1R', 'Frozen']);
   });
+
+  it('gives every shelf beside an aisle the new number and L or R, even from the shelf', () => {
+    const l: StoreLayout = {
+      id: 't', name: 'T', width: 30, height: 24,
+      entrance: { x: 2, y: 23 }, checkout: { x: 15, y: 23 },
+      places: [
+        shelf('left', 'Shelf 2', 3, 2, 'vertical'),
+        shelf('right', 'Pasta', 6, 2, 'vertical'),
+        shelf('wall', 'Frozen', 14, 2, 'vertical'),
+      ],
+      aisles: [{ id: 'a4', label: 'Aisle 4', x: 4, y: 2, w: 2, h: 8 }],
+    };
+    const next = renumberSelection(l, ['left'], 'Aisle 1');
+    expect(next.aisles!.map((a) => a.label)).toEqual(['Aisle 1']);
+    expect(next.places.map((p) => p.label)).toEqual(['1L', '1R', 'Frozen']);
+  });
 });

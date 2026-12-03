@@ -647,7 +647,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   ) : tab === 'map' ? (
     <div className="sec-ed-body" role="tabpanel" aria-label="Map">
       <div className="sec-ed-minimap">
-        <StoreMap layout={layout} look={look} selectedId={place.id} onPlaceTap={(p) => { setSel(undefined); onPlace(p.id); }} />
+        <StoreMap layout={layout} look={look} selectedId={place.id} pulseId={place.id} onPlaceTap={(p) => { setSel(undefined); onPlace(p.id); }} />
       </div>
       <p className="muted small">The highlighted part is the one you’re editing. Tap another to jump to it.</p>
     </div>
@@ -673,6 +673,20 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         <button type="button" className="sec-ed-step" aria-label="Previous shelf" disabled={at <= 0} onClick={() => go(-1)}>‹</button>
         <h3 aria-live="polite">{title}{place.temp && <small> · {place.temp === 'frozen' ? 'Freezer' : 'Fridge'}</small>}</h3>
         <button type="button" className="sec-ed-step" aria-label="Next shelf" disabled={at < 0 || at >= order.length - 1} onClick={() => go(1)}>›</button>
+      </div>
+      <div className="sec-ed-names">
+        <label className="sec-ed-name-field">
+          <span>{place.kind === 'shelf' ? 'Shelf' : 'Area'}</span>
+          <input aria-label={place.kind === 'shelf' ? 'Shelf name' : 'Area name'} value={place.baseLabel ?? place.label}
+            onChange={(e) => onChange({ patch: { label: e.target.value } })} />
+        </label>
+        {side && (
+          <label className="sec-ed-name-field">
+            <span>Aisle</span>
+            <input aria-label="Aisle name" value={side.aisle} placeholder="e.g. Aisle 5"
+              onChange={(e) => onChange({ aisle: { id: side.aisleId, label: e.target.value } })} />
+          </label>
+        )}
       </div>
       {side && (
         <div className="segmented sec-ed-side" role="group" aria-label="Side of the aisle">

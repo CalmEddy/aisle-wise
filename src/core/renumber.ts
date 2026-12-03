@@ -47,22 +47,54 @@ function chipNumber(label: string): number | undefined {
   return m ? Number(m[1]) : undefined;
 }
 
-/** What a long press should renumber: the aisle, or a shelf block, or the one shelf. */
+/** Left of a vertical aisle (or above a horizontal one) is L; the other side is R. */
+function shelfSide(a: { x: number; y: number; w: number; h: number }, s: Shelf): 'L' | 'R' {
+  const vertical = a.h >= a.w;
+  return (vertical ? s.x : s.y) < (vertical ? a.x : a.y) ? 'L' : 'R';
+}
+
+/**
+ * A shelf beside an aisle takes that aisle's number, and keeps L or R for the side.
+ * An aisle with no number keeps its name ("Produce L").
+ */
+export function sideLabel(aisleLabel: string, side: 'L' | 'R'): string {
+  const n = chipNumber(aisleLabel);
+  if (n !== undefined) return `${n}${side}`;
+  const name = aisleLabel.trim();
+  return name ? `${name} ${side}` : side;
+}
+
+/** Aisles named in the selection, plus the aisle of every selected shelf that stands beside one. */
+function aislesTouched(l: StoreLayout, ids: string[]): string[] {
+  const want = new Set(ids);
+  const out: string[] = [];
+  for (const a of l.aisles ?? []) {
+    if (want.has(a.id) || aisleShelves(l, a).some((s) => want.has(s.id))) out.push(a.id);
+  }
+  return out;
+}
+
+/** What a long press should renumber: the aisle of a side shelf, a shelf block, or the one shelf. */
 export function renumberSeed(l: StoreLayout, hit: { kind: string; placeId?: string; aisleId?: string }): string[] {
   if (hit.kind === 'aisle' && hit.aisleId) return [hit.aisleId];
   if (hit.kind === 'place' && hit.placeId) {
     const expanded = expandSelection(l, [hit.placeId]);
-    if (expanded.length > 1) return expanded;
-    const aisle = (l.aisles ?? []).find((a) => aisleShelves(l, a).some((s) => s.id === hit.placeId));
-    if (aisle) return [aisle.id];
-    return [hit.placeId];
+    const aisles = aislesTouched(l, expanded);
+    if (aisles.length) {
+      const onAisle = new Set(aisles.flatMap((id) => {
+        const a = l.aisles?.find((x) => x.id === id);
+        return a ? aisleShelves(l, a).map((s) => s.id) : [];
+      }));
+      return [...aisles, ...expanded.filter((id) => !aisles.includes(id) && !onAisle.has(id))];
+    }
+    return expanded;
   }
   return [];
 }
 
-/** The number (or label) the field starts at: the first aisle's number, else the first shelf's label. */
+/** The number the field starts at: the first aisle's number, else the first shelf's label. */
 export function renumberStartLabel(l: StoreLayout, ids: string[]): string {
-  const order = selectionOrder(l, ids);
+  const order = selectionOrder(l, [...ids, ...aislesTouched(l, ids)]);
   const aisle = order.find((o) => o.kind === 'aisle');
   if (aisle) {
     const label = l.aisles?.find((a) => a.id === aisle.id)?.label ?? '';
@@ -91,10 +123,10 @@ export interface RenumberChange {
 }
 
 /**
- * The labels a renumber would write. Aisles in the selection are numbered
- * on their own (left to right, or top to bottom); shelves named like "6L"
- * beside those aisles take the new chip number and keep the side letters.
- * A selection with no aisles numbers the shelves themselves.
+ * The labels a renumber would write. Aisles in the selection (and the aisle
+ * of every selected side shelf) are numbered on their own. Every shelf beside
+ * those aisles takes the new number and L or R for its side, whatever it was
+ * called before. A selection with no aisles numbers the shelves themselves.
  */
 export function renumberPlan(
   l: StoreLayout,
@@ -102,24 +134,24 @@ export function renumberPlan(
   startLabel: string,
   opts: { flip?: boolean } = {},
 ): RenumberChange[] {
-  const order = selectionOrder(l, ids);
-  const aisleIds = order.filter((o) => o.kind === 'aisle');
-  let targets = aisleIds.length ? aisleIds : order;
+  const touched = aislesTouched(l, ids);
+  const order = selectionOrder(l, [...ids, ...touched]);
+  const aisleIds = order.filter((o) => o.kind === 'aisle' && touched.includes(o.id));
+  const loose = order.filter((o) => o.kind === 'place' && !touched.some((id) => {
+    const a = l.aisles?.find((x) => x.id === id);
+    return !!a && aisleShelves(l, a).some((s) => s.id === o.id);
+  }));
+  let targets = aisleIds.length ? aisleIds : loose;
   if (opts.flip) targets = [...targets].reverse();
   if (!targets.length) return [];
   const labels = sequenceLabels(startLabel, targets.length, l.labels);
   const plan: RenumberChange[] = targets.map((o, i) => ({ kind: o.kind, id: o.id, label: labels[i] }));
-  if (!aisleIds.length) return plan;
   for (const item of plan) {
     if (item.kind !== 'aisle') continue;
     const aisle = l.aisles?.find((a) => a.id === item.id);
     if (!aisle) continue;
-    const oldN = chipNumber(aisle.label);
-    const newN = chipNumber(item.label);
-    if (oldN === undefined || newN === undefined || oldN === newN) continue;
     for (const s of aisleShelves(l, aisle)) {
-      const m = /^(\d+)([A-Za-z]+)$/.exec(s.label.trim());
-      if (m && Number(m[1]) === oldN) plan.push({ kind: 'place', id: s.id, label: `${newN}${m[2]}` });
+      plan.push({ kind: 'place', id: s.id, label: sideLabel(item.label, shelfSide(aisle, s)) });
     }
   }
   return plan;
