@@ -1,4 +1,7 @@
 import { forwardRef, type ReactNode, type SVGProps } from 'react';
+import { toGrid } from './screenGrid';
+
+export { toGrid };
 import { aisleShelves } from '../core/aisles';
 import { footprint, placeNear, sectionShapes, type Segment } from '../core/geometry';
 import { isUncategorizedPlace } from '../core/taxonomy';
@@ -69,15 +72,6 @@ interface Props {
 
 /** Centre of a grid square, for drawing. */
 const c = (v: number) => v + 0.5;
-
-/** Converts a screen position to map grid coordinates. */
-export function toGrid(svg: SVGSVGElement, clientX: number, clientY: number): { x: number; y: number } {
-  const pt = svg.createSVGPoint();
-  pt.x = clientX;
-  pt.y = clientY;
-  const p = pt.matrixTransform(svg.getScreenCTM()!.inverse());
-  return { x: p.x, y: p.y };
-}
 
 /** The place under a map position (grid units, fractions allowed). */
 export function placeUnder(layout: StoreLayout, x: number, y: number): Place | undefined {

@@ -75,6 +75,10 @@ interface Props {
   placing?: EditorItem;
   /** That item was saved on a section. The editor closes. */
   onPlaced?: (note: string, snapshot: unknown) => void;
+  /** Resize or drag this place on the shop map. */
+  onResize?: () => void;
+  /** A new area from open floor: the resize action is named before stocking. */
+  sizeFirst?: boolean;
 }
 
 export function SectionEditor(props: Props) {
@@ -90,9 +94,10 @@ export function SectionEditor(props: Props) {
   return <Editor {...props} place={place} />;
 }
 
-function Editor({ layout, place, products, categories, looks, look, parent, listItems, onPlace, onChange, onForgetItem, onUndo, onDone, due, onExtend, onKeep, placing, onPlaced }: Props & { place: Place }) {
+function Editor({ layout, place, products, categories, looks, look, parent, listItems, onPlace, onChange, onForgetItem, onUndo, onDone, due, onExtend, onKeep, placing, onPlaced, onResize, sizeFirst }: Props & { place: Place }) {
   const order = useMemo(() => sectionOrder(layout), [layout]);
-  const [tab, setTab] = useState<Tab | null>(placing ? null : 'cats');
+  const [tab, setTab] = useState<Tab | null>('map');
+  const [savedOpen, setSavedOpen] = useState(false);
   const [picked, setPicked] = useState<Source | undefined>(placing ? { kind: 'item', itemId: placing.item.id } : undefined);
   const [drag, setDrag] = useState<Drag>();
   const [sel, setSel] = useState<number>();
@@ -388,7 +393,6 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     if (o.odd) odd.set(o.section, [...(odd.get(o.section) ?? []), o.product]);
     else counts.set(o.section, (counts.get(o.section) ?? 0) + 1);
   }
-  const loose = onShelf.filter((o) => o.section === undefined || groups.length === 0);
   const gap = (i: number) => (
     <div key={`g${i}`} className={`sec-ed-gap${overGap === i ? ' over' : ''}`} data-gap={i} aria-hidden="true" />
   );
@@ -684,10 +688,33 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         {due && onExtend && onKeep && <ExtendCard compact due={due} onExtend={() => onExtend(due)} onKeep={() => onKeep(due)} />}
         {strip}
         <p className={`sec-ed-hint${hint ? (hint.ok ? ' live' : ' warn') : ''}`} role="status" aria-live="polite">{hintText}</p>
-        {loose.length > 0 && (
-          <p className="sec-ed-loose muted small">
-            Also saved on this {place.kind === 'shelf' ? 'shelf' : 'area'}: {loose.map((o) => o.product.name).join(', ')}
-          </p>
+        <div className="sec-ed-actions">
+          {onResize && (place.kind === 'shelf' || place.kind === 'area') && (
+            <button type="button" className="chip" onClick={onResize}>{sizeFirst ? 'Size this area' : 'Resize'}</button>
+          )}
+          {onShelf.length > 0 && (
+            <button type="button" className="chip" aria-expanded={savedOpen} onClick={() => setSavedOpen((o) => !o)}>Saved items</button>
+          )}
+        </div>
+        {savedOpen && onShelf.length > 0 && (
+          <div className="sec-ed-saved" role="dialog" aria-label="Saved items">
+            <div className="sec-ed-saved-head">
+              <b>Saved items</b>
+              <button type="button" className="btn" onClick={() => setSavedOpen(false)}>Close</button>
+            </div>
+            <ul className="sec-ed-saved-list">
+              {onShelf.map((o) => {
+                const section = o.section !== undefined ? groups[o.section] : undefined;
+                return (
+                  <li key={o.product.id}>
+                    <span className="name">{o.product.name}</span>
+                    <span className="where">{section ? nameOf(section.top) : `On this ${place.kind === 'shelf' ? 'shelf' : 'area'}`}</span>
+                    <button type="button" className="link" onClick={() => say(`Forgot where ${o.product.name} is.`, onForgetItem(o.product.id))}>Forget</button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
         {selGroup && sel !== undefined && (
           <div className="sec-ed-card" role="group" aria-label="Selected section">

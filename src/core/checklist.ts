@@ -37,7 +37,7 @@ export function setupSteps(layout: StoreLayout): Step[] {
     },
     {
       id: 'aisles', label: 'Aisles drawn', done: drawn,
-      text: drawn ? `${plural(shelves.length, 'shelf', 'shelves')} on the map.` : 'Draw your aisles with Block, or paint them with Brush.',
+      text: drawn ? `${plural(shelves.length, 'shelf', 'shelves')} on the map.` : 'Paint your aisles with Aisle brush.',
     },
     {
       id: 'numbers', label: 'Aisles numbered', done: drawn && walkways.length === 0, blocked: !drawn,
@@ -46,7 +46,7 @@ export function setupSteps(layout: StoreLayout): Step[] {
     },
     {
       id: 'stocked', label: 'Shelves stocked', done: drawn && bare.length === 0, blocked: !drawn,
-      text: !drawn ? 'Draw aisles first.' : bare.length === 0 ? 'Every shelf says what is on it.' : `${plural(bare.length, 'shelf', 'shelves')} or area still empty.`,
+      text: !drawn ? 'Draw aisles first.' : bare.length === 0 ? 'Every shelf says what is on it.' : `${plural(bare.length, 'shelf', 'shelves')} or area still empty. Open Sections on the first one.`,
       ...(bare.length > 0 && { show: { places: bare.map((p) => p.id) } }),
     },
   ];

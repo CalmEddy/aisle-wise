@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Rect } from '../core/types';
 import { Icon, type IconName } from './Icon';
+import { parsePreserveAspectRatio, readViewBox, userToClient } from './screenGrid';
 
 export interface MapAction {
   key: string;
@@ -42,14 +43,10 @@ export function MapTools({ svgRef, anchor, title, rows, viewKey = '', docked }: 
       const el = bar.current;
       const wrap = el?.offsetParent as HTMLElement | null;
       if (!svg || !el || !wrap) return;
-      const ctm = svg.getScreenCTM();
-      if (!ctm) return;
-      const pt = (x: number, y: number) => {
-        const q = svg.createSVGPoint();
-        q.x = x;
-        q.y = y;
-        return q.matrixTransform(ctm);
-      };
+      const mapBox = svg.getBoundingClientRect();
+      const view = readViewBox(svg);
+      const align = parsePreserveAspectRatio(svg.getAttribute('preserveAspectRatio'));
+      const pt = (x: number, y: number) => userToClient(x, y, { left: mapBox.left, top: mapBox.top, width: mapBox.width, height: mapBox.height }, view, align);
       const a = pt(anchor.x, anchor.y);
       const b = pt(anchor.x + anchor.w, anchor.y + anchor.h);
       const box = wrap.getBoundingClientRect();

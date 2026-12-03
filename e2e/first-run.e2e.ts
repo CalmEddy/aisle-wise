@@ -14,7 +14,7 @@ test('a new store: name and map on one screen, tap the door, pick the picture, s
   await sheet.getByRole('button', { name: 'Create typical store' }).click();
 
   // 1. The door.
-  await expect(page.getByText('Tap where the door is on the map')).toBeVisible();
+  await expect(page.getByText('Drag IN to the door')).toBeVisible();
   await page.locator('.map-ghost.tappable').nth(1).dispatchEvent('click');
 
   // 2. Which way round: two pictures, no text about left and right to picture.

@@ -138,7 +138,14 @@ export function InlinePrice({ item, onPatch }: { item: ListItem; onPatch: (patch
   );
 }
 
-export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, dragging, iconOf, pinned, subOf, badgesOf, tintOf, dropOf, firstIsNearest, big, trustOf, placeOn, simple, noCheck, onNotHere, onClearWhere, clearable, headingOf, onPatch, showQty = true, showPrice = false, showLocation = true, priceOf }: {
+export type HoldDrag = {
+  onStart: (item: ListItem, p: { x: number; y: number }) => void;
+  onMove: (p: { x: number; y: number }) => void;
+  onEnd: (p: { x: number; y: number }) => void;
+  onCancel: () => void;
+};
+
+export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, holdDrag, dragging, iconOf, pinned, subOf, badgesOf, tintOf, dropOf, firstIsNearest, big, trustOf, placeOn, simple, noCheck, onNotHere, onClearWhere, clearable, headingOf, onPatch, showQty = true, showPrice = false, showLocation = true, priceOf }: {
   items: ListItem[];
   onToggle: (i: ListItem) => void;
   onRemove: (i: ListItem) => void;
@@ -146,6 +153,8 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, d
   removable?: boolean;
   onMenu?: (i: ListItem) => void;
   drag?: DragHandlers;
+  /** Long-press a shopping row to drag it onto the map (a short press still checks it off). */
+  holdDrag?: HoldDrag;
   dragging?: string;
   iconOf?: (i: ListItem) => string | undefined;
   /** Items pinpointed on the map (toggled from the ⋯ menu). */
@@ -259,6 +268,12 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, d
           {simple ? (
             <SwipeRow
               hint={index === 0 && !item.done && !noCheck && showHint}
+              hold={holdDrag ? {
+                onStart: (p) => holdDrag.onStart(item, p),
+                onMove: holdDrag.onMove,
+                onEnd: holdDrag.onEnd,
+                onCancel: holdDrag.onCancel,
+              } : undefined}
               onSwipeRight={noCheck ? undefined : () => onToggle(item)}
               rightLabel={noCheck ? undefined : (item.done ? <><Icon name="undo-2" /> Back on the list</> : <><Icon name="check" /> Got it</>)}
               leftActions={(close) => (
