@@ -61,8 +61,8 @@ test('areas move without corner handles, and a shelf resizes from the top', asyn
   await expect(page.locator('circle[aria-label="Resize shelf start"]')).toBeVisible();
   await expect(page.locator('circle[aria-label="Resize shelf end"]')).toBeVisible();
 
-  // Drag the top end upward. The bottom stays where it was.
-  await dragShop(page, [7, 1], [7, 0]);
+  // Drag the top end upward from the handle on the shelf. The chip sits above it. The bottom stays where it was.
+  await dragShop(page, [7, 2], [7, 1]);
   await expect.poll(async () => {
     const frozen = (await layout(page)).places.find((p) => p.id === 'frozen')!;
     return { y: frozen.y, far: frozen.y + (frozen.length ?? 0) };

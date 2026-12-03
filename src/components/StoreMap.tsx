@@ -268,6 +268,8 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
           <circle cx={c(you.x)} cy={c(you.y)} r={1} />
         </g>
       )}
+      {children}
+      {/* After the resize handles, so a chip that sits on a shelf end still receives the tap. */}
       <g className="aisle-signs">
         {(layout.aisles ?? []).map((a) => {
           const r = signs.get(a.id)!;
@@ -281,7 +283,6 @@ export const StoreMap = forwardRef<SVGSVGElement, Props>(function StoreMap(
           );
         })}
       </g>
-      {children}
     </svg>
   );
 });

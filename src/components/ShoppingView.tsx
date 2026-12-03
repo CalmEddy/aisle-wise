@@ -1964,8 +1964,7 @@ export function ShoppingView(props: Props) {
     }, e);
   }
   function downOnPlace(place: Place, e: React.PointerEvent) {
-    const aisle = shopAisle ?? (building && tool === 'walk' ? editingAisle : undefined);
-    if (aisle && aisleShelves(layout, aisle).some((s) => s.id === place.id)) { beginAisleMove(aisle, e); return; }
+    // A tap on a shelf still selects that shelf. The aisle moves from its walkway.
     if (building && tool === 'walk' && place.id === editing?.id) {
       beginMapDrag({ mode: 'move', id: place.id, start: cellOf(e), orig: place, snapshot: props.build.snapshot(), moved: false }, e);
       return;
@@ -2060,7 +2059,8 @@ export function ShoppingView(props: Props) {
       if (aisleId) setRenumberMode((m) => m ? { ...m, ids: m.ids.includes(aisleId) ? m.ids.filter((id) => id !== aisleId) : [...m.ids, aisleId] } : m);
       return;
     }
-    if (aisleId) {
+    // A chip over a shelf must not swallow a placement cue. The cue uses the shelf under the finger.
+    if (aisleId && !(cue && cueSpot)) {
       setShopAisleId(aisleId);
       setShopFit(null);
       return;
