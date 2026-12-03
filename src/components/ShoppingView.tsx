@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cutPreview, cutsVertical, type CutNumbers } from '../core/cut';
 import { CutPanel } from './CutPanel';
-import { AreaPanel, rectBetween, ShelfBlockPanel, useAreaDraft, useBlockDrag, useShelfBlock, type BlockCorner } from './ShelfBlock';
+import { AreaPanel, ShelfBlockPanel, useAreaDraft, useBlockDrag, useShelfBlock, type BlockCorner } from './ShelfBlock';
 import { expandSelection } from '../core/groups';
 import type { LayoutQuestion } from '../core/learn';
 import type { BuildOutcome, QuickAddResult, Snapshot } from '../App';
-import { type BuildChoice, type Direction } from '../core/build';
+import { resizeAreaBy, type BuildChoice, type Direction } from '../core/build';
 import { skippedShelves } from '../core/rows';
 import type { Catalog } from '../core/catalog';
 import { Floor } from '../core/floor';
@@ -251,16 +251,13 @@ export interface BuildApi {
 type MapDrag =
   | { mode: 'move'; id: string; start: Point; orig: Place; snapshot: Snapshot; moved: boolean; last?: Point }
   | { mode: 'resize'; id: string; origin: Point; orig: Place; snapshot: Snapshot; moved: boolean; last?: Point }
-  | { mode: 'area-corner'; id: string; corner: BlockCorner; fixed: Point; origin: Point; orig: Place; snapshot: Snapshot; moved: boolean }
+  | { mode: 'area-corner'; id: string; corner: BlockCorner; origin: Point; orig: Place; snapshot: Snapshot; moved: boolean }
   | { mode: 'entrance' | 'checkout'; start: Point; snapshot: Snapshot; moved: boolean };
 
 const areaCornerCell = (r: Rect, c: BlockCorner): Point => ({
   x: c === 'nw' || c === 'sw' ? r.x : r.x + r.w - 1,
   y: c === 'nw' || c === 'ne' ? r.y : r.y + r.h - 1,
 });
-const areaOpposite = (c: BlockCorner): BlockCorner =>
-  ({ nw: 'se', ne: 'sw', sw: 'ne', se: 'nw' }[c] as BlockCorner);
-
 const overlapsRect = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 export function ShoppingView(props: Props) {
@@ -742,28 +739,28 @@ export function ShoppingView(props: Props) {
       const dx = squaresTraveled(g.x - d.origin.x);
       const dy = squaresTraveled(g.y - d.origin.y);
       if (!dx && !dy && !d.moved) return;
-      const moving = areaCornerCell(footprint(d.orig), d.corner);
-      const next = rectBetween(d.fixed, {
-        x: clamp(moving.x + dx, 0, layout.width - 1),
-        y: clamp(moving.y + dy, 0, layout.height - 1),
-      });
-      d.moved = true;
-      props.build.updatePlace(d.id, { x: next.x, y: next.y, w: next.w, h: next.h } as Partial<Place>);
+      if (d.orig.kind !== 'area') return;
+      const next = resizeAreaBy(layout, d.orig, d.corner, dx, dy);
+      const start = footprint(d.orig);
+      d.moved = next.x !== start.x || next.y !== start.y || next.w !== start.w || next.h !== start.h;
+      props.build.updatePlace(d.id, { x: next.x, y: next.y, w: next.w, h: next.h });
       return;
     }
     if (d.mode === 'resize') {
       const dx = squaresTraveled(g.x - d.origin.x);
       const dy = squaresTraveled(g.y - d.origin.y);
       if (!d.moved && !dx && !dy) return;
-      d.moved = true;
       d.last = c;
       if (d.orig.kind === 'shelf') {
+        d.moved = true;
         const o = d.orig;
         const max = o.orientation === 'vertical' ? layout.height - o.y : layout.width - o.x;
         props.build.updatePlace(d.id, { length: clamp(o.length + (o.orientation === 'vertical' ? dy : dx), 2, max) } as Partial<Place>);
       } else {
-        const o = d.orig;
-        props.build.updatePlace(d.id, { w: clamp(o.w + dx, 1, layout.width - o.x), h: clamp(o.h + dy, 1, layout.height - o.y) } as Partial<Place>);
+        const next = resizeAreaBy(layout, d.orig, 'se', dx, dy);
+        const start = footprint(d.orig);
+        d.moved = next.x !== start.x || next.y !== start.y || next.w !== start.w || next.h !== start.h;
+        props.build.updatePlace(d.id, { x: next.x, y: next.y, w: next.w, h: next.h });
       }
       return;
     }
@@ -2031,7 +2028,7 @@ export function ShoppingView(props: Props) {
                 <circle key={corner} className="block-corner-handle" cx={pt.x + 0.5} cy={pt.y + 0.5} r={handleR}
                   aria-label={`Resize area ${corner}`}
                   onPointerDown={(e) => beginMapDrag({
-                    mode: 'area-corner', id: editing.id, corner, fixed: areaCornerCell(f, areaOpposite(corner)),
+                    mode: 'area-corner', id: editing.id, corner,
                     origin: gridOf(e), orig: editing, snapshot: props.build.snapshot(), moved: false,
                   }, e)} />
               );
@@ -2050,7 +2047,7 @@ export function ShoppingView(props: Props) {
                 <circle key={corner} className="block-corner-handle" cx={pt.x + 0.5} cy={pt.y + 0.5} r={handleR}
                   aria-label={`Resize area ${corner}`}
                   onPointerDown={(e) => beginMapDrag({
-                    mode: 'area-corner', id: shopPlace.id, corner, fixed: areaCornerCell(f, areaOpposite(corner)),
+                    mode: 'area-corner', id: shopPlace.id, corner,
                     origin: gridOf(e), orig: shopPlace, snapshot: props.build.snapshot(), moved: false,
                   }, e)} />
               );
@@ -2637,7 +2634,7 @@ export function ShoppingView(props: Props) {
                   <circle key={corner} className="block-corner-handle" cx={pt.x + 0.5} cy={pt.y + 0.5} r={handleR}
                     aria-label={`Resize area ${corner}`}
                     onPointerDown={(e) => beginMapDrag({
-                      mode: 'area-corner', id: editing.id, corner, fixed: areaCornerCell(f, areaOpposite(corner)),
+                      mode: 'area-corner', id: editing.id, corner,
                       origin: gridOf(e), orig: editing, snapshot: props.build.snapshot(), moved: false,
                     }, e)} />
                 );

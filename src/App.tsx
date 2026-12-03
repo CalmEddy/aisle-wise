@@ -27,7 +27,7 @@ import { defaultDisplay, type Display, type SectionLook } from './display';
 import { demoLayout } from './core/demoLayout';
 import { Floor } from './core/floor';
 import { hasOldAisles, migrateToShelves } from './core/migrate';
-import { areaHere, moveHere, nextLabel, pickUp, rekeyResized, smallAreaAt, step, turnPair, turnShelf, type BuildAction, type BuildChoice, type Direction, type ExtendCandidate, type SideOption } from './core/build';
+import { areaGeometryFits, areaHere, moveHere, nextLabel, pickUp, rekeyResized, smallAreaAt, step, turnPair, turnShelf, type BuildAction, type BuildChoice, type Direction, type ExtendCandidate, type SideOption } from './core/build';
 import { DEFAULT_BRUSH, paintStep, type Brush } from './core/brush';
 import { addAisle, clipAisles, numberWalkways, syncAisles, removeAisle, renameAisle, selectionIn, deleteAisles, moveAisles, moveShelf, turnAisles } from './core/aisles';
 import { addPurchases, purchasesFromCart, type Purchase } from './core/purchases';
@@ -793,13 +793,13 @@ export default function App() {
       replaceLayout(clearFor(draft, [footprint(next)], { exceptIds: [placeId], preferAcross }).layout);
       return true;
     }
-    // Areas clear neighbours with the same 1-square gap as shelf blocks.
+    // An area takes the squares you give it and leaves everything else where
+    // it is. Clearing a gap used to shove neighbours and grow the store. The
+    // shop map letterboxes with the store, so that growth moved the finger's
+    // grid position and the next drag grew the area by the same amount again.
     const area = next as Area;
-    const draft: StoreLayout = {
-      ...layout,
-      places: layout.places.map((p) => (p.id === placeId ? area : p)),
-    };
-    replaceLayout(clearFor(draft, [footprint(area)], { exceptIds: [placeId], gap: 1 }).layout);
+    if (!areaGeometryFits(layout, place as Area, footprint(area))) return false;
+    replaceLayout({ ...layout, places: layout.places.map((p) => (p.id === placeId ? area : p)) });
     return true;
   }
 
