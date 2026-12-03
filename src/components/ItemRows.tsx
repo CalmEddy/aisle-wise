@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { ItemUnit, ListItem } from '../core/types';
+import type { ItemUnit, ListItem, Point } from '../core/types';
 import { formatPrice, parsePrice, qtyUnitPriceText } from '../core/items';
 import { isDebug } from '../debug';
 import { swipeHintSeen } from '../swipeHint';
@@ -12,6 +12,16 @@ export interface Drag {
   y: number;
   /** Spot key under the finger, if any. */
   over?: string;
+  /** Category of the section under the finger. */
+  categoryId?: string;
+  /** Name of the place under the finger. */
+  placeLabel?: string;
+  /** The finger is over a map, not a list row. */
+  onMap?: boolean;
+  /** Floor square under the finger. */
+  cell?: Point;
+  /** Open floor: not a place and not an aisle walkway. */
+  open?: boolean;
 }
 
 export type DragHandlers = (item: ListItem) => React.HTMLAttributes<HTMLSpanElement>;

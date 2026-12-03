@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultCategories } from './categories';
-import { areaHere, blankStore, extendCandidates, growStore, planBuild, planChoice, step, turnShelf } from './build';
+import { areaHere, blankStore, extendCandidates, growStore, planBuild, planChoice, smallAreaAt, step, turnShelf } from './build';
 import { exactPoint, footprint, parseExactKey } from './geometry';
 import type { Place, Shelf, StoreLayout } from './types';
 
@@ -98,6 +98,21 @@ describe('build mode', () => {
     // Middle stays in the middle; ends swap to left/right.
     expect(where(t.layout, t.rekey('s1@0.5,0.5'))).toEqual({ x: 10, y: 10 });
     expect(where(t.layout, t.rekey('s1@0.1,0.5'))).toEqual({ x: 9, y: 10 });
+  });
+
+  it('makes a 2×2 area on open floor, or 1×1 when that cell is tight', () => {
+    const open = smallAreaAt(store(), { x: 10, y: 10 }, { label: 'Dairy', categoryId: 'dairy' })!;
+    expect(open.area).toMatchObject({ label: 'Dairy', categories: ['dairy'], x: 10, y: 10, w: 2, h: 2 });
+    expect(where(open.layout, open.spotKey)).toEqual({ x: 10, y: 10 });
+    const tight = store([
+      shelf({ id: 'a', x: 0, y: 0, length: 3, orientation: 'horizontal' }),
+      shelf({ id: 'b', x: 0, y: 2, length: 3, orientation: 'horizontal' }),
+      shelf({ id: 'c', x: 0, y: 1, length: 1, orientation: 'vertical' }),
+      shelf({ id: 'd', x: 2, y: 1, length: 1, orientation: 'vertical' }),
+    ]);
+    const one = smallAreaAt(tight, { x: 1, y: 1 }, { categoryId: 'dairy' })!;
+    expect(one.area).toMatchObject({ w: 1, h: 1, x: 1, y: 1, categories: ['dairy'] });
+    expect(smallAreaAt(store([shelf()]), { x: 5, y: 6 })).toBeUndefined();
   });
 
   it('adds an open area around you that fits the free space', () => {

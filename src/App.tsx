@@ -27,7 +27,7 @@ import { defaultDisplay, type Display, type SectionLook } from './display';
 import { demoLayout } from './core/demoLayout';
 import { Floor } from './core/floor';
 import { hasOldAisles, migrateToShelves } from './core/migrate';
-import { areaHere, moveHere, nextLabel, pickUp, rekeyResized, step, turnPair, turnShelf, type BuildAction, type BuildChoice, type Direction, type ExtendCandidate, type SideOption } from './core/build';
+import { areaHere, moveHere, nextLabel, pickUp, rekeyResized, smallAreaAt, step, turnPair, turnShelf, type BuildAction, type BuildChoice, type Direction, type ExtendCandidate, type SideOption } from './core/build';
 import { DEFAULT_BRUSH, paintStep, type Brush } from './core/brush';
 import { addAisle, clipAisles, numberWalkways, syncAisles, removeAisle, renameAisle, selectionIn, deleteAisles, moveAisles, moveShelf, turnAisles } from './core/aisles';
 import { addPurchases, purchasesFromCart, type Purchase } from './core/purchases';
@@ -46,7 +46,7 @@ import {
   addToMasterList, applyBothShare, applyListShare, applyStoreShare, decodeShare, shareFromHash, type Share, type SharedItem,
 } from './core/share';
 import type { Clue, GeoPoint, ItemUnit, Rect, SectionShape, ShelfReach } from './core/types';
-import { MAIN_LIST, type Area, type Category, type ListItem, type Place, type Point, type Product, type Shelf, type ShoppingList, type StoreLayout } from './core/types';
+import { MAIN_LIST, type Area, type Category, type ListItem, type Orientation, type Place, type Point, type Product, type Shelf, type ShoppingList, type StoreLayout } from './core/types';
 import {
   clearCart, cleanShopWith, combineLists, copyItem, defaultLists,
   itemsOn, listOf, moveItem, removeList, sameThing, setTripItemDone, shopTrip,
@@ -55,7 +55,7 @@ import {
 } from './core/lists';
 import { boundsOf, clearFor } from './core/expand';
 import type { PlusBlock } from './core/plus';
-import { clampPlace, footprint } from './core/geometry';
+import { clampPlace, footprint, parseExactKey } from './core/geometry';
 import { groupPlaces, pruneGroups, ungroupPlaces } from './core/groups';
 import { renumberSelection } from './core/renumber';
 import { useHousehold } from './sync/useHousehold';
@@ -921,6 +921,26 @@ export default function App() {
     };
   }
 
+  /** A short shelf on open floor at `at` (a few squares). Vertical first, then sideways. */
+  function addShortShelf(at: Point): { placeId: string; snapshot: Snapshot } | undefined {
+    const made = (orientation: Orientation) => buildHere(layout, at, { kind: 'shelf', orientation, label: 'New shelf' });
+    const r = made('vertical') ?? made('horizontal');
+    const placeId = r?.spotKey ? parseExactKey(r.spotKey)?.placeId : undefined;
+    if (!r?.spotKey || !placeId || r.layout === layout) return undefined;
+    const snapshot = snapshotNow();
+    replaceLayout(r.layout);
+    return { placeId, snapshot };
+  }
+
+  /** A 2×2 area (1×1 when the cell is tight) at `at`, stocked with the item's category when given. */
+  function addSmallArea(at: Point, opts?: { label?: string; categoryId?: string }): { placeId: string; spotKey: string; snapshot: Snapshot } | undefined {
+    const made = smallAreaAt(layout, at, opts);
+    if (!made) return undefined;
+    const snapshot = snapshotNow();
+    replaceLayout(made.layout);
+    return { placeId: made.area.id, spotKey: made.spotKey, snapshot };
+  }
+
   /** Adds a shelf (10 squares) or area (6 × 4) centred where the map was tapped. */
   function addPlaceAt(kind: 'shelf-v' | 'shelf-h' | 'area', at: Point): { placeId: string; label: string; snapshot: Snapshot; moved: number; grown: boolean } {
     if (kind === 'area') return addArea({ x: at.x - 3, y: at.y - 2, w: 6, h: 4 });
@@ -1673,7 +1693,7 @@ export default function App() {
     quickAdd,
     build: {
       pickUpHere, moveHereAndBuild, placeChosen, addShelves, addBlock, turnShelfHere, renamePlace, addAreaHere, stepTo, markHere,
-      startStore, clearSetup, updatePlace, stockPlaces, swapPlace, movePlaceOnto, deletePlace, snapshot: snapshotNow, addPlaceAt, addArea, markAt, brushStep, brushBack, aisles: aisleApi,
+      startStore, clearSetup, updatePlace, stockPlaces, swapPlace, movePlaceOnto, deletePlace, snapshot: snapshotNow, addPlaceAt, addArea, addShortShelf, addSmallArea, markAt, brushStep, brushBack, aisles: aisleApi,
       store: {
         layouts, renameStore, resizeStore, copyStore, deleteStore, setDetails: setStoreDetails, setLocation: setStoreLocation, deleteNow: deleteStoreNow, shareStore: () => openShare({ list: false, map: true }), resetDemo, isDemo: layout.id === demoLayout.id,
         gen: layout.gen, setGen, answers: products.filter((p) => p.clues?.[layout.id]).length, question: learned.question, answer: answerLayout, layoutHas, blocks: storeBlocks,

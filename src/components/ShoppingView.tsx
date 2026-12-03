@@ -9,8 +9,9 @@ import { type BuildChoice, type Direction } from '../core/build';
 import { skippedShelves } from '../core/rows';
 import type { Catalog } from '../core/catalog';
 import { Floor } from '../core/floor';
-import { contains, exactKey, exactSpotAt, footprint, parseExactKey, placeAt, stripFocus } from '../core/geometry';
+import { contains, exactKey, exactSpotAt, footprint, parseExactKey, placeAt, sectionShapes, stripFocus } from '../core/geometry';
 import { restockOffer } from '../core/stock';
+import { stocks } from '../core/taxonomy';
 import { endKey, pastEnd, type Extension } from '../core/extend';
 import { hereOptions, type HereOption } from '../core/here';
 import { placeIdOf } from '../core/holdings';
@@ -22,10 +23,11 @@ import type { Clue, Dept, ListItem, Orientation, Place, Placement, Point, Produc
 import { resolveListSort, resolveMapView, type Display, type SectionLook } from '../display';
 import { ListSortToggle } from './DisplayToggles';
 import { EmptyArt } from './EmptyArt';
-import { Icon } from './Icon';
-import { BrushPanel, StoreSettings, ToolMenu, TOOLS, type BuildTool, type StoreApi } from './BuildTools';
-import { DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, type Brush } from '../core/brush';
-import { nextAisleLabel } from '../core/aisles';
+import { ARROW_ICON, Icon } from './Icon';
+import { BrushPanel, ShopToolMenu, StoreSettings, ToolMenu, TOOLS, type BuildTool, type StoreApi } from './BuildTools';
+import { BRUSH_LENGTH, DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, type Brush } from '../core/brush';
+import { isAisleFloor, nextAisleLabel } from '../core/aisles';
+import { shopTarget, shopTools, type ShopHit, type ShopToolId } from '../core/shopTools';
 import { PlacePanel, clamp, handlePoint } from './PlacePanel';
 import { StockEditor } from './StockEditor';
 import { SectionEditor, type EditorItem } from './SectionEditor';
@@ -215,6 +217,10 @@ export interface BuildApi {
   /** Adds a shelf or open area where the map was tapped. */
   addPlaceAt: (kind: 'shelf-v' | 'shelf-h' | 'area', at: Point) => { placeId: string; label: string; snapshot: Snapshot; moved: number; grown: boolean };
   addArea: (rect: Rect, label?: string, stocks?: { categories?: string[]; temp?: Temp }) => { placeId: string; label: string; snapshot: Snapshot; moved: number; grown: boolean };
+  /** A short shelf on open floor. Undefined when the square is taken. */
+  addShortShelf: (at: Point) => { placeId: string; snapshot: Snapshot } | undefined;
+  /** A 2×2 (or 1×1) area on open floor, optionally named and stocked. */
+  addSmallArea: (at: Point, opts?: { label?: string; categoryId?: string }) => { placeId: string; spotKey: string; snapshot: Snapshot } | undefined;
   /** Moves the entrance or checkout to a square. */
   markAt: (which: 'entrance' | 'checkout', at: Point) => void;
   /** Aisle brush: paint and step; back up one step. */
@@ -295,6 +301,8 @@ export function ShoppingView(props: Props) {
   const [placingEdit, setPlacingEdit] = useState<{ item: ListItem; placeId: string; revertKey?: string; sizeFirst?: boolean } | null>(null);
   /** Resize or drag one place on the shop map, then return to the section editor or the list. */
   const [shopFit, setShopFit] = useState<{ id: string; back: 'section' | 'list' } | null>(null);
+  /** Aisle brush or cut running on the shop map. Not build mode. */
+  const [shopAction, setShopAction] = useState<'brush' | 'cut' | null>(null);
   /** Spot key from the section the placing item was just saved on, so a mismatched section can offer a new one. */
   const placedKey = useRef<string | undefined>(undefined);
   /** The map settings card (size, numbering, walls, trips) is open over the map. */
@@ -313,8 +321,8 @@ export function ShoppingView(props: Props) {
   const setDouble = (d: boolean) => props.setDisplay((x) => ({ ...x, buildDouble: d }));
   // Shelf block tool: drag out a rectangle to fill with shelves.
   const [tool, setToolState] = useState<BuildTool>('walk');
-  /** Screen position of the tool menu, relative to the map. Null when closed. */
-  const [toolMenu, setToolMenu] = useState<{ left: number; top: number } | null>(null);
+  /** Screen position of the tool menu, relative to the map, and what the shop long-press hit. Null when closed. */
+  const [toolMenu, setToolMenu] = useState<{ left: number; top: number; hit?: ShopHit } | null>(null);
   const block = useShelfBlock(layout, double, lane);
   const blocking = building && tool === 'block';
   // Area tool: same draft gestures as a shelf block.
@@ -324,7 +332,7 @@ export function ShoppingView(props: Props) {
   const cutDrag = useBlockDrag(layout);
   const [cutWidth, setCutWidth] = useState<number>();
   const [cutNumbers, setCutNumbers] = useState<CutNumbers>('same');
-  const cutting = building && tool === 'cut';
+  const cutting = (building && tool === 'cut') || shopAction === 'cut';
   // Select tool: a group of aisles to turn, move or delete together.
   const selectDrag = useBlockDrag(layout);
   const [selectedAisles, setSelectedAisles] = useState<string[]>([]);
@@ -462,10 +470,6 @@ export function ShoppingView(props: Props) {
     if (!first) { say('Draw a shelf or an area first.'); return; }
     setSectionsId(first);
   }
-  function chooseTool(t: BuildTool) {
-    if (!building) props.setDisplay((d) => ({ ...d, buildMode: true }));
-    setTool(t);
-  }
   function finishShopFit() {
     const back = shopFit?.back;
     setShopFit(null);
@@ -473,6 +477,68 @@ export function ShoppingView(props: Props) {
       setPlacingEdit(null);
       setSectionsId(undefined);
       setWhereBarFor(null);
+    }
+  }
+  /** Done on a shop-map brush or cut: apply the cut, then back to the list. */
+  function finishShopAction() {
+    if (shopAction === 'cut' && cutBox) {
+      const r = props.build.aisles.cut(cutBox, cutNumbers);
+      setToast({ snapshot: r.snapshot, added: [], mode: 'list', note: r.cut ? `Cut ${r.cut}` : 'Cut' });
+    }
+    setShopAction(null);
+    cutDrag.clear();
+    setCutWidth(undefined);
+    setBrushSteps([]);
+  }
+  /** One tool from the shop long-press, on the place or square it recorded. */
+  function pickShopTool(id: ShopToolId, hit: ShopHit) {
+    const placeId = hit.kind === 'place' ? hit.placeId : hit.kind === 'aisle' ? hit.placeId : undefined;
+    setShopAction(null);
+    if (id === 'sections' && placeId) { setSectionsId(placeId); return; }
+    if ((id === 'move' || id === 'resize') && placeId) { setShopFit({ id: placeId, back: 'list' }); return; }
+    if (id === 'turn' && placeId) {
+      const snapshot = props.build.turnShelfHere(placeId);
+      setToast({ snapshot: snapshot ?? props.build.snapshot(), added: [], mode: 'list', note: snapshot ? 'Turned' : 'No room to turn' });
+      return;
+    }
+    if (id === 'delete' && placeId) {
+      const snapshot = props.build.snapshot();
+      const label = layout.places.find((p) => p.id === placeId)?.label || 'Deleted';
+      props.build.deletePlace(placeId);
+      setToast({ snapshot, added: [], mode: 'list', note: label });
+      return;
+    }
+    if (id === 'shelf') {
+      const made = props.build.addShortShelf(hit.cell);
+      if (!made) { setToast({ snapshot: props.build.snapshot(), added: [], mode: 'list', note: 'No room there' }); return; }
+      setShopFit({ id: made.placeId, back: 'list' });
+      setToast({ snapshot: made.snapshot, added: [], mode: 'list', note: 'Shelf' });
+      return;
+    }
+    if (id === 'area') {
+      const made = props.build.addSmallArea(hit.cell);
+      if (!made) { setToast({ snapshot: props.build.snapshot(), added: [], mode: 'list', note: 'No room there' }); return; }
+      setShopFit({ id: made.placeId, back: 'list' });
+      setToast({ snapshot: made.snapshot, added: [], mode: 'list', note: 'Area' });
+      return;
+    }
+    if (id === 'brush') {
+      setPosition(hit.cell);
+      setBrushSteps([]);
+      setBrushResult(undefined);
+      setShopAction('brush');
+      return;
+    }
+    if (id === 'cut') {
+      cutDrag.clear();
+      setCutWidth(undefined);
+      setShopAction('cut');
+      return;
+    }
+    if (id === 'door' || id === 'checkout') {
+      const snapshot = props.build.snapshot();
+      props.build.markAt(id === 'door' ? 'entrance' : 'checkout', hit.cell);
+      setToast({ snapshot, added: [], mode: 'list', note: id === 'door' ? 'Door' : 'Checkout' });
     }
   }
   function setTool(t: BuildTool) {
@@ -745,11 +811,17 @@ export function ShoppingView(props: Props) {
     clearTimeout(toolHold.current.timer);
     toolHold.current = null;
   }
-  function menuAt(client: { x: number; y: number }, mapEl?: HTMLElement | null) {
+  function cellFrom(mapEl: HTMLElement, client: Point): Point {
+    const svg = mapEl.querySelector('svg.map') as SVGSVGElement | null;
+    if (!svg) return position;
+    const g = toGrid(svg, client.x, client.y);
+    return { x: clamp(Math.floor(g.x), 0, layout.width - 1), y: clamp(Math.floor(g.y), 0, layout.height - 1) };
+  }
+  function menuAt(client: { x: number; y: number }, mapEl?: HTMLElement | null, box?: { w: number; h: number }) {
     const map = (mapEl ?? buildMapRef.current)?.getBoundingClientRect();
     if (!map) return { left: 8, top: 8 };
-    const menuW = 220;
-    const menuH = Math.min(440, Math.max(120, map.height - 16));
+    const menuW = box?.w ?? 220;
+    const menuH = Math.min(box?.h ?? 440, Math.max(box ? 56 : 120, map.height - 16));
     const left = Math.max(8, Math.min(client.x - map.left, map.width - menuW - 8));
     const top = Math.max(8, Math.min(client.y - map.top, map.height - menuH - 8));
     return { left, top };
@@ -783,7 +855,9 @@ export function ShoppingView(props: Props) {
       swallowToolClick.current = true;
       holdOpened.current = true;
       window.setTimeout(() => { swallowToolClick.current = false; }, 400);
-      setToolMenu(menuAt({ x, y }, mapEl));
+      const shop = mapEl.classList.contains('shop-map');
+      const hit = shop ? shopTarget(layout, cellFrom(mapEl, { x, y })) : undefined;
+      setToolMenu({ ...menuAt({ x, y }, mapEl, shop ? { w: 168, h: 120 } : undefined), hit });
     }, HOLD_MS);
     toolHold.current = { id, x, y, timer };
   }
@@ -881,7 +955,7 @@ export function ShoppingView(props: Props) {
         onTap: () => props.where.setDoor(f),
       });
     }
-  } else if (building && tool === 'brush') {
+  } else if ((building && tool === 'brush') || shopAction === 'brush') {
     // The next step's walkway and what it will paint.
     const a = brushArea(position, brushDir, brush.width);
     ghosts.push({ rect: a.orientation === 'vertical'
@@ -1654,26 +1728,38 @@ export function ShoppingView(props: Props) {
   };
 
   // --- Drag an item onto a new location (map or stop card) ---
-  /** What's under the finger: an exact spot on the map, or a stop in the list. */
   /** The last drop spot found past a shelf's end. */
   const droppedPast = useRef<{ key: string; placeId: string; end: 'start' | 'end'; to: number }>();
-  const dropKeyAt = (x: number, y: number) => {
+  /** What's under the finger: a spot, the section's category, or open floor. */
+  function readDrop(x: number, y: number) {
     const el = document.elementFromPoint(x, y);
     const svg = el?.closest('svg.map') as SVGSVGElement | null;
-    if (svg) {
-      const g = toGrid(svg, x, y);
-      const place = placeUnder(layout, g.x, g.y);
-      const cell = { x: Math.floor(g.x), y: Math.floor(g.y) };
-      // Just past a shelf's end, lined up with it: on the shelf's end square (and a sign the shelf runs further).
-      const past = place && contains(footprint(place), cell) ? undefined : pastEnd(layout, cell);
-      if (place && (!past || past.shelf.id !== place.id)) return exactKey(place.id, exactSpotAt(place, g.x, g.y));
-      if (!past) return undefined;
-      const key = exactKey(past.shelf.id, { u: past.end === 'start' ? 0 : 1, v: 0.5 });
+    if (!svg) return { key: (el?.closest('[data-drop]') as HTMLElement | null)?.dataset.drop, onMap: false, open: false, aisle: false };
+    const g = toGrid(svg, x, y);
+    const cell = { x: clamp(Math.floor(g.x), 0, layout.width - 1), y: clamp(Math.floor(g.y), 0, layout.height - 1) };
+    const place = placeUnder(layout, g.x, g.y);
+    const past = place && contains(footprint(place), cell) ? undefined : pastEnd(layout, cell);
+    let key: string | undefined;
+    if (place && (!past || past.shelf.id !== place.id)) key = exactKey(place.id, exactSpotAt(place, g.x, g.y));
+    else if (past) {
+      key = exactKey(past.shelf.id, { u: past.end === 'start' ? 0 : 1, v: 0.5 });
       droppedPast.current = { key, placeId: past.shelf.id, end: past.end, to: past.to };
-      return key;
     }
-    return (el?.closest('[data-drop]') as HTMLElement | null)?.dataset.drop;
-  };
+    const spotPlace = layout.places.find((p) => p.id === (key ? (parseExactKey(key)?.placeId ?? key.split(':')[0]) : place?.id));
+    const shapes = spotPlace ? sectionShapes(spotPlace) : [];
+    const section = shapes.find((s) => contains(s.rect, g)) ?? (shapes.length === 1 ? shapes[0] : undefined);
+    const aisle = isAisleFloor(layout, cell);
+    return {
+      key, cell, onMap: true, aisle,
+      open: !key && !aisle && !placeAt(layout, cell),
+      categoryId: section?.categoryId,
+      placeLabel: spotPlace?.label,
+    };
+  }
+  function dragAt(item: ListItem, x: number, y: number): Drag {
+    const hit = readDrop(x, y);
+    return { item, x, y, over: hit.key, categoryId: hit.categoryId, placeLabel: hit.placeLabel, onMap: hit.onMap, cell: hit.cell, open: hit.open };
+  }
 
   /**
    * An item put on a section of something else ("cereal" on the canned soup): it shows there as a chip, and this offers
@@ -1702,11 +1788,21 @@ export function ShoppingView(props: Props) {
   const dragLive = useRef(drag);
   dragLive.current = drag;
   function finishItemDrag(item: ListItem, x: number, y: number) {
-    const key = dropKeyAt(x, y);
+    const hit = readDrop(x, y);
     const loc = locate(item);
-    if (key && !(loc.kind === 'spot' && loc.spot.key === key)) { setLocation(item, key); offerRestock(item, key); }
+    if (hit.key && !(loc.kind === 'spot' && loc.spot.key === hit.key)) { setLocation(item, hit.key); offerRestock(item, hit.key); }
+    else if (hit.open && hit.cell) {
+      const product = productFor(item, catalog);
+      const categoryId = product?.categoryId;
+      const name = categoryId ? catalog.categoryById.get(categoryId)?.name : undefined;
+      const made = props.build.addSmallArea(hit.cell, { label: name, categoryId });
+      if (made) {
+        setLocation(item, made.spotKey);
+        setToast({ snapshot: made.snapshot, added: [], mode: 'list', note: name ? `${item.name} · ${name}` : item.name });
+      }
+    }
     const past = droppedPast.current;
-    if (key && past?.key === key) {
+    if (hit.key && past?.key === hit.key) {
       props.shelves.notePastEnd({ placeId: past.placeId, end: past.end, to: past.to, item: productFor(item, catalog)?.name ?? item.name, at: Date.now() });
     }
     droppedPast.current = undefined;
@@ -1717,14 +1813,14 @@ export function ShoppingView(props: Props) {
     onPointerDown(e: React.PointerEvent) {
       e.preventDefault();
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
-      const next = { item, x: e.clientX, y: e.clientY };
+      const next = dragAt(item, e.clientX, e.clientY);
       dragLive.current = next;
       setDrag(next);
     },
     onPointerMove(e: React.PointerEvent) {
       const d = dragLive.current;
       if (!d || d.item.id !== item.id) return;
-      const next = { ...d, x: e.clientX, y: e.clientY, over: dropKeyAt(e.clientX, e.clientY) };
+      const next = dragAt(item, e.clientX, e.clientY);
       dragLive.current = next;
       setDrag(next);
     },
@@ -1740,14 +1836,14 @@ export function ShoppingView(props: Props) {
   });
   const holdDragHandlers: HoldDrag = {
     onStart(item, p) {
-      const next = { item, x: p.x, y: p.y };
+      const next = dragAt(item, p.x, p.y);
       dragLive.current = next;
       setDrag(next);
     },
     onMove(p) {
       const d = dragLive.current;
       if (!d) return;
-      const next = { ...d, x: p.x, y: p.y, over: dropKeyAt(p.x, p.y) };
+      const next = dragAt(d.item, p.x, p.y);
       dragLive.current = next;
       setDrag(next);
     },
@@ -1763,6 +1859,22 @@ export function ShoppingView(props: Props) {
   };
 
   const overSpot = drag?.over ? resolveSpot(drag.over, layout, catalog) : undefined;
+  const matchGlow = useMemo(() => {
+    const cat = drag ? productFor(drag.item, catalog)?.categoryId : undefined;
+    if (!cat) return [] as Rect[];
+    const rects: Rect[] = [];
+    for (const place of layout.places) {
+      for (const s of sectionShapes(place)) if (stocks([s.categoryId], cat, catalog.parentFn)) rects.push(s.rect);
+    }
+    return rects;
+  }, [drag?.item, layout, catalog]);
+  const catGlow = matchGlow.length > 0 ? (
+    <g className="cat-glow" pointerEvents="none">
+      {matchGlow.map((r, i) => (
+        <rect key={i} className="cat-match" x={r.x - 0.06} y={r.y - 0.06} width={r.w + 0.12} height={r.h + 0.12} rx={0.3} />
+      ))}
+    </g>
+  ) : null;
   // Wide layout always shows the map in a side column; phones hide it until place/setup/🗺.
   const [wideShop, setWideShop] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches);
   useEffect(() => {
@@ -1772,7 +1884,7 @@ export function ShoppingView(props: Props) {
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
   }, []);
-  const mapForced = !!whereBarFor || !!setupKind || !!shopFit;
+  const mapForced = !!whereBarFor || !!setupKind || !!shopFit || !!shopAction;
   const doorDrag = !building && role === 'shop' && setupKind === 'entrance';
   const shopPlace = !building && shopFit ? layout.places.find((p) => p.id === shopFit.id) : undefined;
   // The add box, and whether it's on screen: when it isn't (a long list), a slim "Add an item" bar brings it back.
@@ -1795,7 +1907,7 @@ export function ShoppingView(props: Props) {
   // While shopping the map is a strip showing you and your next stop (🗺 for the whole map); building shows it all.
   // While placing an item, always show the whole map so taps hit shelves clearly on a phone.
   // Wide side-by-side uses the full map in the map column (strip is phone-only when map is shown).
-  const mapStrip = role === 'shop' && !building && !wideShop && mapView === 'strip' && !whereBarFor && !setupKind;
+  const mapStrip = role === 'shop' && !building && !wideShop && mapView === 'strip' && !whereBarFor && !setupKind && !shopFit && !shopAction;
   /** The Stores screen shows the whole map as a plain picture (no you-are-here, items or taps). */
   const mapPreview = role === 'stores' && !building;
 
@@ -1876,6 +1988,7 @@ export function ShoppingView(props: Props) {
               : !mapStrip ? { className: 'map tappable' }
                 : { className: 'map strip tappable' }}
           >
+            {catGlow}
             {selecting && selectDrag.rect && !selectMove.current && (
               <rect className="map-select-outline" x={selectDrag.rect.x} y={selectDrag.rect.y} width={selectDrag.rect.w} height={selectDrag.rect.h} />
             )}
@@ -2335,16 +2448,32 @@ export function ShoppingView(props: Props) {
                   {hereLabel && items.length > 0 && (
                     <p className="you-at muted small" aria-live="polite">You’re at {hereLabel}</p>
                   )}
-                  {shopFit && (
-                    <div className="shop-fit-bar">
-                      <p>{shopPlace?.kind === 'shelf' ? 'Drag the shelf, or its end, to change it.' : 'Drag the area, or a corner, to size it.'}</p>
-                      <button type="button" className="btn primary" onClick={finishShopFit}>Done</button>
-                    </div>
+                  {(shopFit || shopAction) && (
+                    <>
+                      {shopAction === 'brush' && (
+                        <div className="shop-brush-pad">
+                          <div className="arrows" role="group" aria-label={`Paint and step ${BRUSH_LENGTH} squares`}>
+                            {(['up', 'left', 'down', 'right'] as const).map((d) => (
+                              <button key={d} type="button" className={`btn arrow ${d}${d === brushDir ? ' facing' : ''}`}
+                                aria-label={`Paint and step ${BRUSH_LENGTH} ${d}`} onClick={() => brushStepTo(d)}>
+                                <Icon name={ARROW_ICON[d]} size="1.3rem" />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <div className="shop-fit-bar">
+                        {shopAction === 'brush' && (
+                          <button type="button" className="btn" disabled={brushSteps.length === 0} aria-label="Undo step" onClick={brushBackUp}><Icon name="undo-2" /></button>
+                        )}
+                        <button type="button" className="btn primary" onClick={() => { if (shopAction) finishShopAction(); else finishShopFit(); }}>Done</button>
+                      </div>
+                    </>
                   )}
-                  {toolMenu && !building && (
+                  {toolMenu?.hit && !building && (
                     <>
                       <button type="button" className="tool-menu-backdrop" aria-label="Close tools" onClick={() => setToolMenu(null)} />
-                      <ToolMenu tool={tool} setTool={chooseTool} onClose={() => setToolMenu(null)} style={{ left: toolMenu.left, top: toolMenu.top }} />
+                      <ShopToolMenu ids={shopTools(layout, toolMenu.hit)} onPick={(id) => pickShopTool(id, toolMenu.hit!)} onClose={() => setToolMenu(null)} style={{ left: toolMenu.left, top: toolMenu.top }} />
                     </>
                   )}
                 </div>
@@ -3001,10 +3130,17 @@ export function ShoppingView(props: Props) {
       {drag && (
         <>
           <div className="drop-overlay">
-            <p>
-              {overSpot ? <>Move <b>{drag.item.name}</b> to <b>{overSpot.label}</b></> : <>Drop <b>{drag.item.name}</b> on the exact spot</>}
-            </p>
-            <StoreMap layout={layout} look={props.mapLook} highlightId={overSpot?.placeId} preview={overSpot?.mark} />
+            <div className="drop-bar">
+              <b>{overSpot?.placeLabel || drag.placeLabel || (drag.onMap ? 'Open floor' : drag.item.name)}</b>
+              {drag.categoryId && catalog.categoryById.get(drag.categoryId) && (
+                <span className="cat-chip" style={{ '--cat': props.mapLook.colorOf?.(drag.categoryId) ?? props.looks.get(drag.categoryId)?.color ?? '#888' } as React.CSSProperties}>
+                  {catalog.categoryById.get(drag.categoryId)!.name}
+                </span>
+              )}
+            </div>
+            <StoreMap layout={layout} look={props.mapLook} highlightId={overSpot?.placeId} preview={overSpot?.mark}>
+              {catGlow}
+            </StoreMap>
           </div>
           <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}>{drag.item.name}</div>
         </>
