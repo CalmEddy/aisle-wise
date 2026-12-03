@@ -10,6 +10,7 @@ import { BRUSH_LENGTH, BRUSH_PRESETS, MAX_AISLE, MIN_AISLE, type Brush, type Sid
 import type { StoreLayout } from '../core/types';
 import { NumberField } from './PlacePanel';
 import type { Category, GeneratedMap, SectionShape } from '../core/types';
+import type { ShopToolId } from '../core/shopTools';
 import { ARROW_ICON, Icon, type IconName } from './Icon';
 
 /** What tapping or dragging on the map does in build mode. */
@@ -34,6 +35,54 @@ const TOOL_GROUPS: { label: string; ids: BuildTool[] }[] = [
   { label: 'Change', ids: ['walk', 'select', 'sections'] },
   { label: 'Store', ids: ['entrance', 'checkout', 'map'] },
 ];
+
+/** Icons for the shop-map long-press. The accessible name is the only text. */
+const SHOP_ICONS: Record<ShopToolId, IconName> = {
+  sections: 'layers',
+  move: 'arrow-up-right',
+  resize: 'maximize',
+  turn: 'rotate-cw',
+  delete: 'trash-2',
+  shelf: 'layout-list',
+  area: 'layout-grid',
+  brush: 'paintbrush',
+  cut: 'scissors',
+  door: 'door-open',
+  checkout: 'dollar-sign',
+};
+
+const SHOP_LABEL: Record<ShopToolId, string> = {
+  sections: 'Sections',
+  move: 'Move',
+  resize: 'Resize',
+  turn: 'Turn',
+  delete: 'Delete',
+  shelf: 'Shelf',
+  area: 'Area',
+  brush: 'Aisle brush',
+  cut: 'Cut aisles',
+  door: 'Door',
+  checkout: 'Checkout',
+};
+
+/** Icon grid for one long-press on the shop map. Edit map keeps ToolMenu. */
+export function ShopToolMenu({ ids, onPick, onClose, style }: {
+  ids: ShopToolId[];
+  onPick: (id: ShopToolId) => void;
+  onClose: () => void;
+  style?: CSSProperties;
+}) {
+  return (
+    <div className="tool-menu shop-tool-menu" role="menu" aria-label="Map tools" style={style}>
+      {ids.map((id) => (
+        <button key={id} type="button" className={id === 'delete' ? 'danger' : undefined} aria-label={SHOP_LABEL[id]}
+          onClick={() => { onPick(id); onClose(); }}>
+          <Icon name={SHOP_ICONS[id]} size="1.25rem" />
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Every build tool, opened by a long press on the map or the tool button in the top bar. */
 export function ToolMenu({ tool, setTool, onClose, style }: {

@@ -382,6 +382,35 @@ export function turnShelf(l: StoreLayout, shelfId: string, p: Point): { layout: 
   return { layout: replacePlace(l, turned), rekey };
 }
 
+/**
+ * A small area on open floor at `p`: 2×2 when those squares are free, otherwise
+ * 1×1 on `p`. Does not stretch a neighbour. Undefined when `p` itself is taken.
+ */
+export function smallAreaAt(l: StoreLayout, p: Point, opts?: { label?: string; categoryId?: string }): { layout: StoreLayout; area: Area; spotKey: string } | undefined {
+  if (!free(l, p)) return undefined;
+  const label = opts?.label?.trim() || nextLabel(l, 'area');
+  for (const [w, h] of [[2, 2], [1, 1]] as const) {
+    const xs = [p.x - Math.floor((w - 1) / 2), ...Array.from({ length: w }, (_, i) => p.x - i)];
+    const ys = [p.y - Math.floor((h - 1) / 2), ...Array.from({ length: h }, (_, i) => p.y - i)];
+    for (const y of ys) {
+      for (const x of xs) {
+        let ok = true;
+        for (let yy = y; yy < y + h && ok; yy++) for (let xx = x; xx < x + w && ok; xx++) ok = free(l, { x: xx, y: yy });
+        if (!ok) continue;
+        const area: Area = {
+          kind: 'area', id: `ar-${newId()}`, label, x, y, w, h, categories: opts?.categoryId ? [opts.categoryId] : [],
+        };
+        return {
+          layout: { ...l, places: [...l.places, area] },
+          area,
+          spotKey: exactKey(area.id, exactSpotAt(area, p.x + 0.5, p.y + 0.5)),
+        };
+      }
+    }
+  }
+  return undefined;
+}
+
 /** An open area around `p`: as big as fits, up to 6 × 4. */
 export function areaHere(l: StoreLayout, p: Point, label = nextLabel(l, 'area')): { layout: StoreLayout; area: Area } | undefined {
   if (!free(l, p)) return undefined;
