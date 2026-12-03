@@ -169,12 +169,15 @@ test('section editor: ✕ on a section takes it off the shelf; search finds cate
   // Searching an item's name ("milk") scrolls to its category row with the subcategory chips open.
   const find = page.getByRole('combobox', { name: 'Find another category' });
   await find.fill('whole milk');
-  await page.getByRole('option', { name: /Whole milk/ }).click();
+  await expect(page.getByRole('option', { name: /Whole milk/ })).toBeVisible();
+  // Enter picks the first match. A tap on a row inside the scrolling drawer is covered on a short phone.
+  await find.press('Enter');
   await expect(page.locator('[data-chip="dairy_milk"]')).toBeVisible();
   await expect(page.locator('[data-chip="dairy_milk"]')).toHaveAttribute('aria-pressed', 'true');
   // Searching a category name does the same.
   await find.fill('Beef');
-  await page.getByRole('option', { name: /Beef/ }).first().click();
+  await expect(page.getByRole('option', { name: /Beef/ }).first()).toBeVisible();
+  await find.press('Enter');
   await expect(page.locator('[data-chip="meat_beef"]')).toBeVisible();
 
   // The ✕ in the section's corner removes it, with Undo.

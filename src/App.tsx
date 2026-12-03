@@ -810,13 +810,21 @@ export default function App() {
    */
   function stockPlaces(patches: Record<string, Partial<Place>>, forgetSpots: string[] = [], layoutId = layout.id): Snapshot {
     const snapshot = snapshotNow();
-    const target = layouts.find((l) => l.id === layoutId) ?? layout;
-    replaceLayout({ ...target, places: target.places.map((p) => (patches[p.id] ? ({ ...p, ...patches[p.id] } as Place) : p)) });
+    // Patch the latest layout. A section offer is accepted a moment later, after the map may have been rebuilt,
+    // and writing the copy from when the offer was made would put the shelf back where it was.
+    setLayouts((prev) => prev.map((l) => {
+      if (l.id !== layoutId) return l;
+      const next: StoreLayout = {
+        ...l,
+        places: l.places.map((p) => (patches[p.id] ? ({ ...p, ...patches[p.id] } as Place) : p)),
+      };
+      return keepEdits(l, syncAisles(next));
+    }));
     if (forgetSpots.length) {
       const gone = new Set(forgetSpots);
       setProducts((prev) => prev.map((p) => {
-        if (!gone.has(p.id) || !p.locations?.[target.id]) return p;
-        const { [target.id]: _, ...locations } = p.locations;
+        if (!gone.has(p.id) || !p.locations?.[layoutId]) return p;
+        const { [layoutId]: _, ...locations } = p.locations;
         return { ...p, locations };
       }));
     }
@@ -871,7 +879,7 @@ export default function App() {
   /** What can be built or chosen where the shopper is standing. */
   const hereChoices = useMemo(() => hereOptions(layout, position), [layout, position]);
   /** Builds the choice where the shopper stands (or at `at`) and saves the item there. Returns what Undo restores and what was done. */
-  function placeHere(productId: string, o: HereOption, at?: Point): { snapshot: Snapshot; note: string } | undefined {
+  function placeHere(productId: string, o: HereOption, at?: Point): { snapshot: Snapshot; note: string; spotKey?: string } | undefined {
     const product = catalog.productById.get(productId);
     if (!product) return undefined;
     const category = product.categoryId ? catalog.categoryById.get(product.categoryId) : undefined;
@@ -885,7 +893,7 @@ export default function App() {
       if (p.id === productId && r.spotKey) return { ...p, locations: { ...p.locations, [layout.id]: r.spotKey }, notAt: p.notAt?.filter((id) => id !== layout.id) };
       return nk !== k ? { ...p, locations: { ...p.locations, [layout.id]: nk! } } : p;
     }));
-    return { snapshot, note: r.note };
+    return { snapshot, note: r.note, spotKey: r.spotKey };
   }
 
   /** What Undo puts back for a change to the current store. */

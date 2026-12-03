@@ -13,6 +13,7 @@ import { contains, exactKey, exactSpotAt, footprint, parseExactKey, placeAt, str
 import { restockOffer } from '../core/stock';
 import { endKey, pastEnd, type Extension } from '../core/extend';
 import { hereOptions, type HereOption } from '../core/here';
+import { placeIdOf } from '../core/holdings';
 import { TemplatePicker } from './TemplatePicker';
 import { OrientationCard } from './OrientationCard';
 import { groupIntoStops, locateItem, locateProduct, productFor, resolveSpot } from '../core/locate';
@@ -112,7 +113,7 @@ interface Props {
   here: {
     options: HereOption[];
     /** Builds the choice and saves the item there (or at `at`); returns what Undo restores and what was done. */
-    place: (productId: string, o: HereOption, at?: Point) => { snapshot: Snapshot; note: string } | undefined;
+    place: (productId: string, o: HereOption, at?: Point) => { snapshot: Snapshot; note: string; spotKey?: string } | undefined;
   };
   /** Shelves that seem to run further than the map shows. */
   shelves: {
@@ -288,6 +289,10 @@ export function ShoppingView(props: Props) {
   const [fixId, setFixId] = useState<string>();
   /** The shelf, area or aisle side open in the Section Editor. */
   const [sectionsId, setSectionsId] = useState<string>();
+  /** Checked-off item being placed on a section of this shelf or area. `revertKey` undoes a floor build if they leave without saving. */
+  const [placingEdit, setPlacingEdit] = useState<{ item: ListItem; placeId: string; revertKey?: string } | null>(null);
+  /** Spot key from the section the placing item was just saved on, so a mismatched section can offer a new one. */
+  const placedKey = useRef<string | undefined>(undefined);
   /** The map settings card (size, numbering, walls, trips) is open over the map. */
   const [mapCardOpen, setMapCardOpen] = useState(false);
   /** The Stores screen is stocking the shelves (categories dragged onto the map). */
@@ -1529,12 +1534,23 @@ export function ShoppingView(props: Props) {
     setToast({ snapshot: r.snapshot, added: [], mode: 'list', note: `${item.name}: ${r.note}` });
     nextWhere(item);
   }
-  /** Open-floor confirm: build the best choice at that cell and save the item there. */
+  /** Open-floor confirm: build a shelf or area, then place the item on one of its sections. */
   function saveFloorAt(item: ListItem, at: Point) {
     setPosition(at);
+    const product = productFor(item, catalog);
+    if (!product) return;
     const opts = hereOptions(layout, at).filter((o) => o.kind !== 'turn');
     const choice = opts[0] ?? ({ kind: 'area', label: 'New area' } as HereOption);
-    placeHereFor(item, choice, at);
+    const r = props.here.place(product.id, choice, at);
+    if (!r?.spotKey) {
+      setToast({ snapshot: { items, products: catalog.products }, added: [], mode: 'list', note: 'No room for that here.' });
+      return;
+    }
+    setPlacingEdit({ item, placeId: placeIdOf(r.spotKey), revertKey: r.spotKey });
+  }
+  /** One tap on a shelf or area: the section editor, with this item ready to drop. */
+  function placeOnSection(item: ListItem, placeId: string) {
+    setPlacingEdit({ item, placeId });
   }
   /** Saves a place drawn by hand as where an item is here; stocks the place with the item’s category. */
   function savePlace(item: ListItem, spotKey: string) {
@@ -2056,6 +2072,19 @@ export function ShoppingView(props: Props) {
       </main>
   );
 
+  const editorPlaceId = placingEdit?.placeId ?? sectionsId;
+  const placingItem = placingEdit?.item;
+  const editorItems: EditorItem[] = items
+    .filter((i) => !i.done || i.id === placingItem?.id)
+    .map((item) => {
+      const product = productFor(item, catalog);
+      return { item, product, categoryId: product?.categoryId };
+    });
+  if (placingItem && !editorItems.some((e) => e.item.id === placingItem.id)) {
+    const product = productFor(placingItem, catalog);
+    editorItems.push({ item: placingItem, product, categoryId: product?.categoryId });
+  }
+
   return (
     <>
       {props.listsOpen && role === 'shop' && (
@@ -2071,11 +2100,10 @@ export function ShoppingView(props: Props) {
           itemName={whereFor.name}
           categoryId={productFor(whereFor, catalog)?.categoryId}
           storeName={layout.name}
-          labels={layout.labels}
           layout={layout}
-          onNeedLabels={(code) => setLabelSetup({ code, item: whereFor })}
           recentAisles={aislesUsed(catalog.products, layout.id)}
           lastClue={lastClue}
+          current={productFor(whereFor, catalog)?.clues?.[layout.id]}
           queued={reviewing ? Math.max(0, laterHere.filter((i) => i.id !== whereFor.id).length) : undefined}
           onSave={(clue) => saveWhere(whereFor, clue)}
           onLater={reviewing ? undefined : () => { setLaterHere((ids) => [...ids.filter((id) => id !== whereFor.id), whereFor.id]); setWhereFor(null); }}
@@ -2508,22 +2536,24 @@ export function ShoppingView(props: Props) {
           )}
         </div>
       )}
-      {sectionsId && (
+      {editorPlaceId && (
         <div className="sec-ed-overlay">
           <SectionEditor
+            key={placingEdit ? placingEdit.item.id : 'edit'}
             layout={layout}
-            placeId={sectionsId}
+            placeId={editorPlaceId}
             products={catalog.products}
             categories={catalog.categories}
             looks={props.looks}
             look={props.mapLook}
             parent={catalog.parentFn}
-            listItems={items.filter((i) => !i.done).map((item): EditorItem => {
-              const product = productFor(item, catalog);
-              return { item, product, categoryId: product?.categoryId };
-            })}
-            onPlace={setSectionsId}
-            due={props.shelves.due.find((d) => d.placeId === sectionsId)}
+            listItems={editorItems}
+            placing={placingEdit ? editorItems.find((e) => e.item.id === placingEdit.item.id) : undefined}
+            onPlace={(id) => {
+              if (placingEdit) setPlacingEdit((cur) => (cur ? { ...cur, placeId: id } : cur));
+              else setSectionsId(id);
+            }}
+            due={props.shelves.due.find((d) => d.placeId === editorPlaceId)}
             onExtend={(d) => { const snapshot = props.shelves.extend(d); if (snapshot) say(`Extended ${d.by} square${d.by === 1 ? '' : 's'} ${d.way}.`, snapshot); }}
             onKeep={(d) => props.shelves.keep(d)}
             onChange={(c) => {
@@ -2533,8 +2563,11 @@ export function ShoppingView(props: Props) {
                 return undefined;
               }
               const snapshot = props.build.snapshot();
-              if (c.patch || c.forget) props.build.stockPlaces({ [sectionsId]: c.patch ?? {} }, c.forget);
-              if (c.save) setLocation(c.save.item, c.save.key);
+              if (c.patch || c.forget) props.build.stockPlaces({ [editorPlaceId]: c.patch ?? {} }, c.forget);
+              if (c.save) {
+                placedKey.current = c.save.key;
+                setLocation(c.save.item, c.save.key);
+              }
               return snapshot;
             }}
             onForgetItem={(productId) => {
@@ -2543,7 +2576,32 @@ export function ShoppingView(props: Props) {
               return snapshot;
             }}
             onUndo={(snapshot) => props.undo(snapshot as Snapshot)}
-            onDone={() => setSectionsId(undefined)}
+            onPlaced={(note, snapshot) => {
+              const item = placingEdit?.item;
+              const key = placedKey.current;
+              placedKey.current = undefined;
+              setPlacingEdit(null);
+              if (item && whereBarFor?.id === item.id) setWhereBarFor(null);
+              if (item) nextWhere(item);
+              // Saved on a section of something else: offer a section of its kind, the same as an exact-spot save.
+              const product = item && key ? productFor(item, catalog) : undefined;
+              const placeId = key ? (parseExactKey(key)?.placeId ?? key.split(':')[0]) : undefined;
+              const place = placeId ? layout.places.find((p) => p.id === placeId) : undefined;
+              if (item && key && place && product && restockOffer(place, key, product.categoryId, catalog.parentFn)) {
+                offerRestock(item, key, product.id);
+                return;
+              }
+              setToast({ snapshot: (snapshot as Snapshot | undefined) ?? { items, products: catalog.products }, added: [], mode: 'list', note });
+            }}
+            onDone={() => {
+              if (placingEdit) {
+                const product = placingEdit.revertKey ? productFor(placingEdit.item, catalog) : undefined;
+                if (product) props.setProductLocation(product.id, null);
+                setPlacingEdit(null);
+                return;
+              }
+              setSectionsId(undefined);
+            }}
           />
         </div>
       )}
@@ -2561,7 +2619,7 @@ export function ShoppingView(props: Props) {
         />
       )}
 
-      {whereBarFor && !whereFor && !drag && !note && (
+      {whereBarFor && !whereFor && !placingEdit && !drag && !note && (
         <PlaceOnMap
           key={whereBarFor.id}
           itemName={whereBarFor.name}
@@ -2580,6 +2638,7 @@ export function ShoppingView(props: Props) {
           onSavePlace={(key) => savePlace(whereBarFor, key)}
           onSaveClue={(clue) => saveWhere(whereBarFor, clue)}
           onSaveFloor={(at) => saveFloorAt(whereBarFor, at)}
+          onOpenPlace={(p) => placeOnSection(whereBarFor, p.id)}
           onDescribe={() => { setWhereFor(whereBarFor); setWhereBarFor(null); }}
           onLater={() => { setLaterHere((ids) => [...ids.filter((id) => id !== whereBarFor.id), whereBarFor.id]); setWhereBarFor(null); }}
         />
@@ -2673,10 +2732,8 @@ export function ShoppingView(props: Props) {
             setLaterHere((ids) => ids.filter((id) => id !== item.id));
             setToast({ snapshot, added: [], mode: 'list', note: `${item.name}: ${describeClue(clue)}` });
           }}
-          onSaveFloor={(item, at) => {
-            saveFloorAt(item, at);
-            setLaterHere((ids) => ids.filter((id) => id !== item.id));
-          }}
+          onSaveFloor={(item, at) => saveFloorAt(item, at)}
+          onOpenPlace={(item, place) => placeOnSection(item, place.id)}
           onDescribe={(item) => setWhereFor(item)}
           onSkip={(item) => setLaterHere((ids) => ids.filter((id) => id !== item.id))}
           onAskAtCheckout={setAskAtCheckout}
@@ -2776,6 +2833,12 @@ export function ShoppingView(props: Props) {
             const loc = product ? locateProduct(product, layout, catalog) : undefined;
             return loc?.kind === 'spot' ? loc.spot.key : undefined;
           })()}
+          onOpenPlace={(place) => {
+            const item = picking.item ?? items.find((i) => productFor(i, catalog)?.id === picking.productId);
+            if (!item) return;
+            setPicking(null);
+            placeOnSection(item, place.id);
+          }}
           onPick={(key) => {
             if (picking.productId) props.setProductLocation(picking.productId, key);
             else if (picking.item) setLocation(picking.item, key);

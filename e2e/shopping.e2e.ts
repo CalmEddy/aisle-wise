@@ -111,7 +111,7 @@ test('cart items have the ⋯ menu for place, aisle and price', async ({ page })
   await cart.getByRole('button', { name: /More options for Milk/ }).click();
   const menu = page.getByRole('dialog', { name: /Options for Milk/ });
   await expect(menu.getByRole('button', { name: /Change place on the map/ })).toBeVisible();
-  await expect(menu.getByRole('button', { name: /Aisle or category/ })).toBeVisible();
+  await expect(menu.getByRole('button', { name: /Table, end, or checkout/ })).toBeVisible();
   await menu.getByLabel('Price for Milk').fill('2.49');
   await menu.getByRole('button', { name: 'Done' }).click();
   const items = await saved<{ name: string; done?: boolean; price?: number }[]>(page, 'items');
@@ -165,7 +165,7 @@ test('sort sits by the search box; the phone map is the whole map, and one switc
   await toggleListOptions(page);
 });
 
-test('Unplaced Items: place button opens the map for double-tap exact placement', async ({ page }) => {
+test('Unplaced Items: place button opens the map, and a shelf opens the section editor', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page, {
     display: { noAskStores: ['s1'] },
@@ -193,17 +193,18 @@ test('Unplaced Items: place button opens the map for double-tap exact placement'
     svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x, clientY: r.y }));
   }, [13, 3]);
   await tap();
-  await expect(sheet).toContainText(/Selected.*Household/i);
-  await tap();
-  await expect(sheet).toHaveCount(0);
-  await expect(section).toHaveCount(0);
-  const item = (await saved<{ name: string; locations?: Record<string, string> }[]>(page, 'products')).find((p) => p.name === 'Zorblax')!;
-  expect(item.locations?.s1).toMatch(/^hw@/);
-  // Exact tap near the area’s top-left should not land at the dead centre.
-  const spot = item.locations!.s1.split('@')[1]!;
-  const [u, v] = spot.split(',').map(Number);
-  expect(u).toBeLessThan(0.4);
-  expect(v).toBeLessThan(0.4);
+  const editor = page.locator('.sec-ed');
+  await expect(editor).toBeVisible();
+  await expect(editor.locator('.sec-ed-hint')).toContainText(/Tap the section where Zorblax was/);
+  // No kind yet, and the area has no section, so it cannot be dropped on the strip.
+  await editor.locator('.sec-ed-empty').click();
+  await expect(editor.locator('.sec-ed-toast')).toContainText(/no kind/i);
+  await editor.getByRole('button', { name: 'Done' }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  const item = (await saved<{ name: string; locations?: Record<string, string> }[]>(page, 'products')).find((p) => p.name === 'Zorblax');
+  expect(item?.locations?.s1).toBeFalsy();
+  await expect(section).toBeVisible();
   ok();
 });
 

@@ -148,45 +148,77 @@ export function noPageErrors(page: Page) {
 export const placeSheet = (page: Page, name?: string) =>
   page.getByRole('dialog', { name: name ? `Where was ${name}?` : /Where was / });
 
-/** Opens Describe… on the current place sheet (WherePanel). */
+/** Opens Table, end, or checkout… on the current place sheet (WherePanel). */
 export async function openDescribe(page: Page, itemName?: string) {
-  await placeSheet(page, itemName).getByRole('button', { name: 'Aisle or category…' }).click();
+  await placeSheet(page, itemName).getByRole('button', { name: 'Table, end, or checkout…' }).click();
 }
 
-/** Answer via Describe… → Aisle tab (number + optional side/temp). */
+/**
+ * Writes a clue onto a saved product and reloads so the map rebuilds.
+ * Aisle, wall, and category answers are no longer typed on the Where sheet.
+ * With no name, the open "Where was …?" sheet supplies it.
+ */
+export async function seedClue(page: Page, clue: object, itemName?: string) {
+  let name = itemName;
+  if (!name) {
+    const label = await page.getByRole('dialog', { name: /Where was / }).first().getAttribute('aria-label');
+    name = label?.replace(/^Where was /, '').replace(/\?$/, '') ?? '';
+  }
+  const wrote = await page.evaluate(({ name, clue }) => {
+    const products = JSON.parse(localStorage.getItem('aw.products') ?? '[]') as { id: string; name: string; clues?: Record<string, unknown> }[];
+    const items = JSON.parse(localStorage.getItem('aw.items') ?? '[]') as { name: string; productId?: string }[];
+    const layouts = JSON.parse(localStorage.getItem('aw.layouts') ?? '[]') as { id: string }[];
+    const active = JSON.parse(localStorage.getItem('aw.activeLayout') ?? 'null') as string | null;
+    const id = active ?? layouts[0]?.id;
+    if (!id || !name) return false;
+    const item = items.find((i) => i.name === name);
+    let p = products.find((x) => x.name === name)
+      ?? (item?.productId ? products.find((x) => x.id === item.productId) : undefined)
+      ?? products.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (!p) {
+      p = { id: item?.productId ?? `p-${name}`, name, clues: {} };
+      products.push(p);
+    }
+    p.clues = { ...(p.clues ?? {}), [id]: clue };
+    localStorage.setItem('aw.products', JSON.stringify(products));
+    return true;
+  }, { name, clue });
+  if (!wrote) throw new Error(`could not seed a clue for ${name}`);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Shop' }).waitFor();
+}
+
+/** Saves an aisle answer on the item the Where sheet is asking about. */
 export async function describeAisle(page: Page, aisle: string, opts: { side?: 'L' | 'R'; temp?: 'chilled' | 'frozen' | 'shelf'; pos?: 'front' | 'middle' | 'back' } = {}) {
-  await openDescribe(page);
-  const panel = page.locator('.where-panel');
-  await panel.getByRole('tab', { name: 'Aisle' }).click();
-  if (opts.temp === 'frozen') await panel.getByRole('button', { name: 'Freezer', exact: true }).click();
-  else if (opts.temp === 'chilled') await panel.getByRole('button', { name: 'Fridge', exact: true }).click();
-  else if (opts.temp === 'shelf') await panel.getByRole('button', { name: 'Shelf', exact: true }).click();
-  await panel.getByLabel('Aisle number').fill(aisle);
-  if (opts.side === 'R') await panel.getByRole('button', { name: 'Right →' }).click();
-  if (opts.side === 'L') await panel.getByRole('button', { name: '← Left' }).click();
-  if (opts.pos) await panel.getByRole('button', { name: opts.pos[0].toUpperCase() + opts.pos.slice(1), exact: true }).click();
-  await panel.getByRole('button', { name: /^Save/ }).click();
+  const clue: Record<string, unknown> = { kind: 'aisle', aisle };
+  if (opts.side) clue.side = opts.side;
+  if (opts.pos) clue.pos = opts.pos;
+  if (opts.temp === 'chilled' || opts.temp === 'frozen') clue.temp = opts.temp;
+  await seedClue(page, clue);
 }
 
-/** Answer via Describe… → Category. */
+const DEPT_IDS: Record<string, string> = {
+  produce: 'produce', floral: 'floral', bakery: 'bakery', deli: 'deli',
+  meat: 'meat', seafood: 'seafood', dairy: 'dairy', frozen: 'frozen', pharmacy: 'pharmacy',
+};
+
+/** Saves a category answer on the item the Where sheet is asking about. */
 export async function describeDept(page: Page, dept: string | RegExp) {
-  await openDescribe(page);
-  const panel = page.locator('.where-panel');
-  await panel.getByRole('tab', { name: 'Category' }).click();
-  await panel.getByRole('button', { name: dept }).click();
+  const label = typeof dept === 'string' ? dept : dept.source;
+  const id = DEPT_IDS[label.toLowerCase()] ?? label.toLowerCase();
+  await seedClue(page, { kind: 'dept', dept: id });
 }
 
-/** Answer via Describe… → Wall. */
+/** Saves a wall answer on the item the Where sheet is asking about. */
 export async function describeWall(page: Page, wall: 'Left' | 'Back' | 'Right' | 'Front', part?: string, temp?: 'chilled' | 'frozen') {
-  await openDescribe(page);
-  const panel = page.locator('.where-panel');
-  await panel.getByRole('tab', { name: 'Wall' }).click();
-  const wallLabel = wall === 'Left' ? '← Left' : wall === 'Back' ? '↑ Back' : wall === 'Right' ? 'Right →' : '↓ Front';
-  await panel.getByRole('button', { name: wallLabel }).click();
-  if (part) await panel.getByRole('button', { name: part, exact: true }).click();
-  if (temp === 'frozen') await panel.getByRole('button', { name: 'Freezer', exact: true }).click();
-  if (temp === 'chilled') await panel.getByRole('button', { name: 'Fridge', exact: true }).click();
-  await panel.getByRole('button', { name: /^Save/ }).click();
+  const parts: Record<string, string> = {
+    back: 'back', front: 'front', middle: 'middle', left: 'left', right: 'right',
+    'left end': 'left', 'right end': 'right', 'left of the door': 'left', 'right of the door': 'right',
+  };
+  const clue: Record<string, unknown> = { kind: 'wall', wall: wall.toLowerCase() };
+  if (part) clue.part = parts[part.toLowerCase()] ?? part.toLowerCase();
+  if (temp) clue.temp = temp;
+  await seedClue(page, clue);
 }
 
 /** A store built only from "Where was it?" answers: the example corner store (entrance front right). */
