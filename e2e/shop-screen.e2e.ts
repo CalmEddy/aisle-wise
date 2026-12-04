@@ -49,9 +49,8 @@ test('an item already on the list offers "Add one more" and "Edit" in the search
   await expect(page.getByRole('dialog').first()).toBeVisible();
 });
 
-test('an item the map has no shelf for yet has a "Tap where it is" button', async ({ page }) => {
+test('an item the map has no shelf for yet is under "Drop these items on the map", with no Tap-where-it-is button', async ({ page }) => {
   await start(page);
-  // A store with an empty map: nothing is on the map, so the item falls back to the usual order.
   await page.getByRole('button', { name: /Sample store/ }).click();
   await page.getByRole('button', { name: 'Add a store' }).click();
   await page.getByLabel('New store name').fill('Corner');
@@ -59,10 +58,8 @@ test('an item the map has no shelf for yet has a "Tap where it is" button', asyn
   await emptyMap(page, 'Corner');
   await page.getByRole('button', { name: 'Add your first item' }).click();
   await add(page, ['cereal']);
-  const place = page.getByRole('button', { name: 'Place Cereal on the map' });
-  await expect(place.first()).toBeVisible();
-  await place.first().click();
-  await expect(page.getByRole('group', { name: /Where.s Cereal/ }).or(page.getByText(/Where was Cereal|Tap where/i)).first()).toBeVisible();
+  await expect(page.locator('.by-clue').getByRole('heading', { name: 'Drop these items on the map' })).toBeVisible();
+  await expect(page.getByText('Tap where it is')).toHaveCount(0);
 });
 
 test('on Shop, suggestions pop up above the add box and stay on screen; on Lists they stay below it', async ({ page }) => {

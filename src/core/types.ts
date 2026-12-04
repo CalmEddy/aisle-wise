@@ -323,6 +323,8 @@ export interface Product {
   locations?: Record<string, string>;
   /** Layout ids of stores that don't sell this item. */
   notAt?: string[];
+  /** Stores where it was put on a shelf's section for its kind by itself (once; it isn't put back after being taken off). */
+  homed?: string[];
   /** Layout id → latest known price at that store. */
   prices?: Record<string, StorePrice>;
   /**

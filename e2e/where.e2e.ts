@@ -305,7 +305,7 @@ test('a shelf holds the category of what’s saved on it: named for it, and more
   const panel = page.locator('.sec-ed');
   await expect(panel.locator('.sec-ed-band')).toHaveText([/Pasta/]);
   await expect(panel.locator('.sec-ed-kept')).toContainText('While stocked');
-  await expect(panel.locator('.sec-ed-badge')).toHaveText('1 saved');
+  await expect(panel.locator('.sec-ed-badge')).toHaveText('2 saved');
   // Pin it by hand: it stays whatever is on the shelf.
   await panel.locator('.sec-ed-kept').click();
   await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0].auto).toBeUndefined();
@@ -629,7 +629,8 @@ test('a map broken by an older version (a changed shelf in the way of a new aisl
 
 test('“Where I’m standing” keeps the pin and moves the item to where you are', async ({ page }) => {
   const ok = noPageErrors(page);
-  await fresh(page);
+  // Milk has already been taken off its shelf once, so it is not put back on the Dairy section by itself.
+  await fresh(page, { products: [{ id: 'milk', name: 'Milk', categoryId: 'dairy_milk', homed: ['demo'] }] });
   await addItems(page, 'milk');
   await tapMap(page, 6, 20);
   const before = await saved<{ layoutId: string; point: { x: number; y: number } }>(page, 'position.v2');

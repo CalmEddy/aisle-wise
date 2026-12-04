@@ -2300,10 +2300,10 @@ export function ShoppingView(props: Props) {
         )}
 
         {listSort === 'nearest' && byClue.length > 0 && (
-          <section className="card by-clue">
+          <section className="card by-clue drop-these">
             <h3>
-              {byClue.some((b) => b.clue) ? 'By aisle' : 'In typical store order'}
-              <span className="muted small"> · {byClue.some((b) => !b.clue) ? 'until you say where things are' : 'not on the map yet'}</span>
+              {byClue.some((b) => b.clue) ? 'By aisle' : 'Drop these items on the map'}
+              {byClue.some((b) => b.clue) && <span className="muted small"> · {byClue.some((b) => !b.clue) ? 'until you say where things are' : 'not on the map yet'}</span>}
             </h3>
             <ItemRows
               onClearWhere={clearOneWhere}
@@ -2328,7 +2328,6 @@ export function ShoppingView(props: Props) {
               headingOf={showCatHeads ? catsOf : undefined}
               badgesOf={sourceBadges}
               trustOf={!building ? trustOf : undefined}
-              placeOn={!building ? (item) => { setWhereBarFor(item); window.scrollTo({ top: 0, behavior: 'smooth' }); } : undefined}
               subOf={(item) => {
                 const b = byClue.find((x) => x.item.id === item.id);
                 if (!b) return undefined;

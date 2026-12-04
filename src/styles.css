@@ -881,6 +881,7 @@ button { cursor: pointer; }
 .later-chip.trip-done { border-style: solid; font-weight: 600; }
 .by-clue { border-style: dashed; }
 .by-clue h3 { margin-bottom: 0; }
+.by-clue.drop-these { background: var(--accent-soft); border: 2px dashed var(--accent); }
 .clue-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .clue-row .link { padding: 0; font-size: 0.85rem; }
 
@@ -1685,7 +1686,6 @@ details[open] > summary::before { transform: rotate(90deg); }
   display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 28%);
 }
 @media (min-width: 640px) { .add-fab { display: none; } }
-.place-here-btn { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 4px 10px; min-height: 32px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-size: 0.8rem; font-weight: 700; }
 
 /* Fix this part (Stores map) */
 .fix-part { margin: 8px 0; }
@@ -2045,6 +2045,12 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 /* Sections pinned to a shelf (solid) vs ones that are there while items are saved on them (dashed) */
 .sec-ed-sec.auto .sec-ed-band { outline: 3px dashed color-mix(in srgb, #14170f 55%, transparent); outline-offset: -6px; }
 .sec-ed-band.none { background: var(--surface); color: var(--muted); cursor: default; box-shadow: inset 0 0 0 2px var(--line); }
-.sec-ed-kept { align-self: center; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 3px 9px; font-size: 0.72rem; font-weight: 700; }
-.sec-ed-kept.auto { border-style: dashed; color: var(--muted); font-weight: 600; }
+.sec-ed-bandwrap { position: relative; }
+.sec-ed-bandwrap .sec-ed-band { min-height: 84px; padding-bottom: 30px; }
+.sec-ed-kept { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 2; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; border: 1px solid rgb(0 0 0 / 35%); background: rgb(255 255 255 / 78%); color: #14170f; border-radius: 999px; padding: 2px 9px; font-size: 0.7rem; font-weight: 700; text-transform: none; }
+.sec-ed-kept.auto { border-style: dashed; font-weight: 600; }
 .sec-ed-kept svg { width: 0.95em; height: 0.95em; }
+
+.sec-ed-all-btn { width: auto; min-width: 44px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.sec-ed-all-btn b { font-size: 0.8rem; }
+.sec-ed-saved-list .sec-head { display: block; padding: 10px 0 2px; border-top: 0; font-weight: 800; font-size: 0.78rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }

@@ -282,3 +282,19 @@ test('Done sits top right on every editing mode, and a window closes with ✕', 
   expect(await edge(build)).toBeGreaterThan(vw - 24);
   expect((await build.boundingBox())!.y).toBeLessThan(90);
 });
+
+test('section editor: the header button lists every saved item by section, and the pin toggle sits on the section bar', async ({ page }) => {
+  await openEditor(page);
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'List' }).click();
+  await dragTo(page, '[data-src="item:i1"]', centre('[data-gap="2"]'));
+  await dragTo(page, '[data-src="item:i2"]', centre('[data-sec="1"] .sec-ed-band'));
+  await expect(page.locator('.sec-ed-band')).toHaveText([/Produce/, /Meat/, /Dairy/]);
+  // The toggle is inside the bar, not under it.
+  const band = (await page.locator('[data-sec="2"] .sec-ed-band').boundingBox())!;
+  const kept = (await page.locator('[data-sec="2"] .sec-ed-kept').boundingBox())!;
+  expect(kept.y + kept.height).toBeLessThanOrEqual(band.y + band.height + 1);
+  await page.getByRole('button', { name: 'All saved items' }).click();
+  const card = page.getByRole('dialog', { name: 'All saved items' });
+  await expect(card.locator('.sec-head')).toHaveText(['Meat & Seafood', 'Dairy & Eggs']);
+  await expect(card.locator('li:not(.sec-head) .name')).toHaveText(['Pork chops', 'Whole milk']);
+});
