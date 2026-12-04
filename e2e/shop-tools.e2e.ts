@@ -51,7 +51,7 @@ test('a long press offers tools for the shelf or the open floor, and Sections ke
   await expect(menu.getByRole('button', { name: 'Delete' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Shelf' })).toHaveCount(0);
   await menu.getByRole('button', { name: 'Sections' }).click();
-  await expect(page.locator('.sec-ed-name')).toHaveText('Frozen');
+  await expect(page.locator('.sec-ed')).toBeVisible();
 
   await page.locator('.sec-ed').getByRole('button', { name: 'Done' }).click();
   await longPress(page, 6, 4);

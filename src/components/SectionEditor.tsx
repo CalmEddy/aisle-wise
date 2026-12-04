@@ -75,10 +75,6 @@ interface Props {
   placing?: EditorItem;
   /** That item was saved on a section. The editor closes. */
   onPlaced?: (note: string, snapshot: unknown) => void;
-  /** Resize or drag this place on the shop map. */
-  onResize?: () => void;
-  /** A new area from open floor: the resize action is named before stocking. */
-  sizeFirst?: boolean;
 }
 
 export function SectionEditor(props: Props) {
@@ -94,10 +90,10 @@ export function SectionEditor(props: Props) {
   return <Editor {...props} place={place} />;
 }
 
-function Editor({ layout, place, products, categories, looks, look, parent, listItems, onPlace, onChange, onForgetItem, onUndo, onDone, due, onExtend, onKeep, placing, onPlaced, onResize, sizeFirst }: Props & { place: Place }) {
+function Editor({ layout, place, products, categories, looks, look, parent, listItems, onPlace, onChange, onForgetItem, onUndo, onDone, due, onExtend, onKeep, placing, onPlaced }: Props & { place: Place }) {
   const order = useMemo(() => sectionOrder(layout), [layout]);
   const [tab, setTab] = useState<Tab | null>('map');
-  const [savedOpen, setSavedOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState<number | 'all' | null>(null);
   const [picked, setPicked] = useState<Source | undefined>(placing ? { kind: 'item', itemId: placing.item.id } : undefined);
   const [drag, setDrag] = useState<Drag>();
   const [sel, setSel] = useState<number>();
@@ -413,8 +409,11 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
               <div className={`sec-ed-sec${sel === i ? ' selected' : ''}${overSection === i ? ' drop-on' : ''}${lifted ? ' lifted' : ''}`} data-sec={i}>
                 <button type="button" className="sec-ed-band" data-src={`section:${i}`} style={secStyle(g.top)} aria-label={`${nameOf(g.top)} section`}>
                   <span aria-hidden="true">{iconOf(g.top)} </span>{nameOf(g.top)}
-                  {(n + strays.length) > 0 && <span className="sec-ed-badge">{n + strays.length} saved</span>}
                 </button>
+                {(n + strays.length) > 0 && (
+                  <button type="button" className="sec-ed-badge" aria-label={`${n + strays.length} saved in ${nameOf(g.top)}`} aria-expanded={savedOpen === i}
+                    onClick={() => setSavedOpen((cur) => (cur === i ? null : i))}>{n + strays.length} saved</button>
+                )}
                 <button type="button" className="sec-ed-remove" aria-label={`Remove ${nameOf(g.top)} from the shelf`} title="Remove from the shelf"
                   onClick={(e) => { e.stopPropagation(); removeSection(i); }}><Icon name="x" /></button>
                 <div className="sec-ed-chips">
@@ -658,21 +657,18 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     : undefined;
   const hintText = hint?.text
     ?? placingHint
-    ?? (picked ? `Tap the strip to put ${labelOf(picked)} there. Tap it again to cancel.`
-      : 'Drag a category between sections to add a section. Drop a subcategory on its section to add a chip. Tap a section to select it.');
+    ?? (picked ? `Tap the strip to put ${labelOf(picked)} there. Tap it again to cancel.` : undefined);
+  const shown = savedOpen === null ? [] : savedOpen === 'all' ? onShelf : onShelf.filter((o) => o.section === savedOpen);
+  const savedTitle = typeof savedOpen === 'number' && groups[savedOpen] ? `Saved in ${nameOf(groups[savedOpen].top)}` : 'Saved items';
   const selGroup = sel !== undefined ? groups[sel] : undefined;
 
   return (
     <section className={`sec-ed${drag ? ' dragging' : ''}`} aria-label="Sections">
-      <div className="sec-ed-top">
-        <button type="button" className="btn primary" onClick={onDone}>Done</button>
-        <span className="sec-ed-name">{place.label || 'Sections'}</span>
-        <span className="sec-ed-cart" title={placing ? 'This item stays checked off' : 'Items are never put in the cart from here'}>{placing ? 'Checked off' : 'Cart unchanged'}</span>
-      </div>
       <div className="sec-ed-titlebar">
         <button type="button" className="sec-ed-step" aria-label="Previous shelf" disabled={at <= 0} onClick={() => go(-1)}>‹</button>
         <h3 aria-live="polite">{title}{place.temp && <small> · {place.temp === 'frozen' ? 'Freezer' : 'Fridge'}</small>}</h3>
         <button type="button" className="sec-ed-step" aria-label="Next shelf" disabled={at < 0 || at >= order.length - 1} onClick={() => go(1)}>›</button>
+        <button type="button" className="btn primary sec-ed-done" onClick={onDone}>Done</button>
       </div>
       {side && (
         <div className="segmented sec-ed-side" role="group" aria-label="Side of the aisle">
@@ -687,23 +683,15 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       <div className="sec-ed-stage">
         {due && onExtend && onKeep && <ExtendCard compact due={due} onExtend={() => onExtend(due)} onKeep={() => onKeep(due)} />}
         {strip}
-        <p className={`sec-ed-hint${hint ? (hint.ok ? ' live' : ' warn') : ''}`} role="status" aria-live="polite">{hintText}</p>
-        <div className="sec-ed-actions">
-          {onResize && (place.kind === 'shelf' || place.kind === 'area') && (
-            <button type="button" className="chip" onClick={onResize}>{sizeFirst ? 'Size this area' : 'Resize'}</button>
-          )}
-          {onShelf.length > 0 && (
-            <button type="button" className="chip" aria-expanded={savedOpen} onClick={() => setSavedOpen((o) => !o)}>Saved items</button>
-          )}
-        </div>
-        {savedOpen && onShelf.length > 0 && (
-          <div className="sec-ed-saved" role="dialog" aria-label="Saved items">
+        {hintText && <p className={`sec-ed-hint${hint ? (hint.ok ? ' live' : ' warn') : ''}`} role="status" aria-live="polite">{hintText}</p>}
+        {savedOpen !== null && shown.length > 0 && (
+          <div className="sec-ed-saved" role="dialog" aria-label={savedTitle}>
             <div className="sec-ed-saved-head">
-              <b>Saved items</b>
-              <button type="button" className="btn" onClick={() => setSavedOpen(false)}>Close</button>
+              <b>{savedTitle}</b>
+              <button type="button" className="btn" onClick={() => setSavedOpen(null)}>Close</button>
             </div>
             <ul className="sec-ed-saved-list">
-              {onShelf.map((o) => {
+              {shown.map((o) => {
                 const section = o.section !== undefined ? groups[o.section] : undefined;
                 return (
                   <li key={o.product.id}>

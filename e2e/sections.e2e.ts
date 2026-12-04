@@ -100,10 +100,9 @@ test('section editor: list items go on any section, make a section when dropped 
   expect(items.every((i) => i.done === false)).toBe(true);
 
   // Saved items opens a scrollable list of what is on this shelf.
-  await page.getByRole('button', { name: 'Saved items' }).click();
-  const savedList = page.getByRole('dialog', { name: 'Saved items' });
-  await expect(savedList).toContainText('Whole milk');
-  await expect(savedList).toContainText('Pork chops');
+  await page.locator('.sec-ed-badge').first().click();
+  const savedList = page.getByRole('dialog', { name: /^Saved in / });
+  await expect(savedList).toContainText(/Whole milk|Pork chops/);
   await savedList.getByRole('button', { name: 'Close' }).click();
   await expect(savedList).toHaveCount(0);
   ok();

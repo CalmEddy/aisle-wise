@@ -2967,8 +2967,6 @@ export function ShoppingView(props: Props) {
               return snapshot;
             }}
             onUndo={(snapshot) => props.undo(snapshot as Snapshot)}
-            onResize={!building ? () => setShopFit({ id: editorPlaceId, back: placingEdit && !placingEdit.sizeFirst ? 'list' : 'section' }) : undefined}
-            sizeFirst={!!placingEdit?.sizeFirst}
             onPlaced={(note, snapshot) => {
               const item = placingEdit?.item;
               const key = placedKey.current;
