@@ -196,3 +196,21 @@ export function priceCue(
   }
   return parts.length ? parts.join(' · ') : undefined;
 }
+
+/**
+ * A list item's price as this store has it. Prices are kept per store (`Product.prices`), so an item priced at one store shows
+ * no price at another until it is priced there. Items whose product has no store prices at all (older lists) keep the price on the item.
+ */
+export function priceHere(item: Pick<ListItem, 'price'>, product: Product | undefined, layoutId: string): number | undefined {
+  const here = product?.prices?.[layoutId];
+  if (here) return here.amount;
+  return product?.prices && Object.keys(product.prices).length ? undefined : item.price;
+}
+
+/** The item as it should be shown at this store: with this store's price. */
+export function pricedHere<T extends ListItem>(item: T, product: Product | undefined, layoutId: string): T {
+  const price = priceHere(item, product, layoutId);
+  if (price === item.price) return item;
+  const { price: _drop, ...rest } = item;
+  return (price === undefined ? rest : { ...rest, price }) as T;
+}

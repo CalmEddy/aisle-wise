@@ -165,3 +165,21 @@ export function swipeRelease(offset: number): 'right' | 'reveal' | 'none' {
   if (offset <= -SWIPE_TRIGGER / 2) return 'reveal';
   return 'none';
 }
+
+/**
+ * Typing a price the way a till does: the point is assumed two places from the end, so 1 → 0.01, 11 → 0.11, 111 → 1.11.
+ * `raw` is whatever the box holds after a key; only its digits count. Empty when there are none (or only zeros).
+ */
+export function centsText(raw: string): string {
+  const digits = raw.replace(/\D/g, '').replace(/^0+/, '').slice(0, 8);
+  if (!digits) return '';
+  return (Number(digits) / 100).toFixed(2);
+}
+
+/** A price typed with its own point ("12.5", "3."): digits and one point, two places after it at most. */
+export function literalText(raw: string): string {
+  const t = raw.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+  const i = t.indexOf('.');
+  if (i < 0) return t.replace(/^0+(?=\d)/, '').slice(0, 7);
+  return `${t.slice(0, i).replace(/^0+(?=\d)/, '').slice(0, 7) || '0'}.${t.slice(i + 1).replace(/\./g, '').slice(0, 2)}`;
+}

@@ -29,7 +29,7 @@ import { BRUSH_LENGTH, DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, typ
 import { isAisleFloor, nextAisleLabel, type RunEnd } from '../core/aisles';
 import { shopTarget, shopTools, type ShopHit, type ShopToolId } from '../core/shopTools';
 import { PlacePanel, clamp } from './PlacePanel';
-import { StockEditor, type StockItem } from './StockEditor';
+import { MapTour } from './MapTour';
 import { SectionEditor, type EditorItem } from './SectionEditor';
 import { SetupChecklist } from './SetupChecklist';
 import { StoreCard } from './StoreCard';
@@ -61,7 +61,7 @@ import { PlacementCard } from './PlacementCard';
 import { FixPartCard } from './FixPartCard';
 import { DoneButton } from './DoneButton';
 import { productCategoryIds } from '../core/productCategories';
-import { chipChoices, placedKeys, startChips } from '../core/chips';
+import { chipChoices, placedKeys } from '../core/chips';
 import { areaSpots } from '../core/spots';
 import { ConflictCaption, CueCaption, CueMarker } from './PlacementCue';
 import { CONFLICT_MS, conflictTap, cueTap, KEPT_MS, pickedUpSince, type CueStatus } from '../core/cue';
@@ -141,6 +141,8 @@ interface Props {
   setProductLocation: (productId: string, spotKey: string | null) => void;
   /** Remembers a product's price at the current store when the list price is set. */
   setProductPrice: (productId: string, amount: number, unit?: ItemUnit) => void;
+  /** The price was cleared on the list: forget it at this store. */
+  clearProductPrice: (productId: string) => void;
   build: BuildApi;
   setItemCategory: (item: ListItem, categoryId: string | undefined) => void;
   /** "Where was it?": whether to ask in this store, saving answers, and logging check-off order. */
@@ -309,38 +311,10 @@ export function ShoppingView(props: Props) {
   const placedKey = useRef<string | undefined>(undefined);
   /** The map settings card (size, numbering, walls, trips) is open over the map. */
   const [mapCardOpen, setMapCardOpen] = useState(false);
-  /** The Stores screen is stocking the shelves (categories dragged onto the map). */
-  const [stocking, setStocking] = useState(false);
-  /** A blank store starts stocking with the kinds of things on all the lists (or the six most common). */
-  const startChipsHere = useMemo(() => {
-    if (!layout.gen?.blank) return undefined;
-    const { choices, counts } = startChips(items.map((i) => productFor(i, catalog)?.categoryId), catalog.categories, props.looks);
-    return { choices, counts };
-  }, [layout.gen?.blank, items, catalog, props.looks]);
-  // A new blank store opens Stock shelves once the door is set.
-  const stockFirst = role === 'stores' && !layout.gen?.setup && !!layout.gen?.stockFirst;
-  /** Stock shelves was opened by the new store's setup: it comes with the tour. */
-  const [stockTour, setStockTour] = useState(false);
-  /** Items on the lists (any list) that can be dropped on a shelf: those with a master-list entry, once each. */
-  const stockItems = useMemo((): StockItem[] => {
-    const seen = new Set<string>();
-    const out: StockItem[] = [];
-    for (const i of items) {
-      if (i.done) continue;
-      const p = productFor(i, catalog);
-      if (!p || seen.has(p.id)) continue;
-      seen.add(p.id);
-      out.push({ productId: p.id, name: i.name, kind: p.categoryId, placed: !!p.locations?.[layout.id] });
-    }
-    return out;
-  }, [items, catalog, layout.id]);
-  useEffect(() => {
-    if (!stockFirst) return;
-    setStocking(true);
-    setStockTour(true);
-    props.build.store.setGen({ stockFirst: undefined });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stockFirst]);
+  /** A new blank store teaches stocking the shelves from this map (once, skippable). */
+  const mapTour = role === 'shop' && !layout.gen?.setup && !!layout.gen?.stockFirst && layout.places.length > 0;
+  const [tourStep, setTourStep] = useState(0);
+  const endMapTour = () => { setTourStep(0); props.build.store.setGen({ stockFirst: undefined }); };
   const fixing = role === 'stores' && !building ? layout.places.find((p) => p.id === fixId) : undefined;
   // Build mode: the aisle label being edited.
   const [editingAisleId, setEditingAisleId] = useState<string>();
@@ -1278,9 +1252,9 @@ export function ShoppingView(props: Props) {
   const learnPrice = (item: ListItem, patch: ItemPatch) => {
     const product = productFor({ ...item, ...patch }, catalog);
     if (!product) return;
-    // Clearing the list price keeps the remembered store price.
+    // Clearing the price forgets it at this store (other stores keep theirs).
     if ('price' in patch) {
-      if (patch.price === undefined) return;
+      if (patch.price === undefined) { props.clearProductPrice(product.id); return; }
       props.setProductPrice(product.id, patch.price, patch.unit ?? item.unit);
       return;
     }
@@ -1810,6 +1784,8 @@ export function ShoppingView(props: Props) {
     const svg = el?.closest('svg.map') as SVGSVGElement | null;
     if (!svg) return { key: (el?.closest('[data-drop]') as HTMLElement | null)?.dataset.drop, onMap: false, open: false, aisle: false };
     const g = toGrid(svg, x, y);
+    // The map is letterboxed in its frame: past the drawn store is not the map, whatever the frame is.
+    if (g.x < 0 || g.y < 0 || g.x >= layout.width || g.y >= layout.height) return { key: undefined, onMap: false, open: false, aisle: false };
     const cell = { x: clamp(Math.floor(g.x), 0, layout.width - 1), y: clamp(Math.floor(g.y), 0, layout.height - 1) };
     const place = placeUnder(layout, g.x, g.y);
     const past = place && contains(footprint(place), cell) ? undefined : pastEnd(layout, cell);
@@ -2482,40 +2458,17 @@ export function ShoppingView(props: Props) {
       )}
       {!building && role === 'stores' && (
         <div className="stores-setup">
-          {stocking && layout.places.length > 0 ? (
-            <StockEditor
-              layout={layout}
-              products={catalog.products}
-              categories={catalog.categories}
-              looks={props.looks}
-              parent={catalog.parentFn}
-              start={startChipsHere}
-              items={stockItems}
-              tour={stockTour}
-              onEditMap={() => { setStocking(false); setStockTour(false); props.setDisplay((d) => ({ ...d, buildMode: true })); }}
-              onApply={(patches, note, forgetSpots, dropped) => {
-                // The snapshot is taken first, so Undo takes back the shelf and the item's place together.
-                const snapshot = props.build.stockPlaces(patches as Record<string, Partial<Place>>, forgetSpots);
-                if (dropped) props.setProductLocation(dropped.productId, dropped.key);
-                setToast({ snapshot, added: [], mode: 'list', note });
-              }}
-              onDone={() => { setStocking(false); setStockTour(false); }}
-            />
+          {layout.places.length > 0 ? (
+            <div className="map-wrap shop-map store-preview">{storeMap}</div>
           ) : (
-            <>
-              {layout.places.length > 0 ? (
-                <div className="map-wrap shop-map store-preview">{storeMap}</div>
-              ) : (
-                <EmptyArt name="map" />
-              )}
-              <p className="muted small">
-                {layout.places.length > 0
-                  ? <>Tap any shelf or area to fix it, or <b>Stock shelves</b> to drag categories onto the map. The map also learns as you shop; use Edit map to draw it by hand.</>
-                  : <>This map is empty. It fills in as you check items off, or draw it yourself with Edit map.</>}
-              </p>
-            </>
+            <EmptyArt name="map" />
           )}
-          {fixing && !stocking && (
+          <p className="muted small">
+            {layout.places.length > 0
+              ? <>Tap any shelf or area to fix it. To stock shelves, press and hold one on the Shop tab. The map also learns as you shop; use Edit map to draw it by hand.</>
+              : <>This map is empty. It fills in as you check items off, or draw it yourself with Edit map.</>}
+          </p>
+          {fixing && (
             <FixPartCard
               place={fixing}
               assumed={!!fixing.guess}
@@ -2542,17 +2495,11 @@ export function ShoppingView(props: Props) {
             </FixPartCard>
           )}
           <div className="stores-setup-actions">
-            {layout.places.length > 0 && !stocking && (
-              <button type="button" className="btn primary" onClick={() => { setFixId(undefined); setStocking(true); }}>
-                <Icon name="paintbrush" /> Stock shelves
-              </button>
-            )}
             <button type="button" className="btn" onClick={() => props.setDisplay((d) => ({ ...d, buildMode: true }))}
               aria-label="Edit map"><Icon name="map" /> Edit map</button>
             <button type="button" className="btn" onClick={() => props.onOpenStores?.()}>Change store</button>
           </div>
-          {!stocking && (
-            <StoreCard
+          <StoreCard
               layout={layout}
               canDelete={props.build.store.layouts.length > 1}
               onDetails={props.build.store.setDetails}
@@ -2562,12 +2509,12 @@ export function ShoppingView(props: Props) {
               onShare={props.build.store.shareStore}
               onDelete={() => { props.build.store.deleteNow(); }}
             />
-          )}
         </div>
       )}
       {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && !toast && !placing && !props.tourAdding && (
         <button type="button" className="add-fab" onClick={showAddBar}><Icon name="plus" /> Add an item</button>
       )}
+      {!building && mapTour && <MapTour step={tourStep} onStep={setTourStep} onClose={endMapTour} />}
       {!building && role === 'shop' && (
         <div className="shop-columns">
           <div className="shop-map-slot is-open">

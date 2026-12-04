@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { PriceInput } from './PriceInput';
 import type { ItemUnit, ListItem, Point } from '../core/types';
-import { formatPrice, parsePrice, qtyUnitPriceText } from '../core/items';
+import { formatPrice, qtyUnitPriceText } from '../core/items';
 import { isDebug } from '../debug';
 import { swipeHintSeen } from '../swipeHint';
 import { Icon } from './Icon';
@@ -102,36 +103,18 @@ export function QtyStepper({ item, onPatch }: { item: ListItem; onPatch: (patch:
  */
 export function InlinePrice({ item, onPatch }: { item: ListItem; onPatch: (patch: ItemPatch) => void }) {
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(item.price !== undefined ? String(item.price) : '');
-  const ref = useRef<HTMLInputElement>(null);
   const qty = item.qty && item.qty > 1 ? item.qty : 1;
   const line = item.price !== undefined ? item.price * qty : undefined;
-  useEffect(() => {
-    if (!editing) setText(item.price !== undefined ? String(item.price) : '');
-  }, [item.price, editing]);
-  useEffect(() => { if (editing) ref.current?.select(); }, [editing]);
-  const commit = () => {
-    const next = parsePrice(text);
-    setEditing(false);
-    if (next !== item.price) onPatch({ price: next });
-    setText(next !== undefined ? String(next) : '');
-  };
   if (editing) {
     return (
-      <input
-        ref={ref}
+      <PriceInput
         className="inline-price-input"
-        inputMode="decimal"
-        value={text}
-        aria-label={`Unit price for ${item.name}`}
+        label={`Unit price for ${item.name}`}
         placeholder="$0.00"
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          if (e.key === 'Escape') { e.stopPropagation(); setText(item.price !== undefined ? String(item.price) : ''); setEditing(false); }
-        }}
-        onClick={(e) => e.stopPropagation()}
+        value={item.price}
+        autoFocus
+        onCommit={(price) => { setEditing(false); if (price !== item.price) onPatch({ price }); }}
+        onCancel={() => setEditing(false)}
       />
     );
   }

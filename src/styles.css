@@ -2012,7 +2012,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 /* Stocking tour: what the current step is about, and the tray's Kinds / Your list switch */
 .tour-focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
 .stock-tabs { margin-bottom: 6px; }
-.stock-tour .tour-nav { display: flex; gap: 6px; }
+.map-tour .tour-nav { display: flex; gap: 6px; }
 .stock-editor .fix-head h3 { flex: 1; }
 
 /* What is on the selected shelf, each with its own × */
