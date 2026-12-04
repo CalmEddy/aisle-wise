@@ -96,6 +96,8 @@ export interface Snapshot {
   activeList?: string;
   /** Purchase history, for undoing a cleared cart. */
   purchases?: Purchase[];
+  /** When set, undo puts the categories back too (a category made while filing an item). */
+  categories?: Category[];
 }
 
 /** What happened when something was picked up in build mode. */
@@ -389,6 +391,7 @@ export default function App() {
     if (snapshot.layouts) setLayouts(() => snapshot.layouts!);
     if (snapshot.lists) setLists(() => snapshot.lists!);
     if (snapshot.purchases) setPurchases(() => snapshot.purchases!);
+    if (snapshot.categories) setCategories(() => snapshot.categories!);
     if (snapshot.activeList !== undefined) setActiveListId(snapshot.activeList);
   }
 
