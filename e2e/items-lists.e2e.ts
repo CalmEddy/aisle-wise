@@ -134,7 +134,7 @@ test('Items tab: quiet by default (no idle hint, no empty filter chips, no list 
   await expect(page.getByText('Swipe an item for shortcuts')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^No category/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Not sold here/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Needs a place/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Not Placed/ })).toBeVisible();
   await expect(page.locator('.list-bar')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Jump to category' })).toHaveCount(0);
 });

@@ -34,7 +34,7 @@ test('Sort: one item at a time, tap a category, next appears; Skip and Undo work
   // "+ New" makes a category and files the item in it, with one Undo.
   await card.getByRole('button', { name: 'New', exact: true }).click();
   await card.getByLabel('New category name').fill('Camping');
-  await card.getByRole('button', { name: 'Add & file' }).click();
+  await card.getByRole('button', { name: 'Add & choose' }).click();
   const camping = (await saved<any[]>(page, 'categories')).find((c) => c.name === 'Camping');
   expect(camping).toBeTruthy();
   expect(await cat(page, 'p-zorp')).toBe(camping.id);
@@ -90,7 +90,7 @@ test('"+" on a group heading adds subcategories one after another', async ({ pag
   ok();
 });
 
-test('select, then drag a row by its grip onto a category heading', async ({ page }) => {
+test('select several, then one window with chips and a search box files them all', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page, data);
   await goTab(page, 'Items');
@@ -99,18 +99,29 @@ test('select, then drag a row by its grip onto a category heading', async ({ pag
   await page.getByRole('button', { name: 'Show all items' }).click();
   await page.getByLabel('Select Zorp').check();
   await page.getByLabel('Select Blarg').check();
-  const grip = page.getByRole('button', { name: 'Drag Zorp to a category' });
-  const head = page.locator('[data-drop-cat="snacks"]');
-  await grip.scrollIntoViewIfNeeded();
-  const g = (await grip.boundingBox())!;
-  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
-  await page.mouse.down();
-  await head.scrollIntoViewIfNeeded().catch(() => {});
-  const h = (await head.boundingBox())!;
-  await page.mouse.move(h.x + 20, h.y + h.height / 2, { steps: 6 });
-  await page.mouse.up();
-  expect(await cat(page, 'p-zorp')).toBe('snacks');
-  expect(await cat(page, 'p-blarg')).toBe('snacks');
+  await page.getByRole('button', { name: 'Category…' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Category for 2 items' });
+  await expect(dlg.getByRole('button', { name: 'Search' })).toBeVisible();
+  await expect(dlg.getByRole('button', { name: 'More…' })).toHaveCount(0);
+  await dlg.getByRole('combobox', { name: 'Find a category' }).fill('Potatoes');
+  await dlg.getByRole('option').filter({ hasText: 'Potatoes, Onions' }).first().click();
+  expect(await cat(page, 'p-zorp')).toBe('produce_potatoes_onions');
+  expect(await cat(page, 'p-blarg')).toBe('produce_potatoes_onions');
+  ok();
+});
+
+test('filters end with Not Placed; no select hint', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await fresh(page, data);
+  await goTab(page, 'Items');
+  const chips = page.getByRole('group', { name: 'Show' }).getByRole('button');
+  const texts = (await chips.allTextContents()).map((t) => t.replace(/\s*\d+$/, '').trim());
+  expect(texts[0]).toBe('All');
+  expect(texts[1]).toBe('No category');
+  expect(texts[texts.length - 1]).toBe('Not Placed');
+  await menu(page);
+  await page.getByRole('menuitem', { name: 'Select items' }).click();
+  await expect(page.getByText('Tap items to select.')).toHaveCount(0);
   ok();
 });
 
