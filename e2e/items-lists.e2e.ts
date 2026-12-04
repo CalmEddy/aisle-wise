@@ -17,7 +17,9 @@ test('Items tab: names where adds go, has no list pill, and a View switch', asyn
   });
 
   await goTab(page, 'Items');
+  await page.getByRole('button', { name: 'More options' }).click();
   await expect(page.locator('.also-list')).toContainText('Add to “Shopping list”');
+  await page.getByRole('button', { name: 'More options' }).click();
   await expect(page.locator('.list-bar')).toHaveCount(0);
 
   // Make a list on the Lists tab and shop it; Items then adds to it.
@@ -29,7 +31,9 @@ test('Items tab: names where adds go, has no list pill, and a View switch', asyn
   await page.locator('.list-pick-hero').click();
   await page.locator('.list-pick', { hasText: 'Party' }).click();
   await goTab(page, 'Items');
+  await page.getByRole('button', { name: 'More options' }).click();
   await expect(page.locator('.also-list')).toContainText('Add to “Party”');
+  await page.getByRole('button', { name: 'More options' }).click();
 
   // Search and add Milk onto the active list; toast names the list.
   await page.getByLabel('Search or add grocery items').fill('Milk');
@@ -42,11 +46,13 @@ test('Items tab: names where adds go, has no list pill, and a View switch', asyn
   const items = await saved<{ name: string; listId?: string }[]>(page, 'items');
   expect(items.some((i) => i.name === 'Milk' && i.listId === party!.id)).toBe(true);
 
-  // View: by category (current) or one A–Z list.
+  // View: by category (current) or one A–Z list (in the ⋯ menu).
+  await page.getByRole('button', { name: 'More options' }).click();
   await expect(page.getByRole('radio', { name: 'Show by category' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('button', { name: 'Group by category' })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Show A–Z' }).click();
   await expect(page.getByRole('radio', { name: 'Show A–Z' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'More options' }).click();
   await expect(page.locator('.group-head')).toHaveCount(0);
 
   const display = await saved<{ itemsSort?: string; itemsGroupByCategory?: boolean }>(page, 'display');

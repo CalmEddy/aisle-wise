@@ -3,7 +3,6 @@ import { fresh, noPageErrors, saved, goTab } from './helpers';
 
 async function openPeanutButter(page: import('@playwright/test').Page) {
   await goTab(page, 'Items');
-  await page.getByRole('button', { name: 'Items', exact: true }).click();
   // Search jumps straight to the item without unfolding categories.
   await page.getByLabel('Search or add grocery items').fill('Peanut butter');
   await page.locator('.item-entry .product-row', { hasText: 'Peanut butter' }).click();

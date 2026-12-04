@@ -3,7 +3,7 @@ import { inWalkingOrder, orderOf } from '../core/taxonomy';
 import type { Snapshot } from '../App';
 import { formatPrice, itemMatches, parsePrice, quickAddItems, type ItemFilter } from '../core/items';
 import { normalize, type Catalog } from '../core/catalog';
-import { ICON_CHOICES, PALETTE, categoryLook } from '../core/categories';
+import { ICON_CHOICES, categoryLook } from '../core/categories';
 import { parseExactKey } from '../core/geometry';
 import { locateProduct, resolveSpot } from '../core/locate';
 import { addCategory, productCategoryIds, removeCategory, withCategories } from '../core/productCategories';
@@ -26,6 +26,9 @@ import { isUncategorizedPlace } from '../core/taxonomy';
 import { splitSpokenItems } from '../core/speech';
 import { useVoiceMic } from './useVoiceMic';
 import { SheetClose } from './Dismiss';
+import { DoneButton } from './DoneButton';
+import { CategoryGrid } from './CategoryGrid';
+import { addOutline, newCategory, suggestCategories } from '../core/categoryTools';
 
 interface Props {
   catalog: Catalog;
@@ -60,18 +63,26 @@ interface Props {
   setDisplay: (fn: (d: Display) => Display) => void;
 }
 
-const newId = () => Math.random().toString(36).slice(2, 10);
+/** A mouse (or similar): rows can be dragged with native drag and drop. Touch uses the grip. */
+const canDrag = typeof matchMedia !== 'undefined' && matchMedia('(pointer: fine)').matches;
 
 export function ItemsView(props: Props) {
-  const [tab, setTab] = useState<'items' | 'categories'>('items');
+  const [managing, setManaging] = useState(false);
 
   return (
     <>
-      <div className="segmented" role="tablist">
-        <button className={tab === 'items' ? 'active' : ''} onClick={() => setTab('items')}>Items</button>
-        <button className={tab === 'categories' ? 'active' : ''} onClick={() => setTab('categories')}>Categories</button>
-      </div>
-      {tab === 'items' ? <ProductList {...props} /> : <CategoryList {...props} />}
+      <ProductList {...props} onManage={() => setManaging(true)} />
+      {managing && (
+        <section className="manage-screen" aria-label="Manage categories">
+          <div className="mode-bar manage-bar">
+            <h3>Categories</h3>
+            <DoneButton onClick={() => setManaging(false)} />
+          </div>
+          <div className="manage-body">
+            <CategoryList {...props} />
+          </div>
+        </section>
+      )}
     </>
   );
 }
@@ -98,8 +109,8 @@ interface ItemsToast {
 
 function ProductList({
   catalog, layouts, layout, setProducts, setCategories, onStock, onAddToList, onList, onAnyListIds, inCartIds,
-  listItemOf, onPatchProduct, snapshot, undo, listName, display, setDisplay,
-}: Props) {
+  listItemOf, onPatchProduct, snapshot, undo, listName, display, setDisplay, onManage,
+}: Props & { onManage: () => void }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ItemFilter>('all');
   const [alsoList, setAlsoList] = useState(false);
@@ -118,6 +129,19 @@ function ProductList({
   const [bulkCategory, setBulkCategory] = useState(false);
   /** Subcategory heading being edited (from a tap on the grey sub-head). */
   const [editSubId, setEditSubId] = useState<string>();
+  /** Items skipped in Sort (No category), until they're all skipped or the view is left. */
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  /** Row whose "+ Category" chips are open (its row key). */
+  const [catFor, setCatFor] = useState<string>();
+  /** Group whose "+" is open for typing subcategories. */
+  const [addSubFor, setAddSubFor] = useState<string>();
+  const [subName, setSubName] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** Items being dragged to a category heading, and the heading they're over. */
+  const [dragIds, setDragIds] = useState<string[]>([]);
+  const [dropOver, setDropOver] = useState<string | null>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout>>();
+  const holdFired = useRef(false);
 
   useEffect(() => {
     if (!toast) return;
@@ -229,6 +253,139 @@ function ProductList({
   }
   const notSoldHere = (p: Product) => !!p.notAt?.includes(layout.id);
 
+  /** Snapshot that also brings back the categories (for Undo of a category made on the spot). */
+  const snapshotWithCategories = (): Snapshot => ({ ...snapshot(), categories: catalog.categories });
+
+  const categoryName = (id?: string) => (id ? catalog.categoryById.get(id)?.name ?? 'category' : 'no category');
+
+  /** Files items under a category (their first one; extras stay), or takes the category off. */
+  function fileIn(ids: string[], categoryId: string | undefined) {
+    if (!ids.length) return;
+    const list = catalog.products.filter((p) => ids.includes(p.id));
+    changeMany(ids, (p) => (categoryId
+      ? withCategories(p, [categoryId, ...productCategoryIds(p).slice(1)])
+      : withCategories(p, [])), `${nameList(list)} → ${categoryName(categoryId)}.`);
+    setCatFor(undefined);
+  }
+
+  /** Makes a category (or subcategory) and files items in it, with one Undo. */
+  function createAndFile(ids: string[], name: string, parent?: string) {
+    const trimmed = name.trim();
+    if (!trimmed || !ids.length) return;
+    const same = catalog.categories.find((c) => normalize(c.name) === normalize(trimmed) && (catalog.parentOf(c.id) ?? undefined) === parent);
+    if (same) { fileIn(ids, same.id); return; }
+    const snap = snapshotWithCategories();
+    const cat = newCategory(catalog.categories, trimmed, parent);
+    const set = new Set(ids);
+    setCategories((prev) => [...prev, cat]);
+    setProducts((prev) => prev.map((p) => (set.has(p.id) ? withCategories(p, [cat.id, ...productCategoryIds(p).slice(1)]) : p)));
+    const list = catalog.products.filter((p) => set.has(p.id));
+    setToast({ text: `${nameList(list)} → new category ${cat.name}${parent ? ` (under ${categoryName(parent)})` : ''}.`, snapshot: snap });
+    setCatFor(undefined);
+  }
+
+  /** Adds a subcategory under a group heading ("+"), with Undo. The box stays open for the next one. */
+  function addSubcategory(parentId: string) {
+    const trimmed = subName.trim();
+    if (!trimmed) return;
+    setSubName('');
+    if (catalog.categories.some((c) => normalize(c.name) === normalize(trimmed) && catalog.parentOf(c.id) === parentId)) {
+      setToast({ text: `“${trimmed}” is already under ${categoryName(parentId)}.`, snapshot: snapshot() });
+      return;
+    }
+    const snap = snapshotWithCategories();
+    setCategories((prev) => [...prev, newCategory(prev, trimmed, parentId)]);
+    setToast({ text: `Added “${trimmed}” under ${categoryName(parentId)}.`, snapshot: snap });
+  }
+
+  /** What shows on chips for one item: best guess first, then the most-used categories. */
+  const chipsFor = (p: Product) => suggestCategories(p, catalog);
+  const gridFor = (ids: string[], p: Product) => {
+    const { ids: chips, guess } = chipsFor(p);
+    return (
+      <CategoryGrid
+        catalog={catalog}
+        ids={chips}
+        guess={guess}
+        look={(id) => lookOf(id)}
+        onPick={(id) => fileIn(ids, id)}
+        onCreate={(name, parent) => createAndFile(ids, name, parent)}
+      />
+    );
+  };
+
+  /** Drop target props for a category heading (or "No category" with ''). */
+  const dropProps = (categoryId: string) => ({
+    'data-drop-cat': categoryId,
+    onDragOver: (e: React.DragEvent) => { if (dragIds.length) { e.preventDefault(); setDropOver(categoryId); } },
+    onDragLeave: () => setDropOver((cur) => (cur === categoryId ? null : cur)),
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); finishDrag(categoryId); },
+  });
+
+  function finishDrag(categoryId: string | null) {
+    const ids = dragIds;
+    setDragIds([]);
+    setDropOver(null);
+    if (categoryId === null || !ids.length) return;
+    fileIn(ids, categoryId || undefined);
+  }
+
+  /** What a drag of this row carries: every ticked item if it's one of them, else just it. */
+  const dragSet = (p: Product) => (selecting && selected.has(p.id) ? [...selected] : [p.id]);
+
+  /** Touch (and mouse) drag from a row's grip: follow the finger, drop on a heading under it. */
+  function startGripDrag(e: React.PointerEvent, p: Product) {
+    e.preventDefault();
+    e.stopPropagation();
+    const ids = dragSet(p);
+    let over: string | null = null;
+    setDragIds(ids);
+    const target = (ev: PointerEvent) => {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-drop-cat]');
+      return el ? el.getAttribute('data-drop-cat') : null;
+    };
+    const move = (ev: PointerEvent) => {
+      over = target(ev);
+      setDropOver(over);
+      if (ev.clientY < 110) window.scrollBy(0, -14);
+      else if (ev.clientY > window.innerHeight - 110) window.scrollBy(0, 14);
+    };
+    const end = (ev: PointerEvent, drop: boolean) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      const at = drop ? target(ev) : null;
+      setDragIds([]);
+      setDropOver(null);
+      if (at !== null) fileIn(ids, at || undefined);
+    };
+    const up = (ev: PointerEvent) => end(ev, true);
+    const cancel = (ev: PointerEvent) => end(ev, false);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+  }
+
+  /** Long-press on a row starts selecting with it ticked. */
+  const holdProps = (p: Product) => ({
+    onPointerDown: () => {
+      holdFired.current = false;
+      if (selecting) return;
+      clearTimeout(holdTimer.current);
+      holdTimer.current = setTimeout(() => {
+        holdFired.current = true;
+        setSelecting(true);
+        setSelected(new Set([p.id]));
+        setOpenKey(undefined);
+        navigator.vibrate?.(10);
+      }, 500);
+    },
+    onPointerUp: () => clearTimeout(holdTimer.current),
+    onPointerLeave: () => clearTimeout(holdTimer.current),
+    onPointerCancel: () => clearTimeout(holdTimer.current),
+    onContextMenu: (e: React.MouseEvent) => { if (holdFired.current) e.preventDefault(); },
+  });
+
   const shown = groupByCategory ? groups.flatMap((g) => g.products) : filtered;
   const chosen = catalog.products.filter((p) => selected.has(p.id));
   const toggleSelect = (id: string) => setSelected((prev) => {
@@ -298,6 +455,8 @@ function ProductList({
       toList ? `On “${listName}” now.` : '',
     ].filter(Boolean);
     setToast({ text: parts.join(' '), snapshot: snap, openId: one1?.id });
+    // No guess: put its category chips right there, so filing it is one tap.
+    if (one1 && !one1.categoryId && filter === 'all') setCatFor(`recent-${one1.id}`);
   }
 
   function submit() {
@@ -325,8 +484,15 @@ function ProductList({
     const onSomeList = anyList.has(p.id);
     const held = inCart.has(p.id);
     const listItem = listed ? listItemOf(p.id) : undefined;
+    const uncategorised = !p.categoryId || !catalog.categoryById.has(p.categoryId);
     return (
-    <li key={key} id={`item-${key}`} className={`item-entry${filter === 'place' ? ' needs-place' : ''}${open ? ' open' : ''}${selecting && selected.has(p.id) ? ' chosen' : ''}${onSomeList ? ' on-list' : ''}${held ? ' in-cart' : ''}`}>
+    <li
+      key={key}
+      id={`item-${key}`}
+      draggable={canDrag && groupByCategory && !open}
+      onDragStart={(e) => { setDragIds(dragSet(p)); e.dataTransfer.setData('text/plain', p.id); e.dataTransfer.effectAllowed = 'move'; }}
+      onDragEnd={() => { setDragIds([]); setDropOver(null); }}
+      className={`item-entry${filter === 'place' ? ' needs-place' : ''}${open ? ' open' : ''}${selecting && selected.has(p.id) ? ' chosen' : ''}${onSomeList ? ' on-list' : ''}${held ? ' in-cart' : ''}${dragIds.includes(p.id) ? ' dragging' : ''}`}>
       <SwipeRow
         disabled={selecting || open}
         onSwipeRight={listed ? undefined : () => addManyToList([p])}
@@ -344,7 +510,21 @@ function ProductList({
         {selecting && (
           <input type="checkbox" className="select-box" checked={selected.has(p.id)} onChange={() => toggleSelect(p.id)} aria-label={`Select ${p.name}`} />
         )}
-        <button className="product-row" onClick={() => (selecting ? toggleSelect(p.id) : setOpenKey(open ? undefined : key))} aria-expanded={selecting ? undefined : open}>
+        {selecting && groupByCategory && (
+          <span className="drag-grip" role="button" aria-label={`Drag ${p.name} to a category`} onPointerDown={(e) => startGripDrag(e, p)}>
+            <Icon name="grip-vertical" />
+          </span>
+        )}
+        <button
+          className="product-row"
+          {...holdProps(p)}
+          onClick={() => {
+            if (holdFired.current) { holdFired.current = false; return; }
+            if (selecting) toggleSelect(p.id);
+            else setOpenKey(open ? undefined : key);
+          }}
+          aria-expanded={selecting ? undefined : open}
+        >
           <span className="name">
             {keyPrefix && <span aria-hidden="true">{lookOf(p.categoryId)?.icon ?? '·'} </span>}
             <span className="item-name">{p.name}</span>
@@ -387,6 +567,24 @@ function ProductList({
         </button>
       </div>
       </SwipeRow>
+      {uncategorised && !selecting && !open && (
+        <div className="cat-add-line">
+          <button
+            type="button"
+            className="chip cat-add"
+            aria-expanded={catFor === key}
+            aria-label={`Pick a category for ${p.name}`}
+            onClick={() => setCatFor(catFor === key ? undefined : key)}
+          >
+            <Icon name="plus" /> Category
+          </button>
+        </div>
+      )}
+      {catFor === key && !open && !selecting && (
+        <div className="cat-pick-card" role="group" aria-label={`Category for ${p.name}`}>
+          {gridFor([p.id], p)}
+        </div>
+      )}
       {open && (
         <ItemEditor
           product={p}
@@ -430,37 +628,82 @@ function ProductList({
           </button>
           <button type="submit" disabled={!q}>{q && !q.includes(',') && catalog.exact(q) && !alsoList ? 'Open' : 'Add'}</button>
         </form>
+        {(voice.error || voice.listening || q || selecting) && (
+          <p className="muted small hint items-hint">
+            {voice.error
+              ? voice.error
+              : voice.listening
+                ? 'Listening… pause to fill the box, then pick or add.'
+                : q.includes(',')
+                  ? 'Enter adds each name.'
+                  : q
+                    ? (catalog.exact(q) ? 'Already in your items — open or add below.' : `Enter adds “${q}”.`)
+                    : 'Tap items to select.'}
+          </p>
+        )}
         <div className="items-sub">
-          <label className="also-list">
-            <input type="checkbox" checked={alsoList} onChange={(e) => setAlsoList(e.target.checked)} />
-            <span>Add to “{listName}”</span>
-          </label>
-          {(voice.error || voice.listening || q || selecting) && (
-            <span className="muted small hint">
-              {voice.error
-                ? voice.error
-                : voice.listening
-                  ? 'Listening… pause to fill the box, then pick or add.'
-                  : q.includes(',')
-                    ? 'Enter adds each name.'
-                    : q
-                      ? (catalog.exact(q) ? 'Already in your items — open or add below.' : `Enter adds “${q}”.`)
-                      : 'Tap items to select.'}
-            </span>
-          )}
-          <button className={`chip select-toggle${selecting ? ' active' : ''}`} aria-pressed={selecting} onClick={() => startSelecting(!selecting)}>
-            {selecting ? 'Done' : <><Icon name="square-check-big" /> Select</>}
-          </button>
-        </div>
-        <ItemsViewToggle display={display} setDisplay={setDisplay} />
-        <div className="chips filters" role="group" aria-label="Show">
-          {FILTERS.filter((f) => f.id === 'all' || f.id === filter || (counts.get(f.id) ?? 0) > 0).map((f) => (
-            <button key={f.id} className={filter === f.id ? 'chip active' : 'chip'} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-              {f.id === 'list' ? `On “${listName}”` : f.label}{f.id !== 'all' && <span className="count"> {counts.get(f.id)}</span>}
+          <div className="chips filters" role="group" aria-label="Show">
+            {FILTERS.filter((f) => f.id === 'all' || f.id === filter || (counts.get(f.id) ?? 0) > 0).map((f) => (
+              <button key={f.id} className={filter === f.id ? 'chip active' : 'chip'} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+                {f.id === 'list' ? `On “${listName}”` : f.label}{f.id !== 'all' && <span className="count"> {counts.get(f.id)}</span>}
+              </button>
+            ))}
+          </div>
+          <div className="items-menu-wrap">
+            <button
+              type="button"
+              className={`icon items-menu-btn${alsoList || selecting ? ' on' : ''}`}
+              aria-label="More options"
+              aria-haspopup="true"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              <Icon name="ellipsis" />
             </button>
-          ))}
+            {menuOpen && (
+              <>
+                <div className="menu-scrim" onClick={() => setMenuOpen(false)} />
+                <div className="items-menu" role="menu" aria-label="Items options">
+                  <label className="also-list">
+                    <input type="checkbox" checked={alsoList} onChange={(e) => setAlsoList(e.target.checked)} />
+                    <span>Add to “{listName}”</span>
+                  </label>
+                  <ItemsViewToggle display={display} setDisplay={setDisplay} />
+                  <button type="button" className="menu-item" role="menuitem" onClick={() => { startSelecting(!selecting); setMenuOpen(false); }}>
+                    <Icon name="square-check-big" /> {selecting ? 'Stop selecting' : 'Select items'}
+                  </button>
+                  <button type="button" className="menu-item" role="menuitem" onClick={() => { setMenuOpen(false); onManage(); }}>
+                    <Icon name="tag" /> Manage categories
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
+
+      {filter === 'nocat' && !searching && filtered.length > 0 && (() => {
+        const queue = filtered.filter((p) => !skipped.has(p.id));
+        const current = queue[0];
+        return (
+          <section className="card sort-card" aria-label="Sort items into categories">
+            <div className="sort-head">
+              <b>{filtered.length} left</b>
+              <span style={{ flex: 1 }} />
+              {skipped.size > 0 && <button type="button" className="link" onClick={() => setSkipped(new Set())}>Show skipped</button>}
+              {current && <button type="button" className="btn" onClick={() => setSkipped((prev) => new Set(prev).add(current.id))}>Skip</button>}
+            </div>
+            {current ? (
+              <>
+                <div className="sort-name">{current.name}</div>
+                {gridFor([current.id], current)}
+              </>
+            ) : (
+              <p className="muted small">You skipped the rest. <button type="button" className="link" onClick={() => setSkipped(new Set())}>Show them again</button></p>
+            )}
+          </section>
+        );
+      })()}
 
       {recentProducts.length > 0 && !searching && filter === 'all' && (
         <section className="card group recent">
@@ -494,7 +737,7 @@ function ProductList({
         const open = isOpen(g.id);
         return (
           <section className={`card group${open ? '' : ' folded'}`} key={g.id || 'none'} id={`grp-${g.id || 'none'}`}>
-            <h3>
+            <h3 {...dropProps(g.id)} className={dropOver === g.id && dragIds.length ? 'drop-over' : undefined}>
               <button className="group-head" aria-expanded={open} disabled={allOpen} onClick={() => setOpenGroups((prev) => {
                 const next = new Set(prev);
                 if (next.has(g.id)) next.delete(g.id);
@@ -511,7 +754,37 @@ function ProductList({
                   {g.products.every((p) => selected.has(p.id)) ? 'None' : 'All'}
                 </button>
               )}
+              {g.id && !selecting && (
+                <button
+                  type="button"
+                  className="icon group-add"
+                  aria-label={`Add a subcategory to ${g.name}`}
+                  aria-expanded={addSubFor === g.id}
+                  onClick={() => { setAddSubFor(addSubFor === g.id ? undefined : g.id); setSubName(''); }}
+                >
+                  <Icon name="plus" />
+                </button>
+              )}
             </h3>
+            {addSubFor === g.id && g.id && (
+              <form className="sub-add" onSubmit={(e) => { e.preventDefault(); addSubcategory(g.id); }}>
+                <input
+                  value={subName}
+                  onChange={(e) => setSubName(e.target.value)}
+                  placeholder={`New subcategory in ${g.name}`}
+                  aria-label={`New subcategory in ${g.name}`}
+                  autoFocus
+                />
+                <button type="submit" className="btn primary" disabled={!subName.trim()}>Add</button>
+                <button type="button" className="btn" onClick={() => setAddSubFor(undefined)}>Done</button>
+                <span className="muted small sub-add-have">
+                  {(() => {
+                    const subs = catalog.categories.filter((c) => catalog.parentOf(c.id) === g.id);
+                    return subs.length ? `Now: ${subs.map((c) => c.name).join(', ')}` : 'No subcategories yet.';
+                  })()}
+                </span>
+              </form>
+            )}
             {open && (
               <ul className="items">
                 {g.products.map((p, i) => {
@@ -521,7 +794,7 @@ function ProductList({
                   return (
                     <Fragment key={p.id}>
                       {sub && sub.id !== prevSub && (
-                        <li className="sub-head">
+                        <li className={`sub-head${dropOver === sub.id && dragIds.length ? ' drop-over' : ''}`} {...dropProps(sub.id)}>
                           <button
                             type="button"
                             className="sub-head-btn"
@@ -1171,6 +1444,8 @@ function ItemEditor({ product, catalog, layouts, layout, iconOf, onChange, onSto
 
 function CategoryList({ catalog, setCategories, setProducts, setLayouts }: Props) {
   const [name, setName] = useState('');
+  const [pasted, setPasted] = useState('');
+  const [pasteNote, setPasteNote] = useState('');
   const [editSubId, setEditSubId] = useState<string>();
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -1222,12 +1497,19 @@ function CategoryList({ catalog, setCategories, setProducts, setLayouts }: Props
   function add() {
     const trimmed = name.trim();
     if (!trimmed) return;
-    setCategories((prev) => {
-      const used = new Set(prev.map((c, i) => categoryLook(c, i).color));
-      const color = PALETTE.find((c) => !used.has(c)) ?? PALETTE[prev.length % PALETTE.length];
-      return [...prev, { id: `c-${newId()}`, name: trimmed, color, icon: '🛒' }];
-    });
+    setCategories((prev) => [...prev, newCategory(prev, trimmed)]);
     setName('');
+  }
+
+  function addPasted() {
+    const { categories, added } = addOutline(catalog.categories, pasted);
+    if (!added) {
+      setPasteNote('Nothing new: those are all here already.');
+      return;
+    }
+    setCategories(() => categories);
+    setPasted('');
+    setPasteNote(`Added ${added} categor${added === 1 ? 'y' : 'ies'}.`);
   }
 
   const row = (c: Category, i: number, nested: boolean) => {
@@ -1278,6 +1560,21 @@ function CategoryList({ catalog, setCategories, setProducts, setLayouts }: Props
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New category, e.g. International" aria-label="New category name" />
         <button type="submit" disabled={!name.trim()}>Add</button>
       </form>
+      <details className="paste-list">
+        <summary>Paste a list</summary>
+        <textarea
+          value={pasted}
+          onChange={(e) => { setPasted(e.target.value); setPasteNote(''); }}
+          rows={6}
+          placeholder={'Snacks\n  Chips\n  Nuts\nBakery'}
+          aria-label="Categories to paste"
+        />
+        <p className="muted small">One per line. Indent a line to make it a subcategory of the line above.</p>
+        <div className="paste-actions">
+          <button type="button" className="btn primary" disabled={!pasted.trim()} onClick={addPasted}>Add these</button>
+          {pasteNote && <span className="muted small" role="status">{pasteNote}</span>}
+        </div>
+      </details>
       <p className="muted small">
         Categories are grouped with their subcategories. Tap <b>Move</b> (or a subcategory heading on the Items tab) to put a subcategory under a different section.
       </p>

@@ -216,7 +216,6 @@ test('the Items tab picker offers the same: make that section the item’s kind,
   expect(was).not.toContain('breakfast_bars');
 
   await goTab(page, 'Items');
-  await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.getByLabel('Search or add grocery items').fill('Granola bars');
   await page.locator('.item-entry .product-row', { hasText: 'Granola bars' }).first().click();
   await page.locator('.item-editor').getByRole('button', { name: 'Map', exact: true }).first().click();
