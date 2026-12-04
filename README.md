@@ -62,50 +62,27 @@ guesses apply quietly at the end of a trip.
 
 When you add a store you choose how its shelves start. **Empty shelves** (the default once you
 have anything on a list) draws the aisles and an empty run of shelving on each outer wall, with
-none of the layout's guessed categories. Once you've set the door, **Stock shelves** opens by
-itself with chips for the kinds of things on *all* your lists, most first, each with its item
-count (**More…** finds any other). With no list yet it offers the six most common kinds.
-**Typical aisles** is the older start, with the layout's guesses drawn dashed.
+none of the layout's guessed categories. **Typical aisles** is the older start, with the layout's
+guesses drawn dashed.
 
-That first time, Stock shelves comes with a short **Stocking tour** (skippable, and always back under
-**Tour** in its header): drag a kind onto a shelf; drop more than one on the same shelf (in this
-setup a drop goes *beside* what is there, so nothing is replaced by accident); **Take off** (or drag a
-section off the shelf, or press its × when the shelf is tapped) if one is put on by mistake, with **Undo**; switch the chips to **Your
-list** and drop an item on the exact spot where it is (its place is saved, and the shelf takes its
-kind if nothing there stocks it; one Undo takes back both); and **Edit map** with the Section editor
-to draw, move or split shelves.
+Once you've set the door you land on the **Shop** tab with a short, skippable **Map tour**: stock the
+shelves right on the map. Press and hold a shelf and choose **Sections** to say what it holds (drag
+kinds onto it, or tap one); under the map, **Drop these items on the map** lists things on your list
+with no spot yet, and dragging one onto the exact place it is saves that place (the shelf takes its
+kind if nothing there stocks it); **Undo** is always in the message at the bottom; **Edit map** draws,
+moves and resizes shelves. There is no separate Stock shelves screen.
 
-### Stocking the shelves on the map
+Dragging an item only counts while the pointer is over the map itself (not the empty margin around it).
+Edits to a generated map are kept when it is rebuilt from answers, and putting an item on a section of
+another kind (Change place on Shop or on the Items tab, or dragging it in Edit map) offers
+**Make it Cereal**, with Undo.
 
-**Stores → Stock shelves** is for correcting the guess without opening any editor.
-The map shows each shelf in coloured sections with icons, and the categories wait
-in a tray under it (departments, then aisle goods, **More…** for any other).
+### Prices
 
-- **Drag a category onto a shelf.** Over the middle of a section it **replaces**
-  that section (drop Cereal on Soup & Broth and that part becomes Cereal); near
-  where two sections meet, or at an end, it is **added** there. While you hold it,
-  the map outlines the section it would take (or draws a bar between sections) and
-  a line says exactly what will happen. A category already on the shelf moves
-  rather than appearing twice; a cold one (Dairy, Frozen) also marks the shelf as
-  a fridge or freezer.
-- **Or tap, then tap.** Tap a category, then tap shelves one after another to
-  paint it on; tap the chip again to stop. Picking one up outlines where it
-  already lives, and dashed chips are not on the map yet.
-- **Move what is there.** Drag a section onto another section to swap them (on the
-  same shelf, to reorder; on another shelf, to trade places), or between sections
-  to move it. Tap a section for its card: ◀ ▶ reorder, **Move…**, **Take off**; drop a
-  section on the tray to take it off.
-- **Zoom** with pinch, the + / − buttons, or the wheel; one finger pans when it
-  starts on bare floor.
-
-What it does for the rest of the app (`src/core/stock.ts`): the sections you see
-are written back as set by hand, what you took out stays out even if items of it
-were put there, and a part the map only guessed stops being dashed. Items saved
-on that shelf for a kind that is no longer there lose that saved spot and go by
-their kind again (you are told how many). Every change has **Undo**. And the other
-way round: putting an item on a section of another kind (Change place on Shop or on the
-Items tab, or dragging it in Edit map) offers **Make it Cereal**, with Undo. Edits to a generated map are
-kept when it is rebuilt from answers.
+Prices are saved **per store** (the item's price at the store you are shopping), ready for comparing
+stores later. Clearing a price forgets it for that store only. Price boxes work like a till: the
+decimal point is assumed, so typing 1, 1, 1 gives $0.01, $0.11, $1.11. Type a "." yourself to enter
+the amount literally.
 
 **Edit map** (the “Edit store map” row in Shop’s **List options** menu) is for drawing shelves by
 hand while you walk. Check items off or tap 🛒 Cart where you stand; the map
@@ -457,7 +434,7 @@ src/components/ShoppingView.tsx   Shopping list with suggestions and drag-and-dr
 src/components/ItemsView.tsx      Grocery items and categories editor
 src/components/LayoutEditor.tsx   Store layout editor
 src/components/StoreMap.tsx       Store map used by both
-src/components/StockEditor.tsx    Stock shelves: category tray, drag and tap onto the map
+src/components/MapTour.tsx        The skippable tour of stocking a new store from the Shop map
 src/components/ListShareSheet.tsx Sharing one list: household switch or a copy
 src/components/ShareSheets.tsx    Copy-link and import screens
 src/core/share.ts                 Packing lists/stores into links, and importing them
@@ -519,7 +496,7 @@ Use the same word for the same thing everywhere (screens, toasts, labels):
 
 - **Closing:** every window closes the same three ways: the ✕ in its corner, a tap outside it (sheets), or **Escape**.
   Escape closes one layer at a time (`src/components/Dismiss.tsx`). Nothing waits for an answer: closing a question is "not now".
-- **Done vs ✕:** an *editing mode* (Edit map, the section editor, Stock shelves, resizing, renumbering, Fix part) has a green-tinted
+- **Done vs ✕:** an *editing mode* (Edit map, the section editor, resizing, renumbering, Fix part) has a green-tinted
   bar with **Done** (a ✓ button, always top right): changes are saved as you go and Done just leaves the mode. A *window* that only
   shows or asks something (help, an item's options, the saved-items card) has only a ✕. `DoneButton` is the one Done.
 - **Undo:** a change that can be undone shows a small notice with **Undo**. It lets taps through to the app underneath (only its
@@ -530,7 +507,7 @@ Use the same word for the same thing everywhere (screens, toasts, labels):
 On a phone a finger that drags something must not also scroll the page, or the browser takes the touch
 over and the drag dies. Three layers keep that from happening (`src/touchGuard.ts`, `src/styles.css`):
 
-- **While a map is being edited** (a Shop-map tool, the door step, Edit map, Stock shelves) the map has
+- **While a map is being edited** (a Shop-map tool, the door step, Edit map) the map has
   `touch-action: none`, so a finger on it edits it. Scroll the page from outside the map.
 - **While anything is being dragged** (an item off the list, a shelf, a section, a chip) a scroll lock is
   held for as long as the finger is down. Anything that captures a pointer takes it automatically; drags that

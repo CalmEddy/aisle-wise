@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { ItemUnit, ListItem, ShoppingList } from '../core/types';
 import { ITEM_UNITS } from '../core/types';
-import { formatPrice, parsePrice } from '../core/items';
+import { formatPrice } from '../core/items';
 import { CategoryPicker } from './CategoryPicker';
 import { Icon } from './Icon';
 import { SheetClose } from './Dismiss';
+import { PriceInput } from './PriceInput';
 
 export function ItemMenu({ item, where, storeName, categoryId, categories, looks, lists, currentList, onCategory, onChangePlace, onWhere, onNotAvailable, onRemove, onMoveTo, onCopyTo, onCancel, pinned, onPin, onAmount }: {
   item: ListItem;
@@ -33,19 +34,13 @@ export function ItemMenu({ item, where, storeName, categoryId, categories, looks
 }) {
   const qty = item.qty ?? 1;
   const [note, setNote] = useState(item.note ?? '');
-  const [priceText, setPriceText] = useState(item.price !== undefined ? String(item.price) : '');
   const [transfer, setTransfer] = useState<'move' | 'copy'>();
   const others = lists.filter((l) => l.id !== currentList);
   const saveNote = () => {
     const clean = note.trim();
     if (clean !== (item.note ?? '')) onAmount({ note: clean || undefined });
   };
-  const savePrice = () => {
-    const next = parsePrice(priceText);
-    if (next !== item.price) onAmount({ price: next });
-    setPriceText(next !== undefined ? String(next) : '');
-  };
-  const close = () => { saveNote(); savePrice(); onCancel(); };
+  const close = () => { saveNote(); onCancel(); };
   const setUnit = (unit: ItemUnit | '') => {
     onAmount({ unit: unit || undefined });
   };
@@ -77,15 +72,12 @@ export function ItemMenu({ item, where, storeName, categoryId, categories, looks
         <div className="amount-row price-row">
           <label className="price-field">
             <span className="muted small">Price{item.unit && item.unit !== 'each' ? ` / ${ITEM_UNITS.find((u) => u.id === item.unit)?.label.toLowerCase()}` : ''}</span>
-            <input
+            <PriceInput
               className="price-input"
-              inputMode="decimal"
-              value={priceText}
-              onChange={(e) => setPriceText(e.target.value)}
-              onBlur={savePrice}
-              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+              value={item.price}
               placeholder="$0.00"
-              aria-label={`Price for ${item.name}`}
+              label={`Price for ${item.name}`}
+              onCommit={(price) => { if (price !== item.price) onAmount({ price }); }}
             />
           </label>
           {item.price !== undefined && (

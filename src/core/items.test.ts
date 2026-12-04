@@ -111,3 +111,23 @@ describe('list sort', () => {
     expect(qtyUnitPriceText({ qty: 3 }, { qty: false })).toBe('');
   });
 });
+
+describe('typing a price like a till', () => {
+  it('assumes the point two places from the end', async () => {
+    const { centsText } = await import('./items');
+    expect(['1', '11', '111', '1111'].map((t) => centsText(t))).toEqual(['0.01', '0.11', '1.11', '11.11']);
+    // Typing into what the box already shows (0.01 then a 1) and backspacing both keep the digits.
+    expect(centsText('0.011')).toBe('0.11');
+    expect(centsText('1.1')).toBe('0.11');
+    expect(centsText('0.0')).toBe('');
+    expect(centsText('')).toBe('');
+  });
+  it('takes an amount typed with its own point as it is', async () => {
+    const { literalText } = await import('./items');
+    expect(literalText('12.5')).toBe('12.5');
+    expect(literalText('3.')).toBe('3.');
+    expect(literalText('3.456')).toBe('3.45');
+    expect(literalText('1,5')).toBe('1.5');
+    expect(literalText('.5')).toBe('0.5');
+  });
+});

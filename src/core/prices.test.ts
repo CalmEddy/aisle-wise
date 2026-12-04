@@ -102,3 +102,19 @@ describe('store prices', () => {
     expect(priceCue(p, 'b', layouts)?.includes('Best')).toBe(false);
   });
 });
+
+describe('prices kept per store', () => {
+  const item = { id: 'i', name: 'Fries', done: false, price: 2 };
+  const priced = { id: 'p', name: 'Fries', prices: { a: { amount: 2, at: 'x' } } } as import('./types').Product;
+  it('shows the price of the store you are in, not another store’s', async () => {
+    const { priceHere, pricedHere } = await import('./prices');
+    expect(priceHere(item, priced, 'a')).toBe(2);
+    expect(priceHere(item, priced, 'b')).toBeUndefined();
+    expect(pricedHere(item, priced, 'b').price).toBeUndefined();
+    expect(pricedHere(item, priced, 'a')).toBe(item);
+    // Older lists: no store prices yet, the item's own price stands.
+    expect(priceHere(item, { id: 'p', name: 'Fries' } as import('./types').Product, 'b')).toBe(2);
+    // Cleared at the store, and nowhere else: nothing to show.
+    expect(priceHere({ ...item, price: undefined }, { id: 'p', name: 'Fries' } as import('./types').Product, 'a')).toBeUndefined();
+  });
+});

@@ -26,6 +26,7 @@ import { isUncategorizedPlace } from '../core/taxonomy';
 import { splitSpokenItems } from '../core/speech';
 import { useVoiceMic } from './useVoiceMic';
 import { SheetClose } from './Dismiss';
+import { PriceInput } from './PriceInput';
 
 interface Props {
   catalog: Catalog;
@@ -868,10 +869,6 @@ function StorePriceRow({ product, layout, layouts, onSave, onClear }: {
   onClear: () => void;
 }) {
   const known = priceAt(product, layout.id);
-  const [text, setText] = useState(known ? String(known.amount) : '');
-  useEffect(() => {
-    setText(known ? String(known.amount) : '');
-  }, [product.id, layout.id, known?.amount]);
   const best = bestPrice(product, layouts, { preferUnit: known?.unit });
   const elsewhere = best && best.layoutId !== layout.id
     ? `Best: ${layouts.find((l) => l.id === best.layoutId)?.name ?? 'elsewhere'} ${formatPrice(best.amount)}`
@@ -880,19 +877,16 @@ function StorePriceRow({ product, layout, layouts, onSave, onClear }: {
     <div className="price-row store-price-row">
       <label className="price-field">
         <span className="muted small">Price at {layout.name}</span>
-        <input
+        <PriceInput
+          key={`${product.id}:${layout.id}`}
           className="price-input"
-          inputMode="decimal"
-          placeholder="0.00"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => onSave(text)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onSave(text); (e.target as HTMLInputElement).blur(); } }}
-          aria-label={`Price for ${product.name} at ${layout.name}`}
+          value={known?.amount}
+          label={`Price for ${product.name} at ${layout.name}`}
+          onCommit={(price) => { if (price !== known?.amount) onSave(price === undefined ? '' : String(price)); }}
         />
       </label>
       {known && <span className="muted small price-preview">{formatPrice(known.amount)}</span>}
-      {known && <button type="button" className="link" onClick={() => { setText(''); onClear(); }}>Clear</button>}
+      {known && <button type="button" className="link" onClick={onClear}>Clear</button>}
       {elsewhere && <span className="muted small price-cue">{elsewhere}</span>}
     </div>
   );
