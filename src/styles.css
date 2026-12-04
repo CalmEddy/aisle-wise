@@ -2086,9 +2086,6 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 .cat-add-line { padding: 0 0 6px 12px; }
 .chip.cat-add { font-size: 0.8rem; padding: 4px 10px; border-style: dashed; color: var(--accent); background: none; }
 .cat-pick-card { margin: 0 0 8px; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.drag-grip { display: inline-flex; align-items: center; padding: 8px 2px; color: var(--muted); touch-action: none; cursor: grab; }
-.item-entry.dragging { opacity: 0.45; }
-.card.group h3.drop-over, .sub-head.drop-over { outline: 2px solid var(--accent); background: var(--accent-soft); border-radius: 8px; }
 .card.group h3 .group-add { flex: none; color: var(--accent); }
 .sub-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0 8px; }
 .sub-add input { flex: 1 1 10rem; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 16px; color: var(--text); }
@@ -2101,3 +2098,15 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 .paste-list summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 4px 0; }
 .paste-list textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: 16px; color: var(--text); }
 .paste-actions { display: flex; align-items: center; gap: 10px; }
+
+/* Items rows look like Shop's: category tint and icon, name over where it is */
+.item-entry.tinted { --row-bg: color-mix(in srgb, var(--cat) 13%, var(--surface)); background: var(--row-bg); border-radius: 8px; padding: 0 4px; margin: 3px 0; }
+.item-entry .swipe-top { background: var(--row-bg, var(--surface)); }
+.product-row { align-items: center; justify-content: flex-start; gap: 8px; }
+.product-row > .item-icon { flex: none; }
+.product-row .name { flex: 1 1 0; min-width: 0; overflow: hidden; display: block; }
+.product-row .name-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.product-row .name-line .item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product-row .where { display: block; max-width: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-chip-btn.none { border-style: dashed; }
+.cat-sheet { max-height: 88vh; overflow-y: auto; }

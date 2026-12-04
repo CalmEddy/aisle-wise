@@ -21,9 +21,9 @@ test('item editor: switch subcategory quickly and add a second category', async 
   expect(products.find((p) => p.name === 'Peanut butter')?.categoryId).toBe('breakfast_cereal_sub');
   // Add another category (Condiments).
   await page.getByRole('button', { name: 'Add another category' }).click();
-  const add = page.getByRole('combobox', { name: 'Add another category' });
+  const add = page.getByRole('combobox', { name: 'Find a category' });
   await add.fill('Ketchup');
-  await page.getByRole('listbox', { name: 'Add another category' }).getByRole('option').filter({ hasText: 'Ketchup, Mustard & Mayo' }).click();
+  await page.getByRole('listbox', { name: 'Find a category' }).getByRole('option').filter({ hasText: 'Ketchup, Mustard & Mayo' }).click();
   products = await saved(page, 'products');
   const pb = products.find((p) => p.name === 'Peanut butter')!;
   expect(pb.categoryId).toBe('breakfast_cereal_sub');

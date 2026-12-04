@@ -19,11 +19,11 @@ const picker = (page: Page, name: string) => page.getByRole('dialog', { name });
 const ghosts = (page: Page) => page.locator('.spot-picker svg.map .home-badge');
 const loc = async (page: Page, name: string) => (await saved<any[]>(page, 'products')).find((p) => p.name === name)?.locations?.s1 as string | undefined;
 
-test('Needs a place: a Where? button on the row opens the map, with the shelves for a kind numbered', async ({ page }) => {
+test('Not Placed: a Where? button on the row opens the map, with the shelves for a kind numbered', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page, store());
   await goTab(page, 'Items');
-  await page.getByRole('button', { name: /^Needs a place/ }).click();
+  await page.getByRole('button', { name: /^Not Placed/ }).click();
   const row = page.locator('.item-entry', { hasText: 'Dog treats' });
   await expect(row).toBeVisible();
   await row.getByRole('button', { name: 'Where is Dog treats at Mine?' }).click();
@@ -41,7 +41,7 @@ test('Needs a place: a Where? button on the row opens the map, with the shelves 
   await ghosts(page).first().dispatchEvent('click');
   await dlg.getByRole('button', { name: 'Save this spot' }).click();
   expect(await loc(page, 'Dog treats')).toBe('sh1:snacks');
-  // It leaves "Needs a place", and Undo brings the old state back.
+  // It leaves "Not Placed", and Undo brings the old state back.
   await expect(page.locator('.item-entry', { hasText: 'Dog treats' })).toHaveCount(0);
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
   expect(await loc(page, 'Dog treats')).toBeUndefined();
