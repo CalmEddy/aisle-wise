@@ -2024,3 +2024,10 @@ details[open] > summary::before { transform: rotate(90deg); }
 .stock-tabs { margin-bottom: 6px; }
 .stock-tour .tour-nav { display: flex; gap: 6px; }
 .stock-editor .fix-head h3 { flex: 1; }
+
+/* What is on the selected shelf, each with its own × */
+.stock-on { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.stock-on-chip { display: inline-flex; align-items: center; gap: 2px; padding-right: 2px; }
+.stock-on-chip.current { outline: 2px solid var(--accent); }
+.stock-on-name, .stock-on-x { background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
+.stock-on-x { min-width: 32px; min-height: 32px; font-size: 1.2rem; line-height: 1; }

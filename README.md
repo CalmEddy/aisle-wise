@@ -70,7 +70,7 @@ count (**More…** finds any other). With no list yet it offers the six most com
 That first time, Stock shelves comes with a short **Stocking tour** (skippable, and always back under
 **Tour** in its header): drag a kind onto a shelf; drop more than one on the same shelf (in this
 setup a drop goes *beside* what is there, so nothing is replaced by accident); **Take off** (or drag a
-section back onto the chips) if one is put on by mistake, with **Undo**; switch the chips to **Your
+section off the shelf, or press its × when the shelf is tapped) if one is put on by mistake, with **Undo**; switch the chips to **Your
 list** and drop an item on the exact spot where it is (its place is saved, and the shelf takes its
 kind if nothing there stocks it; one Undo takes back both); and **Edit map** with the Section editor
 to draw, move or split shelves.
