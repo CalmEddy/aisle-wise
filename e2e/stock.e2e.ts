@@ -70,28 +70,54 @@ test('drag Cereal onto a shelf section: it takes that section’s place, and Und
   ok();
 });
 
-test('tap a category, then tap shelves one after another; a section can be taken off', async ({ page }) => {
+test('tap a category, then a shelf: it goes on that one shelf only, and the chip lets go', async ({ page }) => {
   const ok = noPageErrors(page);
   await stocking(page);
   const a = await aisleShelf(page);
   const b = await aisleShelf(page, [a.id]);
-  await page.locator('[data-chip="cat:breakfast_cereal"]').scrollIntoViewIfNeeded();
-  await page.locator('[data-chip="cat:breakfast_cereal"]').click();
+  const chip = page.locator('[data-chip="cat:breakfast_cereal"]');
+  await chip.scrollIntoViewIfNeeded();
+  await chip.click();
   await expect(page.locator('.stock-hint')).toContainText('Tap a shelf to put Breakfast & Cereal there');
-  for (const s of [a, b]) {
-    const p = await onShelf(page, s, 0.5 / s.categories.length);
-    await page.mouse.click(p.x, p.y);
-  }
-  await expect.poll(async () => (await corner(page)).places.filter((p: any) => p.categories.includes('breakfast_cereal')).length).toBeGreaterThanOrEqual(2);
+  const withCereal = async () => (await corner(page)).places.filter((p: any) => p.categories.includes('breakfast_cereal')).map((p: any) => p.id);
+  const pa = await onShelf(page, a, 0.5 / a.categories.length);
+  await page.mouse.click(pa.x, pa.y);
+  await expect.poll(withCereal).toContain(a.id);
+  const before = await withCereal();
+  // The chip is no longer active, so tapping another shelf only opens it.
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  const pb = await onShelf(page, b, 0.5 / b.categories.length);
+  await page.mouse.click(pb.x, pb.y);
+  await expect(page.getByRole('group', { name: 'Selected section' })).toBeVisible();
+  expect(await withCereal()).toEqual(before);
 
-  // Tap the chip again to put it down, tap the section to open it, and take it off.
-  await page.locator('[data-chip="cat:breakfast_cereal"]').click();
-  const p = await onShelf(page, a, 0.5 / (await aisleShelf(page)).categories.length);
-  await page.mouse.click(p.x, p.y);
-  const card = page.getByRole('group', { name: 'Selected section' });
-  await expect(card).toContainText('Breakfast & Cereal');
-  await card.getByRole('button', { name: 'Take off' }).click();
+  // Tap the shelf it is on: each section has its own × to take it off.
+  await page.mouse.click(pa.x, pa.y);
+  const on = page.getByRole('group', { name: /^On / });
+  await on.getByRole('button', { name: /Take Breakfast & Cereal off/ }).click();
   await expect.poll(async () => (await corner(page)).places.find((x: any) => x.id === a.id).categories).not.toContain('breakfast_cereal');
+  ok();
+});
+
+test('a section can be dragged off a shelf, onto bare floor or the chips, even right after tapping a chip', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await stocking(page);
+  const a = await aisleShelf(page);
+  const n = a.categories.length;
+  // A chip is tapped (and left unplaced): it must not get in the way of dragging a section.
+  await page.locator('[data-chip="cat:breakfast_cereal"]').click();
+  const from = await onShelf(page, a, 0.5 / n);
+  const floor = await page.evaluate(() => {
+    const svg = document.querySelector('svg.map') as SVGSVGElement;
+    const r = svg.getBoundingClientRect();
+    return { x: r.left + r.width * 0.5, y: r.bottom - 4 };
+  });
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(floor.x, floor.y, { steps: 8 });
+  await expect(page.locator('.stock-hint')).toContainText(/Let go to take .* off/);
+  await page.mouse.up();
+  await expect.poll(async () => (await corner(page)).places.find((x: any) => x.id === a.id).categories.length).toBe(n - 1);
   ok();
 });
 

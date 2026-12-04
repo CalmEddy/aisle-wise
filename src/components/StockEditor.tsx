@@ -132,6 +132,8 @@ export function StockEditor({ layout, products, categories, looks, parent, start
    */
   function targetFor(x: number, y: number, source: Source | undefined): Target | undefined {
     const target = targetAt(x, y);
+    // A section let go anywhere but on a shelf comes off, like an item dragged off the list.
+    if (source?.kind === 'section' && !target) return { kind: 'tray' };
     if (!start || !source || source.kind === 'section' || target?.kind !== 'place' || target.drop.kind !== 'replace') return target;
     const place = layoutRef.current.places.find((p) => p.id === target.placeId);
     const span = place && spansOf(place)[target.drop.index];
@@ -199,8 +201,10 @@ export function StockEditor({ layout, products, categories, looks, parent, start
     if (source.kind === 'section' && target.kind === 'place' && target.placeId === source.placeId) {
       const i = target.drop.kind === 'replace' ? target.drop.index : target.drop.index > source.index ? target.drop.index - 1 : target.drop.index;
       setSel({ placeId: source.placeId, index: i });
-    } else setSel(undefined);
-    if (source.kind === 'section') setPicked(undefined);
+    } else if (source.kind === 'section' && target.kind === 'tray') setSel({ placeId: source.placeId, index: -1 });
+    else setSel(undefined);
+    // Whatever was picked up is put down once: it doesn't stay active to be put on the next shelf too.
+    setPicked(undefined);
   };
 
   /** A tap that wasn't a drag: on a chip, pick it up; on the map, put what's picked down or open a section. */
@@ -258,11 +262,11 @@ export function StockEditor({ layout, products, categories, looks, parent, start
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     press.current = { source, x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false };
   };
-  /** A press on the map: on a section it may start a drag (unless something's picked up: then it's only a tap). */
+  /** A press on the map: on a section it may start a drag; if it's only a tap, what's picked up is put down. */
   const mapPress = (e: React.PointerEvent) => {
     const at = placeAtPoint(e.clientX, e.clientY);
     const index = at ? sectionIndexAt(at.place, at.t) : undefined;
-    const source: Source | undefined = at && index !== undefined && !picked ? { kind: 'section', placeId: at.place.id, index } : undefined;
+    const source: Source | undefined = at && index !== undefined ? { kind: 'section', placeId: at.place.id, index } : undefined;
     begin(source, e);
   };
 
@@ -289,10 +293,10 @@ export function StockEditor({ layout, products, categories, looks, parent, start
         ? `${describeDrop(overPlace, over.drop, nameOf, labelOf(drag.source))}${overPlace.label ? ` · ${overPlace.label}` : ''}`
         : 'Drop it on a shelf or area.'
     : picked?.kind === 'chip' || picked?.kind === 'item'
-      ? `Tap a shelf to put ${labelOf(picked)} there. Tap it again to stop.`
+      ? `Tap a shelf to put ${labelOf(picked)} there, once. Tap its chip again to put it down.`
       : picked?.kind === 'section'
         ? `Tap where ${labelOf(picked)} should go: on a section to swap, between sections to move it.`
-        : 'Drag a category onto a shelf, or tap one and then tap the shelf. Tap a section to change it or take it off. Pinch or use + to zoom.';
+        : 'Drag a category onto a shelf, or tap one and then tap the shelf. Drag a section off a shelf to take it off. Tap a shelf to see what is on it. Pinch or use + to zoom.';
 
   const selPlace = sel && layout.places.find((p) => p.id === sel.placeId);
   const selCat = selPlace && sel.index >= 0 ? selPlace.categories[sel.index] : undefined;
@@ -371,6 +375,19 @@ export function StockEditor({ layout, products, categories, looks, parent, start
       <p className="stock-hint" role="status" aria-live="polite">{hint}</p>
       {selPlace && (
         <div className="stock-card" role="group" aria-label="Selected section">
+          {selPlace.categories.length > 0 && (
+            <span className="stock-on" role="group" aria-label={`On ${selPlace.label || 'this shelf'}`}>
+              {selPlace.categories.map((c, i) => (
+                <span key={c} className={`cat-chip stock-on-chip${i === sel!.index ? ' current' : ''}`} style={{ '--cat': looks.get(c)?.color ?? '#999' } as React.CSSProperties}>
+                  <button type="button" className="stock-on-name" onClick={() => setSel({ placeId: selPlace.id, index: i })}>
+                    <span aria-hidden="true">{iconOf(c)}</span> {nameOf(c)}
+                  </button>
+                  <button type="button" className="stock-on-x" aria-label={`Take ${nameOf(c)} off ${selPlace.label || 'this shelf'}`}
+                    onClick={() => live.current.apply({ kind: 'section', placeId: selPlace.id, index: i }, { kind: 'tray' })}>×</button>
+                </span>
+              ))}
+            </span>
+          )}
           {selCat ? (
             <>
               <span className="cat-chip" style={{ '--cat': looks.get(selCat)?.color ?? '#999' } as React.CSSProperties}>

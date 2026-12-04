@@ -2,9 +2,9 @@ import { Icon } from './Icon';
 
 /** The steps of the first-use tour of stocking a store, in order. `focus` is the part of the screen it is about. */
 export const STOCK_TOUR: { title: string; body: string; focus: 'tray' | 'map' | 'edit' }[] = [
-  { title: 'Drag a kind onto a shelf', focus: 'tray', body: 'The chips are the kinds of things on your lists. Drag one onto a shelf on the map, or tap a chip and then tap a shelf.' },
+  { title: 'Drag a kind onto a shelf', focus: 'tray', body: 'The chips are the kinds of things on your lists. Drag one onto a shelf on the map, or tap a chip and then tap a shelf (it goes on that one shelf, then the chip lets go).' },
   { title: 'Put more than one on a shelf', focus: 'map', body: 'Drop a chip on a shelf that already has one and it goes beside it: a bar shows where. Drag a section onto another to swap them.' },
-  { title: 'Put one there by mistake?', focus: 'map', body: 'Tap the section on the map, then Take off. Or drag it back down onto the chips. Undo is always in the message at the bottom.' },
+  { title: 'Put one there by mistake?', focus: 'map', body: 'Drag the section off the shelf, or tap the shelf and press × on it. Undo is always in the message at the bottom.' },
   { title: 'Drop your items on shelves', focus: 'tray', body: 'Switch the chips to Your list, then drag an item onto the exact spot where it is. The shelf is stocked with its kind too.' },
   { title: 'Fine-tune with Edit map', focus: 'edit', body: 'To draw, move or resize shelves, use Edit map. Tap a shelf there and open Sections to name it, split it or say what is on each part. You can come back to this tour any time.' },
 ];
