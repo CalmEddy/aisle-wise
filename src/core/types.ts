@@ -147,7 +147,7 @@ export interface GeneratedMap extends Arrangement {
    * shopper says what goes where (Stock shelves).
    */
   blank?: boolean;
-  /** A blank store whose shelves haven't been offered for stocking yet: Stock shelves opens once, after the door. */
+  /** A blank store whose shelves haven't been offered for stocking yet: the Shop tab teaches stocking it from the map, once. */
   stockFirst?: boolean;
   /**
    * Where the map had each changed part when the shopper changed it. When the map is rebuilt and the part's place

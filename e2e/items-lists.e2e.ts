@@ -83,8 +83,13 @@ test('Items tab: qty stepper and price toggle match Shop, prices are line totals
   await goTab(page, 'Items');
   await page.getByLabel('Search or add grocery items').fill('Milk');
   await milk.getByRole('button', { name: /Add unit price for Milk/ }).click();
-  await milk.getByLabel('Unit price for Milk').fill('3.49');
-  await milk.getByLabel('Unit price for Milk').press('Enter');
+  // The decimal point is assumed: 3, 4, 9 types $3.49 (the point is only needed for what isn't cents).
+  const field = milk.getByLabel('Unit price for Milk');
+  await field.pressSequentially('3');
+  await expect(field).toHaveValue('0.03');
+  await field.pressSequentially('49');
+  await expect(field).toHaveValue('3.49');
+  await field.press('Enter');
   // Viewed amount is qty × unit price.
   await expect(milk.getByRole('button', { name: /Line total for Milk: \$6\.98/ })).toBeVisible();
 

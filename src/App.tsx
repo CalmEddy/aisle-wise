@@ -34,7 +34,7 @@ import { addAisle, clipAisles, numberWalkways, syncAisles, removeAisle, renameAi
 import { addPurchases, purchasesFromCart, type Purchase } from './core/purchases';
 import { recordPick, startTrip, TRIP_GAP, unrecordPick, type Trip } from './core/trips';
 import { parseAmount } from './core/items';
-import { listTotals, setStorePrice } from './core/prices';
+import { clearStorePrice, listTotals, pricedHere, setStorePrice } from './core/prices';
 import { cutAisles, cutUnder, renumberAisles, type CutNumbers } from './core/cut';
 import { parseLabel, type LabelStyle } from './core/labels';
 import { doorQuestion } from './core/door';
@@ -1354,6 +1354,11 @@ export default function App() {
     }));
   }
 
+  /** Forgets a product's price at the current store (the price was cleared on the list). */
+  function clearProductPrice(productId: string) {
+    setProducts((prev) => prev.map((p) => (p.id === productId ? clearStorePrice(p, layout.id) : p)));
+  }
+
   /** Remembers a product's price at the current store (list-price learning). */
   function setProductPrice(productId: string, amount: number, unit?: ItemUnit) {
     setProducts((prev) => prev.map((p) => (p.id === productId ? setStorePrice(p, layout.id, amount, unit) : p)));
@@ -1416,8 +1421,8 @@ export default function App() {
     [allItems, listId, shopWith, lists, catalog],
   );
   const shopItems = useMemo(
-    () => [...trip.toBuy.map((r) => r.item), ...trip.done.map((r) => r.item)],
-    [trip],
+    () => [...trip.toBuy.map((r) => r.item), ...trip.done.map((r) => r.item)].map((i) => pricedHere(i, productFor(i, catalog), layout.id)),
+    [trip, catalog, layout.id],
   );
   const tripSourcesOf = useCallback((item: ListItem) => {
     const row = trip.toBuy.find((r) => r.item.id === item.id) ?? trip.done.find((r) => r.item.id === item.id);
@@ -1706,10 +1711,6 @@ export default function App() {
 
   // The tour cards show on Shop and on the Lists tab (the list-making steps are about the Lists tab's tools).
   const onShopTab = view === 'list';
-  // A new store with empty shelves goes on to stocking them once its door is set.
-  useEffect(() => {
-    if (view === 'list' && layout.gen?.stockFirst && !layout.gen.setup) { setView('setup'); setSetupTab('stores'); }
-  }, [view, layout.gen?.stockFirst, layout.gen?.setup, setView, setSetupTab]);
   const onListsTab = view === 'setup' && setupTab === 'lists';
   const tourCardShown = !!tour.step && !layout.gen?.setup
     && (onShopTab || (onListsTab && (tour.step === 'add' || LISTS_STEPS.includes(tour.step))));
@@ -1795,6 +1796,7 @@ export default function App() {
     here: { options: hereChoices, place: placeHere },
     setProductLocation,
     setProductPrice,
+    clearProductPrice,
     setAvailable,
     position,
     setPosition: (point: import('./core/types').Point) => setPos({ layoutId: layout.id, point }),
@@ -2092,7 +2094,8 @@ export default function App() {
           onAnyListIds={new Set(allItems.filter((i) => !i.done).map((i) => productFor(i, catalog)?.id).filter(Boolean) as string[])}
           listItemOf={(productId) => {
             const waiting = items.find((i) => !i.done && productFor(i, catalog)?.id === productId);
-            return waiting ?? items.find((i) => productFor(i, catalog)?.id === productId);
+            const found = waiting ?? items.find((i) => productFor(i, catalog)?.id === productId);
+            return found && pricedHere(found, catalog.productById.get(productId), layout.id);
           }}
           onPatchProduct={(product, patch) => {
             const existing = items.find((i) => !i.done && (i.productId === product.id || productFor(i, catalog)?.id === product.id));
@@ -2105,8 +2108,9 @@ export default function App() {
               }
               return [...prev, { id: newId(), name: product.name, done: false, productId: product.id, ...patch }];
             });
-            if ('price' in patch && patch.price !== undefined) {
-              setProductPrice(product.id, patch.price, patch.unit ?? existing?.unit);
+            if ('price' in patch) {
+              if (patch.price === undefined) clearProductPrice(product.id);
+              else setProductPrice(product.id, patch.price, patch.unit ?? existing?.unit);
             } else if ('unit' in patch && existing?.price !== undefined) {
               setProductPrice(product.id, existing.price, patch.unit);
             }
