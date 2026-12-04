@@ -1836,9 +1836,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .sec-ed-titlebar { display: flex; align-items: center; gap: 8px; padding: 12px 12px 4px; }
 .sec-ed-titlebar h3 { flex: 1; margin: 0; text-align: center; font-size: clamp(1.15rem, 5.5vw, 1.6rem); letter-spacing: 0.01em; text-transform: uppercase; text-wrap: balance; }
 .sec-ed-titlebar h3 small { font-weight: 600; letter-spacing: 0.08em; color: var(--muted); }
-.sec-ed-names { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 8px; }
-.sec-ed-name-field { flex: 1 1 8rem; display: flex; flex-direction: column; gap: 2px; font-size: 0.72rem; font-weight: 700; color: var(--muted); }
-.sec-ed-name-field input { font-size: 16px; font-weight: 650; color: var(--text); padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
 .sec-ed-step { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-size: 1.4rem; line-height: 1; color: var(--text); }
 .sec-ed-step:disabled { opacity: 0.35; }
 .sec-ed-side { margin: 6px 12px 8px; align-self: center; width: min(320px, calc(100% - 24px)); }
@@ -2031,3 +2028,17 @@ details[open] > summary::before { transform: rotate(90deg); }
 .stock-on-chip.current { outline: 2px solid var(--accent); }
 .stock-on-name, .stock-on-x { background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
 .stock-on-x { min-width: 32px; min-height: 32px; font-size: 1.2rem; line-height: 1; }
+
+/*
+ * Touch and scrolling. A finger on the map while it is being edited edits it: the page doesn't scroll under it
+ * (scroll from outside the map). This is set by the map's state, so it is already there when the next touch starts;
+ * drags that start later (after a hold, or once something is selected) are covered by src/touchGuard.ts.
+ */
+.touch-edit, .touch-edit svg.map { touch-action: none; }
+html, body { overscroll-behavior-y: contain; }
+.sheet, .sec-ed-stage, .sec-ed-body, .template-gallery { overscroll-behavior: contain; }
+/* A held row is a drag: no text selection or callout menu to take the touch over */
+.swipe-top { -webkit-touch-callout: none; }
+.swipe-top :not(input):not(textarea) { -webkit-user-select: none; user-select: none; }
+/* Taps and repeated taps (+ / −, zoom) are never a double-tap zoom or a scroll */
+button, [role="button"], summary, label, select { touch-action: manipulation; }

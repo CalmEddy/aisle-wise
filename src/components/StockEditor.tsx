@@ -14,6 +14,7 @@ import { placeIdOf } from '../core/holdings';
 import { useMapZoom } from './useMapZoom';
 import { ZoomButtons } from './ZoomButtons';
 import { StockTour, STOCK_TOUR } from './StockTour';
+import { lockScrollWhilePointerDown } from '../touchGuard';
 
 /** An item on a shopping list that can be dropped on a shelf (it has a master-list entry to save the place on). */
 export interface StockItem {
@@ -260,6 +261,8 @@ export function StockEditor({ layout, products, categories, looks, parent, start
 
   const begin = (source: Source | undefined, e: React.PointerEvent) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    // A touch that may be a drag must not scroll the page.
+    lockScrollWhilePointerDown(e.pointerId);
     press.current = { source, x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false };
   };
   /** A press on the map: on a section it may start a drag; if it's only a tap, what's picked up is put down. */
