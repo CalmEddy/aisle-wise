@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { exactKey, parseExactKey, runsAlongX } from '../core/geometry';
 import { placeIdOf } from '../core/holdings';
 import { tempFor } from '../core/chips';
@@ -431,21 +431,23 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
           return (
             <div key={`${g.top}:${i}`} className="sec-ed-secwrap">
               <div className={`sec-ed-sec${g.auto ? ' auto' : ' pinned'}${sel === i ? ' selected' : ''}${overSection === i ? ' drop-on' : ''}${lifted ? ' lifted' : ''}`} data-sec={i}>
-                <button type="button" className="sec-ed-band" data-src={`section:${i}`} style={secStyle(g.top)} aria-label={`${nameOf(g.top)} section`}>
-                  <span aria-hidden="true">{iconOf(g.top)} </span>{nameOf(g.top)}
-                </button>
-                {(n + strays.length) > 0 && (
-                  <button type="button" className="sec-ed-badge" aria-label={`${n + strays.length} saved in ${nameOf(g.top)}`} aria-expanded={savedOpen === i}
-                    onClick={() => setSavedOpen((cur) => (cur === i ? null : i))}>{n + strays.length} saved</button>
-                )}
-                <button type="button" className="sec-ed-remove" aria-label={`Remove ${nameOf(g.top)} from the shelf`} title="Remove from the shelf"
-                  onClick={(e) => { e.stopPropagation(); removeSection(i); }}><Icon name="x" /></button>
-                <button type="button" className={`sec-ed-kept${g.auto ? ' auto' : ''}`} aria-pressed={!g.auto}
-                  title={g.auto ? `Here because items are saved on it. It goes when the last one does. Tap to pin it here.` : `Pinned to this shelf by you. It stays even with nothing saved on it. Tap to let it go when empty.`}
-                  onClick={(e) => { e.stopPropagation(); togglePin(i); }}>
-                  <Icon name={g.auto ? 'square-dashed' : 'map-pinned'} />
-                  {g.auto ? 'While stocked' : 'Pinned'}
-                </button>
+                <div className="sec-ed-bandwrap">
+                  <button type="button" className="sec-ed-band" data-src={`section:${i}`} style={secStyle(g.top)} aria-label={`${nameOf(g.top)} section`}>
+                    <span aria-hidden="true">{iconOf(g.top)} </span>{nameOf(g.top)}
+                  </button>
+                  <button type="button" className={`sec-ed-kept${g.auto ? ' auto' : ''}`} aria-pressed={!g.auto}
+                    title={g.auto ? `Here because items are saved on it. It goes when the last one does. Tap to pin it here.` : `Pinned to this shelf by you. It stays even with nothing saved on it. Tap to let it go when empty.`}
+                    onClick={(e) => { e.stopPropagation(); togglePin(i); }}>
+                    <Icon name={g.auto ? 'square-dashed' : 'map-pinned'} />
+                    {g.auto ? 'While stocked' : 'Pinned'}
+                  </button>
+                  {(n + strays.length) > 0 && (
+                    <button type="button" className="sec-ed-badge" aria-label={`${n + strays.length} saved in ${nameOf(g.top)}`} aria-expanded={savedOpen === i}
+                      onClick={() => setSavedOpen((cur) => (cur === i ? null : i))}>{n + strays.length} saved</button>
+                  )}
+                  <button type="button" className="sec-ed-remove" aria-label={`Remove ${nameOf(g.top)} from the shelf`} title="Remove from the shelf"
+                    onClick={(e) => { e.stopPropagation(); removeSection(i); }}><Icon name="x" /></button>
+                </div>
                 {strays.length > 0 && (
                   <div className="sec-ed-chips">
                     {strays.map((p) => (
@@ -677,8 +679,10 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const hintText = hint?.text
     ?? placingHint
     ?? (picked ? `Tap the strip to put ${labelOf(picked)} there. Tap it again to cancel.` : undefined);
-  const shown = savedOpen === null ? [] : savedOpen === 'all' ? onShelf : onShelf.filter((o) => o.section === savedOpen);
-  const savedTitle = typeof savedOpen === 'number' && groups[savedOpen] ? `Saved in ${nameOf(groups[savedOpen].top)}` : 'Saved items';
+  const bySection = (a: { section?: number; product: Product }, b: { section?: number; product: Product }) =>
+    (a.section ?? 1e9) - (b.section ?? 1e9) || a.product.name.localeCompare(b.product.name);
+  const shown = savedOpen === null ? [] : savedOpen === 'all' ? [...onShelf].sort(bySection) : onShelf.filter((o) => o.section === savedOpen).sort(bySection);
+  const savedTitle = typeof savedOpen === 'number' && groups[savedOpen] ? `Saved in ${nameOf(groups[savedOpen].top)}` : savedOpen === 'all' ? 'All saved items' : 'Saved items';
   // When the last item leaves the list, the card closes with it.
   useEffect(() => { if (savedOpen !== null && !shown.length) setSavedOpen(null); }, [savedOpen, shown.length]);
   const selGroup = sel !== undefined ? groups[sel] : undefined;
@@ -689,6 +693,10 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         <button type="button" className="sec-ed-step" aria-label="Previous shelf" disabled={at <= 0} onClick={() => go(-1)}>‹</button>
         <h3 aria-live="polite">{title}{place.temp && <small> · {place.temp === 'frozen' ? 'Freezer' : 'Fridge'}</small>}</h3>
         <button type="button" className="sec-ed-step" aria-label="Next shelf" disabled={at < 0 || at >= order.length - 1} onClick={() => go(1)}>›</button>
+        <button type="button" className="sec-ed-step sec-ed-all-btn" aria-label="All saved items" title="All saved items, by section" disabled={!onShelf.length}
+          aria-expanded={savedOpen === 'all'} onClick={() => setSavedOpen((cur) => (cur === 'all' ? null : 'all'))}>
+          <Icon name="list-checks" />{onShelf.length > 0 && <b>{onShelf.length}</b>}
+        </button>
         <DoneButton onClick={onDone} />
       </div>
       <div className="sec-ed-stage">
@@ -720,14 +728,18 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
             <SheetClose onClose={() => setSavedOpen(null)} />
             <h3>{savedTitle}</h3>
             <ul className="sec-ed-saved-list">
-              {shown.map((o) => {
+              {shown.map((o, k) => {
                 const section = o.section !== undefined ? groups[o.section] : undefined;
+                const head = savedOpen === 'all' && (k === 0 || shown[k - 1].section !== o.section);
                 return (
-                  <li key={o.product.id}>
+                  <Fragment key={o.product.id}>
+                  {head && <li className="sec-head" role="presentation">{section ? nameOf(section.top) : 'No category'}</li>}
+                  <li>
                     <span className="name">{o.product.name}</span>
-                    <span className="where">{section ? nameOf(section.top) : savedOpen === 'all' ? 'No category' : `On this ${place.kind === 'shelf' ? 'shelf' : 'area'}`}</span>
+                    {savedOpen !== 'all' && <span className="where">{section ? nameOf(section.top) : `On this ${place.kind === 'shelf' ? 'shelf' : 'area'}`}</span>}
                     <button type="button" className="link" onClick={() => say(`Forgot where ${o.product.name} is.`, onForgetItem(o.product.id))}>Forget</button>
                   </li>
+                  </Fragment>
                 );
               })}
             </ul>

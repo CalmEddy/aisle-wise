@@ -14,7 +14,7 @@ import { DisplayToggles, MapViewToggle } from './components/DisplayToggles';
 import { Icon, type IconName } from './components/Icon';
 import { storeHere } from './core/stores';
 import { Catalog, normalize } from './core/catalog';
-import { settleShelves } from './core/shelf';
+import { homeItems, settleShelves } from './core/shelf';
 import { reloadForUpdate } from './sync/version';
 import { categoryLook, defaultCategories, defaultProducts } from './core/categories';
 import { hasOldCategories, migrateCategories } from './core/recategorize';
@@ -267,13 +267,15 @@ export default function App() {
   const catalog = useMemo(() => new Catalog(products, categories), [products, categories]);
 
   // Shelves keep their items when sections change: sections made by putting an item there go when the last item does, items
-  // go to the section for their kind, and a shelf with no sections takes its items' kinds (see core/shelf.ts).
+  // go to the section for their kind, and a shelf with no sections takes its items' kinds (see core/shelf.ts). Items on a list
+  // that have no place yet go on the section for their kind.
   useEffect(() => {
     let nextProducts: readonly Product[] = products;
+    const onLists = new Set(allItems.filter((i) => !i.done).map((i) => productFor(i, catalog)?.id).filter(Boolean) as string[]);
     const nextLayouts = layouts.map((l) => {
       const r = settleShelves(l, nextProducts, catalog.parentFn);
-      nextProducts = r.products;
-      return r.layout;
+      nextProducts = homeItems(r.layout, r.products, onLists, catalog.parentFn);
+      return r.layout === l ? l : keepEdits(l, r.layout);
     });
     const layoutsChanged = nextLayouts.some((l, i) => l !== layouts[i]);
     const moved = nextProducts !== products;
@@ -281,7 +283,7 @@ export default function App() {
     if (layoutsChanged) setLayouts(() => nextLayouts);
     if (moved) setProducts(() => nextProducts as Product[]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layouts, products, catalog]);
+  }, [layouts, products, catalog, allItems]);
   /** A new master-list item for something typed, with its likeliest category ("Cheerios" → Cereal). */
   const newProduct = (name: string, within: Catalog = catalog): Product => {
     const guess = guessCategory(name, within);

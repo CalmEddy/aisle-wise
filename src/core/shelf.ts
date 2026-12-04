@@ -26,8 +26,8 @@ const alongOf = (place: Place, key: string): number | undefined => {
 const spotAt = (place: Place, t: number): string =>
   exactKey(place.id, place.kind === 'shelf' || runsAlongX(place) ? { u: t, v: 0.5 } : { u: 0.5, v: t });
 
-/** Whether the app settles this place: shelves and areas set by hand (not ones the map builds from answers, nor tables and stands). */
-const settles = (place: Place): boolean => !place.id.startsWith('g-') && !isDisplay(place);
+/** Whether the app settles this place: shelves and areas (not tables and stands, which hold a few things this week). */
+const settles = (place: Place): boolean => !isDisplay(place);
 
 /** Sections where the items saved on a place sit now, and what to do about it. */
 export interface Settle {
@@ -88,6 +88,11 @@ export function settlePlace(place: Place, groups: readonly Group[], products: re
       if (!g) { g = { top, ids: [top], all: true, auto: true }; made.push(g); }
       s.target = g;
     }
+    for (const p of loose) {
+      const cat = p.categoryId;
+      const top = cat ? parent(cat) ?? cat : undefined;
+      if (top && !made.some((x) => x.top === top)) made.push({ top, ids: [top], all: true, auto: true });
+    }
     left = made;
     // Items with no kind go on the first section; with no sections at all they stay as they are (the shelf lists them as "No category").
     for (const s of spotted) if (!s.target && left.length) s.target = left[0];
@@ -133,4 +138,36 @@ export function settleShelves(layout: StoreLayout, products: readonly Product[],
       ? products.map((p) => (spots.has(p.id) ? { ...p, locations: { ...p.locations, [layout.id]: spots.get(p.id)! } } : p))
       : products,
   };
+}
+
+/**
+ * Items on a list with no place in this store yet go on the section for their kind, once, when a shelf has one (Wine goes
+ * on the Beer & Wine section; Fresh Herbs go on Produce). Only shelves set by hand count (a map built from answers, or a shelf marked a guess, still
+ * guesses), and an item the shopper took off a shelf (`homed`) is not put back. Where a kind has sections on several shelves
+ * it goes on the one that already holds the most of it, else the first.
+ */
+export function homeItems(layout: StoreLayout, products: readonly Product[], ids: ReadonlySet<string>, parent: ParentFn): readonly Product[] {
+  const locked = new Set(layout.gen?.locked ?? []);
+  const homes = layout.places
+    .filter((p) => settles(p) && !p.guess && (!p.id.startsWith('g-') || locked.has(p.id)))
+    .map((place) => ({ place, groups: groupStack(place.categories, parent, place.auto) }))
+    .filter((h) => h.groups.length);
+  if (!homes.length) return products;
+  const held = (placeId: string, top: string) => products.filter((p) => {
+    const key = p.locations?.[layout.id];
+    return key && placeIdOf(key) === placeId && p.categoryId && (parent(p.categoryId) ?? p.categoryId) === top;
+  }).length;
+  let changed = false;
+  const next = products.map((p) => {
+    const cat = p.categoryId;
+    if (!cat || !ids.has(p.id) || p.locations?.[layout.id] || p.clues?.[layout.id] || p.notAt?.includes(layout.id) || p.homed?.includes(layout.id)) return p;
+    const top = parent(cat) ?? cat;
+    const options = homes.filter((h) => h.groups.some((g) => g.top === top));
+    if (!options.length) return p;
+    const best = options.reduce((a, b) => (held(b.place.id, top) > held(a.place.id, top) ? b : a));
+    const index = best.groups.findIndex((g) => g.top === top);
+    changed = true;
+    return { ...p, locations: { ...p.locations, [layout.id]: spotAt(best.place, groupMiddle(best.groups, index)) }, homed: [...(p.homed ?? []), layout.id] };
+  });
+  return changed ? next : products;
 }

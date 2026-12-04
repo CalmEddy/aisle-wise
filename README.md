@@ -551,3 +551,7 @@ mark switches a section between them (`Place.auto`).
 - A section is for a top category (Dairy & Eggs): a Milk is in place there and gets no chip. Only items shelved on a section of
   another kind show under it (dashed), tagged with what they are.
 - The rules live in `src/core/shelf.ts` (`settleShelves`, run by `App.tsx` whenever stores or items change).
+- Items on a list with no place in a store go on the section for their kind once, when a shelf set by hand has one (Wine on Beer &
+  Wine, Fresh Herbs on Produce; `homeItems`). An item taken off a shelf is not put back (`Product.homed`). Shelves the map only
+  guesses (`guess`) or built and nobody changed still guess (≈). The "Drop these items on the map" list is what is still unplaced.
+- The section editor's header button lists every saved item by section in the same card as a section's own list.

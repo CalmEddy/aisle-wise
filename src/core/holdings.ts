@@ -132,6 +132,7 @@ export function withHoldings(layout: StoreLayout, products: readonly Product[], 
   const exactHeld = exactHoldings(layout, products);
   const along = foundAlong(layout, products);
   const nameOf = (id: string) => names?.get(id) ?? TAXONOMY_NAMES.get(id);
+  const locked = new Set(layout.gen?.locked ?? []);
   return {
     ...layout,
     places: layout.places.map((place) => {
@@ -144,10 +145,10 @@ export function withHoldings(layout: StoreLayout, products: readonly Product[], 
       const others = Object.entries(counts).filter(([k]) => !hides.has(k) && !own.includes(k)).sort((a, b) => b[1] - a[1]);
       for (const [k, n] of others) holds[k] = n;
       // On a place stocked by hand, things saved at a spot that its sections don't cover are shelved out of place: they
-      // count for where their kind is found, but don't make a section (the editor shows them as chips; "Keep" makes one).
-      // Places the map built from answers keep learning sections from items.
+      // count for where their kind is found, but don't make a section (the editor shows them under the section; shelves with
+      // none take their items' kinds as sections: see shelf.ts). A part the map built that nobody has changed keeps learning.
       const exact = exactHeld.get(place.id) ?? {};
-      const byHand = !place.id.startsWith('g-') && own.length > 0;
+      const byHand = own.length > 0 && (!place.id.startsWith('g-') || locked.has(place.id));
       const learned = others.filter(([k, n]) => !(byHand && (exact[k] ?? 0) >= n));
       const { order: categories, sections } = sectionsOf(own, learned.map(([k]) => k), along.get(place.id));
       // The main category: the one with the most weight (as a category: "International", not "Asian").

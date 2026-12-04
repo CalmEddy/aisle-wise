@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exactKey } from './geometry';
 import { parentOf } from './taxonomy';
-import { settleShelves } from './shelf';
+import { homeItems, settleShelves } from './shelf';
 import { groupMiddle, groupStack, sectionAt } from './sections';
 import type { Place, Product, StoreLayout } from './types';
 
@@ -85,9 +85,17 @@ describe('settling a shelf', () => {
     expect(r.products).toBe(ps);
   });
 
-  it('leaves shelves the map built from answers, and tables, alone', () => {
-    const built = store(shelf(['dairy_eggs'], { id: 'g-1', auto: ['dairy_eggs'] }));
-    expect(settle(built, []).layout).toBe(built);
+  it('settles shelves the map built too: wine goes to Beer & Wine, and a wall with items takes their kinds', () => {
+    const l = store(shelf(['beer_wine', 'dairy_eggs'], { id: 'g-shelf-6-R' }));
+    const wine = item('Wine', 'alcohol_wine', spot(0.75, 'g-shelf-6-R'));
+    const r = settle(l, [wine]);
+    expect((r.products as Product[])[0].locations!.s).toBe(spot(0.25, 'g-shelf-6-R'));
+    const wall = store(shelf([], { id: 'g-wall-x', label: 'Wall shelves' }));
+    const w = settle(wall, [item('Apples', 'produce_fruits', spot(0.3, 'g-wall-x')), item('Bread', 'bakery_bread', spot(0.6, 'g-wall-x'))]);
+    expect(w.layout.places[0].categories).toEqual(['produce', 'bakery_bread']);
+  });
+
+  it('leaves tables alone', () => {
     const table = store(shelf(['dairy_eggs'], { label: 'Table', auto: ['dairy_eggs'] }));
     expect(settle(table, []).layout).toBe(table);
   });
@@ -99,5 +107,31 @@ describe('settling a shelf', () => {
     const twice = settle(once.layout, once.products as Product[]);
     expect(twice.layout).toBe(once.layout);
     expect(twice.products).toBe(once.products);
+  });
+});
+
+describe('items with no place go on the section for their kind', () => {
+  const ids = new Set(['herbs', 'wine', 'soap']);
+  const bare = (id: string, categoryId: string): Product => ({ id, name: id, categoryId });
+  it('puts Fresh Herbs on Produce and Wine on Beer & Wine, once', () => {
+    const l = store(shelf(['produce', 'beer_wine']));
+    const r = homeItems(l, [bare('herbs', 'produce_fresh_herbs'), bare('wine', 'alcohol_wine'), bare('soap', 'household_cleaning')], ids, parentOf) as Product[];
+    expect(r[0].locations!.s).toBe(spot(0.25));
+    expect(r[1].locations!.s).toBe(spot(0.75));
+    expect(r[2].locations).toBeUndefined();
+    expect(r[0].homed).toEqual(['s']);
+    // Taken off again: not put back.
+    const { s: _, ...rest } = r[0].locations!;
+    expect((homeItems(l, [{ ...r[0], locations: rest }], ids, parentOf) as Product[])[0].locations).toEqual({});
+  });
+  it('leaves items that are placed, answered, or not on a list; and unlocked generated shelves', () => {
+    const l = store(shelf(['produce']));
+    const placed = { ...bare('herbs', 'produce_fresh_herbs'), locations: { s: 'a' } };
+    expect(homeItems(l, [placed], ids, parentOf)[0]).toBe(placed);
+    const off = bare('other', 'produce_fresh_herbs');
+    expect(homeItems(l, [off], ids, parentOf)[0]).toBe(off);
+    const built = store(shelf(['produce'], { id: 'g-shelf-1-L' }));
+    const h = bare('herbs', 'produce_fresh_herbs');
+    expect(homeItems(built, [h], ids, parentOf)[0]).toBe(h);
   });
 });
