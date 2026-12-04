@@ -297,21 +297,22 @@ test('a shelf holds the category of what’s saved on it: named for it, and more
   await addItems(page, 'Penne pasta');
   await expect(row(page, 'Penne pasta')).toContainText('Shelf 1');
   await expect(page.locator('svg text', { hasText: 'Shelf 1 - Pasta, Rice & Grains' }).first()).toBeAttached();
-  expect((await saved<any[]>(page, 'layouts'))[0].places[0].categories).toEqual([]);
+  // A shelf with items but no sections takes their kind as a section, there while items are.
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0]).toMatchObject({ categories: ['pasta_rice_grains'], auto: ['pasta_rice_grains'] });
   await enterBuildMode(page);
   await tapMap(page, 5, 5);
   await pickTool(page, 'Sections');
-  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Tools' }).click();
   const panel = page.locator('.sec-ed');
-  await expect(panel.getByLabel(/Shelf label/)).toHaveValue('Shelf 1');
-  await expect(panel.locator('.holds-list')).toContainText('Pasta');
-  await panel.getByRole('button', { name: /^Make .* a section/ }).click();
-  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0].categories).toEqual(['pasta_dry']);
-  await expect(panel.locator('.holds-list')).toHaveCount(0);
-  // Taking it off: the × on its chip.
-  await panel.getByRole('button', { name: /^Take Pasta .* off / }).click();
-  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0]).toMatchObject({ categories: [], hides: ['pasta_dry'] });
-  await expect(panel.locator('.holds-list')).toHaveCount(0);
+  await expect(panel.locator('.sec-ed-band')).toHaveText([/Pasta/]);
+  await expect(panel.locator('.sec-ed-kept')).toContainText('While stocked');
+  await expect(panel.locator('.sec-ed-badge')).toHaveText('1 saved');
+  // Pin it by hand: it stays whatever is on the shelf.
+  await panel.locator('.sec-ed-kept').click();
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0].auto).toBeUndefined();
+  // Removing a section never takes its items off the shelf: the shelf takes their kind again.
+  await panel.getByRole('button', { name: /^Remove Pasta.* from the shelf/ }).click();
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0]).toMatchObject({ categories: ['pasta_rice_grains'], auto: ['pasta_rice_grains'] });
+  expect((await saved<any[]>(page, 'products')).find((p) => p.id === 'pasta').locations.s1).toMatch(/^sh1@/);
 });
 
 test('answered "Aisle 1" in a store drawn by hand: the shelf there holds the item’s kind, and more of it go there', async ({ page }) => {
@@ -365,7 +366,7 @@ test('tap a shelf on the map to place an item on a section', async ({ page }) =>
   expect(batteries.locations?.s1).toMatch(/^hw@/);
   expect(batteries.categoryId).toBeTruthy();
   await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw').categories)
-    .toEqual([batteries.categoryId]);
+    .toEqual(['household_cleaning']);
   // A second kind on the same area becomes its own section.
   await addItems(page, 'Milk');
   await tick(page, 'Milk');
@@ -377,7 +378,8 @@ test('tap a shelf on the map to place an item on a section', async ({ page }) =>
   await expect(again).toHaveCount(0);
   const milk = (await saved<{ name: string; categoryId?: string }[]>(page, 'products')).find((p) => p.name === 'Milk')!;
   await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw').categories)
-    .toEqual(expect.arrayContaining([batteries.categoryId, milk.categoryId]));
+    .toEqual(['dairy_eggs', 'household_cleaning']);
+  expect(milk.categoryId).toBeTruthy();
   ok();
 });
 

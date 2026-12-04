@@ -519,6 +519,9 @@ Use the same word for the same thing everywhere (screens, toasts, labels):
 
 - **Closing:** every window closes the same three ways: the ✕ in its corner, a tap outside it (sheets), or **Escape**.
   Escape closes one layer at a time (`src/components/Dismiss.tsx`). Nothing waits for an answer: closing a question is "not now".
+- **Done vs ✕:** an *editing mode* (Edit map, the section editor, Stock shelves, resizing, renumbering, Fix part) has a green-tinted
+  bar with **Done** (a ✓ button, always top right): changes are saved as you go and Done just leaves the mode. A *window* that only
+  shows or asks something (help, an item's options, the saved-items card) has only a ✕. `DoneButton` is the one Done.
 - **Undo:** a change that can be undone shows a small notice with **Undo**. It lets taps through to the app underneath (only its
   own buttons catch a tap) and goes away by itself after a few seconds; questions stay until answered or closed.
 
@@ -534,3 +537,17 @@ over and the drag dies. Three layers keep that from happening (`src/touchGuard.t
   follow the pointer on the window call `lockScrollWhilePointerDown`. The lock can't outlive the touch.
 - **Holding a list row** (about half a second) lifts it to drop on the map; the row's name works for this
   too, and a short tap on it still renames.
+
+## What stays on a shelf (sections and saved items)
+
+A shelf's sections are one of two kinds, marked in the section editor: **Pinned** (set on the shelf by you: it stays whatever is
+saved there) and **While stocked** (made by putting an item on the shelf: it goes when the last item of its kind does). Tapping the
+mark switches a section between them (`Place.auto`).
+
+- Removing a section never removes its saved items. They go to the section on the same shelf for their kind, else the section
+  beside it, else (a shelf left with no sections) the shelf takes their categories as sections that last while they do. Items
+  with no category list under a "No category" section.
+- Items sort themselves into the right section **on their own shelf only**; nothing moves between shelves automatically.
+- A section is for a top category (Dairy & Eggs): a Milk is in place there and gets no chip. Only items shelved on a section of
+  another kind show under it (dashed), tagged with what they are.
+- The rules live in `src/core/shelf.ts` (`settleShelves`, run by `App.tsx` whenever stores or items change).

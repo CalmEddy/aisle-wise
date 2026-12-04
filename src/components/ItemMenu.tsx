@@ -137,10 +137,6 @@ export function ItemMenu({ item, where, storeName, categoryId, categories, looks
           </div>
         )}
         <button className="pick danger" onClick={onRemove}><Icon name="trash-2" />Remove from list</button>
-        <div className="sheet-actions">
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>Done</button>
-        </div>
       </div>
     </div>
   );

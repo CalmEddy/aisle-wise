@@ -1,3 +1,4 @@
+import { DoneButton } from './DoneButton';
 import { useState, type ReactNode } from 'react';
 import type { Place } from '../core/types';
 import { Icon } from './Icon';
@@ -33,9 +34,9 @@ export function FixPartCard({ place, assumed, onRotate, onMove, onDelete, onClos
   );
   return (
     <section className="card fix-part" aria-label={`Fix ${name}`}>
-      <div className="fix-head">
+      <div className="fix-head mode-bar">
         <h3>Fix “{name}”</h3>
-        <button type="button" className="btn" onClick={onClose}>Done</button>
+        <DoneButton onClick={onClose} />
       </div>
       {assumed && <p className="muted small">The map only guessed this part. Anything you change here counts as your answer.</p>}
       <div className="fix-tiles">

@@ -49,16 +49,18 @@ async function openEditor(page: Page) {
   await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Categories' }).click();
 }
 
-test('section editor: the aisle side as sections; Left/Right toggle; categories dragged between sections', async ({ page }) => {
+test('section editor: the aisle side as sections; ‹ › steps between sides; categories dragged between sections', async ({ page }) => {
   const ok = noPageErrors(page);
   await openEditor(page);
   await expect(page.locator('.sec-ed h3')).toContainText('Aisle 1 – Left side');
   await expect(page.locator('.sec-ed-band')).toHaveText([/Produce/, /Meat & Seafood/]);
-  await expect(page.locator('.sec-ed-chip')).toHaveText(['Pork']);
-  await page.getByRole('button', { name: 'Right side' }).click();
+  // No chips for what a section lists: only items shelved out of place show under a section.
+  await expect(page.locator('.sec-ed-chip')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Right side' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Next shelf' }).click();
   await expect(page.locator('.sec-ed h3')).toContainText('Right side');
   await expect(page.locator('.sec-ed-band')).toHaveText([/Canned/]);
-  await page.getByRole('button', { name: 'Left side' }).click();
+  await page.getByRole('button', { name: 'Previous shelf' }).click();
 
   // Dairy between Produce and Meat: a new section.
   await dragTo(page, '[data-src="cat:dairy_eggs"]', centre('[data-gap="1"]', 0.5));
@@ -68,11 +70,12 @@ test('section editor: the aisle side as sections; Left/Right toggle; categories 
   // A subcategory dropped on its own section becomes a chip.
   await page.locator('.sec-ed-more[aria-label*="Meat"]').click();
   await dragTo(page, '[data-src="sub:meat_beef"]', centre('[data-sec="2"] .sec-ed-band'));
-  await expect(page.locator('[data-sec="2"] .sec-ed-chip')).toHaveText(['Pork', 'Beef']);
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0].categories).toEqual(['produce', 'dairy_eggs', 'meat_pork', 'meat_beef']);
+  await expect(page.locator('.sec-ed-chip')).toHaveCount(0);
 
   // Undo puts it back.
   await page.locator('.sec-ed-toast').getByRole('button', { name: 'Undo' }).click();
-  await expect(page.locator('[data-sec="2"] .sec-ed-chip')).toHaveText(['Pork']);
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places[0].categories).toEqual(['produce', 'dairy_eggs', 'meat_pork']);
   ok();
 });
 
@@ -103,7 +106,7 @@ test('section editor: list items go on any section, make a section when dropped 
   await page.locator('.sec-ed-badge').first().click();
   const savedList = page.getByRole('dialog', { name: /^Saved in / });
   await expect(savedList).toContainText(/Whole milk|Pork chops/);
-  await savedList.getByRole('button', { name: 'Close' }).click();
+  await savedList.getByRole('button', { name: 'Close window' }).click();
   await expect(savedList).toHaveCount(0);
   ok();
 });
@@ -113,8 +116,16 @@ test('section editor: an item dropped in a gap starts a section of its kind', as
   await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'List' }).click();
   await dragTo(page, '[data-src="item:i1"]', centre('[data-gap="2"]'));
   await expect(page.locator('.sec-ed-band')).toHaveText([/Produce/, /Meat/, /Dairy/]);
-  await expect(page.locator('[data-sec="2"] .sec-ed-chip')).toHaveText(['Milk']);
-  expect((await saved<any[]>(page, 'layouts'))[0].places[0].categories).toEqual(['produce', 'meat_pork', 'dairy_milk']);
+  // A section made by an item is the whole category, and only there while items are saved on it.
+  await expect(page.locator('[data-sec="2"] .sec-ed-chip')).toHaveCount(0);
+  await expect(page.locator('[data-sec="2"] .sec-ed-kept')).toContainText('While stocked');
+  await expect(page.locator('[data-sec="0"] .sec-ed-kept')).toContainText('Pinned');
+  const place = (await saved<any[]>(page, 'layouts'))[0].places[0];
+  expect(place.categories).toEqual(['produce', 'meat_pork', 'dairy_eggs']);
+  expect(place.auto).toEqual(['dairy_eggs']);
+  // Pin it: it no longer depends on the item.
+  await page.locator('[data-sec="2"] .sec-ed-kept').click();
+  await expect(page.locator('[data-sec="2"] .sec-ed-kept')).toContainText('Pinned');
 });
 
 test('section editor list: search stays at the top; items whose kind is on this shelf are outlined and last', async ({ page }) => {
@@ -209,4 +220,65 @@ test('section editor list: ticking an item arms it for dragging', async ({ page 
   await expect(box).not.toBeChecked();
   await box.check();
   await expect(page.locator('[data-src="item:i1"]')).toHaveClass(/picked/);
+});
+
+test('section editor: an item shelved out of place moves to the section for its kind once there is one, and removing a section keeps its items', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await openEditor(page);
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'List' }).click();
+  // Milk dropped on Produce: a chip of its own, there is no Dairy section yet.
+  await dragTo(page, '[data-src="item:i1"]', centre('[data-sec="0"] .sec-ed-band'));
+  await expect(page.locator('[data-sec="0"] .sec-ed-chip.stray')).toContainText('Whole milk');
+
+  // A Dairy section is added: the milk goes into it by itself, and is no longer a chip.
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'Categories' }).click();
+  await dragTo(page, '[data-src="cat:dairy_eggs"]', centre('[data-gap="1"]', 0.5));
+  await expect(page.locator('.sec-ed-band')).toHaveText([/Produce/, /Dairy/, /Meat/]);
+  await expect(page.locator('.sec-ed-chip')).toHaveCount(0);
+  await expect(page.locator('[data-sec="1"] .sec-ed-badge')).toHaveText('1 saved');
+  await expect(page.locator('[data-sec="0"] .sec-ed-badge')).toHaveCount(0);
+
+  // Taking Dairy off the shelf does not take the milk off: it goes to the section beside it.
+  await page.getByRole('button', { name: /^Remove Dairy.* from the shelf/ }).click();
+  await expect(page.locator('.sec-ed-band')).toHaveText([/Produce/, /Meat/]);
+  await expect(page.locator('.sec-ed-chip.stray')).toContainText('Whole milk');
+  const milk = (await saved<any[]>(page, 'products')).find((p) => p.id === 'p1');
+  expect(milk.locations.s1).toMatch(/^L@/);
+  ok();
+});
+
+test('section editor: a section made by items goes when its last item goes; the saved list opens on top of the tray', async ({ page }) => {
+  const ok = noPageErrors(page);
+  await openEditor(page);
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'List' }).click();
+  await dragTo(page, '[data-src="item:i1"]', centre('[data-gap="2"]'));
+  await expect(page.locator('.sec-ed-band')).toHaveText([/Produce/, /Meat/, /Dairy/]);
+
+  // The saved list is a card over everything, the tray included.
+  await page.locator('[data-sec="2"] .sec-ed-badge').click();
+  const card = page.getByRole('dialog', { name: 'Saved in Dairy & Eggs' });
+  await expect(card).toContainText('Whole milk');
+  const b = (await card.boundingBox())!;
+  const top = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[role="dialog"]'), { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  expect(top).toBe(true);
+  await card.getByRole('button', { name: 'Forget' }).click();
+  // Its last item is gone, so is the section.
+  await expect(page.locator('.sec-ed-band')).toHaveText([/Produce/, /Meat/]);
+  const place = (await saved<any[]>(page, 'layouts'))[0].places[0];
+  expect(place.categories).toEqual(['produce', 'meat_pork']);
+  expect(place.auto).toBeUndefined();
+  ok();
+});
+
+test('Done sits top right on every editing mode, and a window closes with ✕', async ({ page }) => {
+  await openEditor(page);
+  const vw = page.viewportSize()!.width;
+  const edge = async (loc: ReturnType<Page['locator']>) => { const r = (await loc.boundingBox())!; return r.x + r.width; };
+  const sec = page.locator('.sec-ed').getByRole('button', { name: 'Done' });
+  expect(await edge(sec)).toBeGreaterThan(vw - 24);
+  expect((await sec.boundingBox())!.y).toBeLessThan(90);
+  await sec.click();
+  const build = page.locator('.build-top').getByRole('button', { name: 'Done' });
+  expect(await edge(build)).toBeGreaterThan(vw - 24);
+  expect((await build.boundingBox())!.y).toBeLessThan(90);
 });

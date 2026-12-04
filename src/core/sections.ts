@@ -1,6 +1,6 @@
 import { exactKey, runsAlongX } from './geometry';
 import { patchFor, type StockPatch } from './stock';
-import { stocks, type ParentFn } from './taxonomy';
+import type { ParentFn } from './taxonomy';
 import type { Place, StoreLayout } from './types';
 
 /**
@@ -18,13 +18,22 @@ export interface Group {
   ids: string[];
   /** The whole category is stocked (the stack has the category itself), so there are no chips. */
   all: boolean;
+  /** Here only while items are saved on it (put there by an item); not pinned to the shelf by hand. */
+  auto?: boolean;
 }
+
+/** Whether an item of `categoryId` belongs in a section: its category (or its parent) is what the section is named for. */
+export const fits = (g: Pick<Group, 'top'>, categoryId: string | undefined, parent: ParentFn): boolean =>
+  !!categoryId && (parent(categoryId) ?? categoryId) === g.top;
+
+/** The tops of the sections that are there only while they hold items. */
+export const autoOf = (groups: readonly Group[]): string[] => groups.filter((g) => g.auto).map((g) => g.top);
 
 /** The chips under a section: the subcategories listed (none when it stocks the whole category). */
 export const chipsOf = (g: Group): string[] => (g.all ? [] : g.ids.filter((id) => id !== g.top));
 
 /** Groups a stack into sections: consecutive entries of the same top category go together. */
-export function groupStack(stack: readonly string[], parent: ParentFn): Group[] {
+export function groupStack(stack: readonly string[], parent: ParentFn, auto: readonly string[] = []): Group[] {
   const out: Group[] = [];
   for (const id of stack) {
     const top = parent(id) ?? id;
@@ -32,7 +41,7 @@ export function groupStack(stack: readonly string[], parent: ParentFn): Group[] 
     if (last && last.top === top) {
       if (!last.ids.includes(id)) last.ids.push(id);
       if (id === top) last.all = true;
-    } else out.push({ top, ids: [id], all: id === top });
+    } else out.push({ top, ids: [id], all: id === top, ...(auto.includes(top) && { auto: true }) });
   }
   return out;
 }
@@ -55,7 +64,7 @@ export type Target =
 /** What dropping would do. `groups` is the result; `saveOn` the section an item is saved on, in the result. */
 export type Plan =
   | { ok: false; text: string }
-  | { ok: true; op: 'insert' | 'chip' | 'move' | 'save' | 'insertSave'; text: string; groups: Group[]; /** Where to draw the marker: a gap, or a section. */ gap?: number; section?: number; saveOn?: number };
+  | { ok: true; op: 'insert' | 'chip' | 'move' | 'save' | 'insertSave' | 'pin'; text: string; groups: Group[]; /** Where to draw the marker: a gap, or a section. */ gap?: number; section?: number; saveOn?: number };
 
 const clone = (gs: readonly Group[]): Group[] => gs.map((g) => ({ ...g, ids: [...g.ids] }));
 
@@ -105,12 +114,16 @@ export function planDrop(
     const label = itemName ?? 'It';
     const at = gapOf(t);
     if (at === undefined && t.type === 'sec') {
-      // On a section: saved there, whatever it is.
+      // On a section: saved there. An item the shelf has a section for goes to that one instead.
       const g = gs[t.index];
-      const fits = !!kind && stocks(g.ids, kind, parent);
+      const home = kind ? gs.findIndex((x) => fits(x, kind, parent)) : -1;
+      if (home >= 0 && home !== t.index) {
+        return { ok: true, op: 'save', groups: gs, section: home, saveOn: home, text: `Save ${label} on ${names(gs[home].top)}, where its kind goes. Not in the cart.` };
+      }
+      const isFit = home >= 0;
       return {
         ok: true, op: 'save', groups: gs, section: t.index, saveOn: t.index,
-        text: fits
+        text: isFit
           ? `Save ${label} on ${names(g.top)}. It stays on your list, not in the cart.`
           : `${label}${kind ? ` is ${names(kind)}` : ''} but is shelved here. It will show as its own chip in ${names(g.top)}. Not in the cart.`,
       };
@@ -118,14 +131,13 @@ export function planDrop(
     if (!top || !kind) return { ok: false, text: `${label} has no kind yet, so it can only go on a section.` };
     const gapAt = at ?? 0;
     // Next to a section of the same kind: saved on it.
-    const near = [gapAt - 1, gapAt].find((i) => gs[i]?.top === top);
-    if (near !== undefined) {
-      const g = gs[near];
-      if (!g.all && kind !== top && !g.ids.includes(kind)) g.ids.push(kind);
-      return { ok: true, op: 'save', groups: gs, section: near, saveOn: near, text: `Save ${label} on the ${names(top)} section beside it. Not in the cart.` };
+    const near = gs.findIndex((x) => x.top === top);
+    if (near >= 0) {
+      return { ok: true, op: 'save', groups: gs, section: near, saveOn: near, text: `Save ${label} on the ${names(top)} section. Not in the cart.` };
     }
     const place = where(gapAt);
-    gs.splice(gapAt, 0, { top, ids: [kind], all: kind === top });
+    // A section made by an item is the whole category, and stays only while items are on it.
+    gs.splice(gapAt, 0, { top, ids: [top], all: true, auto: true });
     return { ok: true, op: 'insertSave', groups: gs, gap: gapAt, saveOn: gapAt, text: `New section ${names(top)}${place}, with ${label} saved on it. Not in the cart.` };
   }
 
@@ -140,7 +152,8 @@ export function planDrop(
   if (gapAt === undefined && t.type === 'sec') {
     const g = gs[t.index];
     if (g.top === top) {
-      if (!isSub) return { ok: false, text: `${names(top)} is already here. Drop a subcategory to add it.` };
+      if (g.auto) { g.auto = false; return { ok: true, op: 'pin', groups: gs, section: t.index, text: `Pin ${names(top)} to this shelf, so it stays even when empty.` }; }
+      if (!isSub) return { ok: false, text: `${names(top)} is already here.` };
       if (g.all) return { ok: false, text: `${names(top)} already includes ${names(first)}.` };
       if (g.ids.includes(first)) return { ok: false, text: `${names(first)} is already listed under ${names(top)}.` };
       g.ids.push(first);
@@ -160,6 +173,7 @@ function planInsert(
   const near = [at - 1, at].find((i) => gs[i]?.top === top);
   if (near !== undefined) {
     const g = gs[near];
+    if (g.auto) { g.auto = false; return { ok: true, op: 'pin', groups: gs, section: near, text: `Pin ${names(top)} to this shelf, so it stays even when empty.` }; }
     if (!isSub) return { ok: false, text: `${names(top)} is already next to this spot.` };
     if (g.all) return { ok: false, text: `${names(top)} already includes ${names(ids[0])}.` };
     if (g.ids.includes(ids[0])) return { ok: false, text: `${names(ids[0])} is already listed under ${names(top)}.` };
@@ -192,7 +206,7 @@ export interface SectionPlacement {
   /** Exact spot in that section, or the place id when the item has no kind. */
   key: string;
   /** The new section, when the place did not already stock the kind. */
-  patch?: StockPatch & { own?: string[] };
+  patch?: StockPatch & { own?: string[]; auto?: string[] };
   /** The section's category, when there is one. */
   categoryId?: string;
 }
@@ -210,16 +224,16 @@ function spotAlong(place: Place, t: number): string {
  */
 export function placeInSection(place: Place, categoryId: string | undefined, parent: ParentFn): SectionPlacement {
   const stack = [...(place.own ?? place.categories)];
-  const groups = groupStack(stack, parent);
-  const match = categoryId === undefined ? -1 : groups.findIndex((g) => stocks(g.ids, categoryId, parent));
+  const groups = groupStack(stack, parent, place.auto);
+  const match = categoryId === undefined ? -1 : groups.findIndex((g) => fits(g, categoryId, parent));
   if (match >= 0) return { key: spotAlong(place, groupMiddle(groups, match)), categoryId: groups[match].top };
   if (!categoryId) return { key: place.id };
   const top = parent(categoryId) ?? categoryId;
-  const next = stack.includes(top) ? stack : [...stack, top];
-  const nextGroups = groupStack(next, parent);
-  const found = nextGroups.findIndex((g) => stocks(g.ids, categoryId, parent));
-  const index = found >= 0 ? found : nextGroups.length - 1;
-  const patch = next.join('|') === stack.join('|') ? undefined : { ...patchFor(place, next), ...(place.own && { own: next }) };
+  const next = [...stack, top];
+  const nextGroups = groupStack(next, parent, [...(place.auto ?? []), top]);
+  const index = nextGroups.findIndex((g) => g.top === top);
+  // The section is there for this item: it goes when the last item of its kind does.
+  const patch = { ...patchFor(place, next), auto: autoOf(nextGroups), ...(place.own && { own: next }) };
   return { key: spotAlong(place, groupMiddle(nextGroups, index)), patch, categoryId: nextGroups[index]?.top ?? top };
 }
 

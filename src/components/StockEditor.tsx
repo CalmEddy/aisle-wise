@@ -1,8 +1,9 @@
+import { DoneButton } from './DoneButton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { chipChoices, choiceForCategory, tempFor, type ChipChoice } from '../core/chips';
 import { exactKey, exactSpotAt, sectionShapes, footprint, runsAlongX } from '../core/geometry';
 import {
-  alongPlace, describeDrop, dropAt, moveSection, placesStocking, putOn, restockOffer, sectionIndexAt, spansOf, strandedOn, takeOff,
+  alongPlace, describeDrop, dropAt, moveSection, placesStocking, putOn, restockOffer, sectionIndexAt, spansOf, takeOff,
   type Drop, type Moved,
 } from '../core/stock';
 import { stocks, topOf, type ParentFn } from '../core/taxonomy';
@@ -190,14 +191,8 @@ export function StockEditor({ layout, products, categories, looks, parent, start
             : `${what} moved to ${to.label || 'the shelf'}.`;
       }
     }
-    // Items saved on a shelf for something no longer there go by their kind again.
-    const forget = new Set<string>();
-    for (const [id, patch] of Object.entries(patches)) {
-      const place = l.places.find((p) => p.id === id);
-      if (place) for (const p of strandedOn(l.id, place, patch.categories, products, parent)) forget.add(p.id);
-    }
-    if (forget.size) note += ` ${forget.size} item${forget.size === 1 ? '' : 's'} saved there will follow ${forget.size === 1 ? 'its' : 'their'} kind instead.`;
-    onApply(patches, note, [...forget]);
+    // Items saved on a shelf stay on it when a section goes: they move to the section for their kind or the one beside it.
+    onApply(patches, note, []);
     // A section that moved is still the one selected.
     if (source.kind === 'section' && target.kind === 'place' && target.placeId === source.placeId) {
       const i = target.drop.kind === 'replace' ? target.drop.index : target.drop.index > source.index ? target.drop.index - 1 : target.drop.index;
@@ -346,10 +341,10 @@ export function StockEditor({ layout, products, categories, looks, parent, start
 
   return (
     <section className="card stock-editor" aria-label="Stock the shelves">
-      <div className="fix-head">
+      <div className="fix-head mode-bar">
         <h3>Stock the shelves</h3>
         {tourStep === undefined && <button type="button" className="link" onClick={() => setTourStep(0)}>Tour</button>}
-        <button type="button" className="btn primary" onClick={onDone}>Done</button>
+        <DoneButton onClick={onDone} />
       </div>
       {tourStep !== undefined && (
         <StockTour step={tourStep} onStep={setTourStep} onClose={() => setTourStep(undefined)} onEditMap={onEditMap} />

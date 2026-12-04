@@ -68,7 +68,8 @@ describe('sections', () => {
     const gs = groupStack(['soup'], parent);
     const gap = ok(planDrop(gs, { kind: 'item', itemId: 'p', categoryId: 'milk' }, { type: 'gap', index: 1 }, parent, names, 'Whole milk'));
     expect(gap.op).toBe('insertSave');
-    expect(gap.groups.map((g) => [g.top, g.ids])).toEqual([['canned', ['soup']], ['dairy', ['milk']]]);
+    expect(gap.groups.map((g) => [g.top, g.ids])).toEqual([['canned', ['soup']], ['dairy', ['dairy']]]);
+    expect(gap.groups[1].auto).toBe(true);
     expect(gap.saveOn).toBe(1);
     expect(gap.text).toBe('New section Dairy after Canned, with Whole milk saved on it. Not in the cart.');
     const edge = ok(planDrop(gs, { kind: 'item', itemId: 'p', categoryId: 'milk' }, { type: 'sec', index: 0, zone: 'left', edge: true }, parent, names, 'Whole milk'));
@@ -76,11 +77,12 @@ describe('sections', () => {
     expect(edge.saveOn).toBe(0);
   });
 
-  it('an item beside a section of its own kind is saved on it, adding its chip', () => {
+  it('an item whose kind has a section is saved on that section, with no chip added', () => {
     const gs = groupStack(['chicken'], parent);
     const p = ok(planDrop(gs, { kind: 'item', itemId: 'p', categoryId: 'pork' }, { type: 'gap', index: 1 }, parent, names, 'Pork chops'));
     expect(p.op).toBe('save');
-    expect(p.groups[0].ids).toEqual(['chicken', 'pork']);
+    expect(p.groups[0].ids).toEqual(['chicken']);
+    expect(p.saveOn).toBe(0);
   });
 
   it('finds the section at a spot along a place', () => {

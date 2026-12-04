@@ -3,11 +3,12 @@ import { exactKey, parseExactKey, runsAlongX } from '../core/geometry';
 import { placeIdOf } from '../core/holdings';
 import { tempFor } from '../core/chips';
 import {
-  chipsOf, groupMiddle, groupStack, otherSide, planDrop, sectionAt, sectionOrder, stackOf,
+  autoOf, fits, groupMiddle, groupStack, otherSide, planDrop, sectionAt, sectionOrder, stackOf,
   type Group, type Plan, type Source, type Target,
 } from '../core/sections';
-import { patchFor, strandedOn } from '../core/stock';
+import { patchFor } from '../core/stock';
 import { stocks, type ParentFn } from '../core/taxonomy';
+import { DoneButton } from './DoneButton';
 import type { Category, ListItem, Place, Product, StoreLayout } from '../core/types';
 import type { SectionLook } from '../display';
 import { CategoryPicker } from './CategoryPicker';
@@ -15,7 +16,7 @@ import { ExtendCard } from './ExtendCard';
 import type { Extension } from '../core/extend';
 import { Icon } from './Icon';
 import { StoreMap } from './StoreMap';
-import { useAutoDismiss, useDismiss } from './Dismiss';
+import { SheetClose, useAutoDismiss, useDismiss } from './Dismiss';
 import { normalize } from '../core/catalog';
 
 /** An item on the shopping list, as the editor needs it. */
@@ -29,7 +30,7 @@ export interface EditorItem {
 export interface SectionChange {
   /** Changes to the place being edited. */
   patch?: Partial<Place>;
-  /** Items saved on something no longer stocked: they go by their kind again. */
+  /** Items to take the saved spot off of. */
   forget?: string[];
   /** An item saved at a spot on the place. */
   save?: { item: ListItem; key: string };
@@ -83,7 +84,7 @@ export function SectionEditor(props: Props) {
     return (
       <section className="card sec-ed" aria-label="Sections">
         <p className="muted">That part is gone.</p>
-        <button type="button" className="btn primary" onClick={props.onDone}>Done</button>
+        <DoneButton onClick={props.onDone} />
       </section>
     );
   }
@@ -112,7 +113,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const iconOf = (id: string) => looks.get(id)?.icon ?? looks.get(parent(id) ?? id)?.icon;
 
   const stack = place.own ?? place.categories;
-  const groups = useMemo(() => groupStack(stack, parent), [stack, parent]);
+  const groups = useMemo(() => groupStack(stack, parent, place.auto), [stack, parent, place.auto]);
   const side = otherSide(layout, place.id);
   // What the shelf holds from items put there, beyond what was set by hand.
   const held = Object.entries(place.holds ?? {}).filter(([id]) => !stack.includes(id));
@@ -125,8 +126,8 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       const exact = parseExactKey(key);
       const along = exact ? (place.kind === 'shelf' || runsAlongX(place) ? exact.spot.u : exact.spot.v) : undefined;
       const section = along === undefined ? undefined : sectionAt(groups, along);
-      // Out of place: the section it is on doesn't stock its kind (or, with no spot, the place doesn't).
-      const odd = !!p.categoryId && !stocks(section === undefined ? stack : groups[section].ids, p.categoryId, parent);
+      // Out of place: its kind isn't what the section is named for (or, with no spot, the place doesn't stock it).
+      const odd = !!p.categoryId && (section === undefined ? !stocks(stack, p.categoryId, parent) : !fits(groups[section], p.categoryId, parent));
       return [{ product: p, section, odd }];
     });
   }, [products, layout.id, place, groups, stack, parent]);
@@ -168,11 +169,28 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     return exactKey(place.id, place.kind === 'area' && !runsAlongX(place) ? { u: 0.5, v: t } : { u: t, v: 0.5 });
   };
 
+  /** The change that makes `gs` the sections: the stack, and which of them are only there while items are. */
+  const stackPatch = (gs: readonly Group[], temp?: Place['temp']): Partial<Place> => {
+    const auto = autoOf(gs);
+    return { ...(patchFor(place, stackOf(gs), temp) as Partial<Place>), auto: auto.length ? auto : undefined };
+  };
+
+  /** Pins a section that is only there while items are (it stays when empty), or lets a pinned one go when it is. */
+  const togglePin = (i: number) => {
+    const g = groups[i];
+    if (!g) return;
+    const gs = groups.map((x, k) => (k === i ? { ...x, auto: !x.auto } : x));
+    say(g.auto ? `${nameOf(g.top)} is pinned to this ${place.kind === 'shelf' ? 'shelf' : 'area'}.` : `${nameOf(g.top)} will go when nothing is saved on it.`, onChange({ patch: stackPatch(gs) }));
+  };
+
   const removeSection = (i: number) => {
     const g = groups[i];
     if (!g) return;
-    const rest = stackOf(groups.filter((_, k) => k !== i));
-    say(`${nameOf(g.top)} removed from this ${place.kind === 'shelf' ? 'shelf' : 'area'}.`, onChange({ patch: patchFor(place, rest) as Partial<Place>, forget: strandedOn(layout.id, place, rest, products, parent).map((x) => x.id) }));
+    const left = groups.filter((_, k) => k !== i);
+    const kept = onShelf.filter((o) => o.section === i).length;
+    // Whatever was saved on it stays on the shelf: it goes to the section for its kind or the one beside it (see core/shelf.ts).
+    say(kept ? `${nameOf(g.top)} removed. Its ${kept} saved item${kept === 1 ? ' stays' : 's stay'} on this ${place.kind === 'shelf' ? 'shelf' : 'area'}.` : `${nameOf(g.top)} removed from this ${place.kind === 'shelf' ? 'shelf' : 'area'}.`,
+      onChange({ patch: stackPatch(left) }));
     setSel(undefined);
   };
 
@@ -188,21 +206,18 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     if (!p) return;
     if (!p.ok) { if (p.text) say(p.text); return; }
     const next = stackOf(p.groups);
-    const changed = next.join('|') !== stack.join('|');
+    const changed = next.join('|') !== stack.join('|') || autoOf(p.groups).join('|') !== autoOf(groups).join('|');
     const patch: Partial<Place> = {};
-    let forget: string[] = [];
-    if (changed) {
-      Object.assign(patch, patchFor(place, next, src.kind === 'cat' ? tempFor(src.ids) : src.kind === 'sub' ? tempFor([src.id]) : undefined));
-      forget = strandedOn(layout.id, place, next, products, parent).map((x) => x.id);
-    }
+    const forget: string[] = [];
+    if (changed) Object.assign(patch, stackPatch(p.groups, src.kind === 'cat' ? tempFor(src.ids) : src.kind === 'sub' ? tempFor([src.id]) : undefined));
     let save: SectionChange['save'];
     let note = p.text.replace(/^(New section|Move|Add|Save)/, (m) => ({ 'New section': 'Section added:', Move: 'Moved:', Add: 'Added:', Save: 'Saved:' }[m] ?? m));
     if (src.kind === 'item') {
       const it = itemOf(src);
       if (it && p.saveOn !== undefined) {
         save = { item: it.item, key: spotKey(p.groups, p.saveOn) };
-        // The editor shows items as chips, so the shelf doesn't also learn a section of its kind from this one.
-        if (it.categoryId && !next.includes(it.categoryId) && !(patch.hides ?? place.hides ?? []).includes(it.categoryId)) {
+        // An item shelved on a section of another kind shows as a chip there, so the shelf doesn't also learn a section of its kind.
+        if (it.categoryId && !stocks(next, it.categoryId, parent) && !(patch.hides ?? place.hides ?? []).includes(it.categoryId)) {
           patch.hides = [...(patch.hides ?? place.hides ?? []), it.categoryId];
         }
         const sectionName = nameOf(p.groups[p.saveOn].top);
@@ -398,15 +413,24 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     <div className={`sec-ed-strip-wrap${drag ? ' dragging' : ''}`} ref={stripRef} data-strip="" onPointerDown={press$} onClick={tapStrip}>
       <div className="sec-ed-strip">
         {gap(0)}
-        {!groups.length && <div className="sec-ed-empty">Nothing here yet. Drag a category here, or tap one below and then tap here.</div>}
+        {!groups.length && !onShelf.length && <div className="sec-ed-empty">Nothing here yet. Drag a category here, or tap one below and then tap here.</div>}
+        {!groups.length && onShelf.length > 0 && (
+          <div className="sec-ed-secwrap">
+            <div className="sec-ed-sec" data-sec-none="">
+              <div className="sec-ed-band none" style={secStyle('')} role="group" aria-label="No category section">No category</div>
+              <button type="button" className="sec-ed-badge" aria-label={`${onShelf.length} saved with no category`} aria-expanded={savedOpen === 'all'}
+                onClick={() => setSavedOpen((cur) => (cur === 'all' ? null : 'all'))}>{onShelf.length} saved</button>
+              <div className="sec-ed-chips"><span className="sec-ed-all">Saved items with no category. Drag a category here to sort them.</span></div>
+            </div>
+          </div>
+        )}
         {groups.map((g, i) => {
-          const chips = chipsOf(g);
           const strays = odd.get(i) ?? [];
           const n = counts.get(i) ?? 0;
           const lifted = drag?.src.kind === 'section' && drag.src.index === i;
           return (
             <div key={`${g.top}:${i}`} className="sec-ed-secwrap">
-              <div className={`sec-ed-sec${sel === i ? ' selected' : ''}${overSection === i ? ' drop-on' : ''}${lifted ? ' lifted' : ''}`} data-sec={i}>
+              <div className={`sec-ed-sec${g.auto ? ' auto' : ' pinned'}${sel === i ? ' selected' : ''}${overSection === i ? ' drop-on' : ''}${lifted ? ' lifted' : ''}`} data-sec={i}>
                 <button type="button" className="sec-ed-band" data-src={`section:${i}`} style={secStyle(g.top)} aria-label={`${nameOf(g.top)} section`}>
                   <span aria-hidden="true">{iconOf(g.top)} </span>{nameOf(g.top)}
                 </button>
@@ -416,27 +440,22 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
                 )}
                 <button type="button" className="sec-ed-remove" aria-label={`Remove ${nameOf(g.top)} from the shelf`} title="Remove from the shelf"
                   onClick={(e) => { e.stopPropagation(); removeSection(i); }}><Icon name="x" /></button>
-                <div className="sec-ed-chips">
-                  {chips.map((c) => (
-                    <span key={c} className="sec-ed-chip">
-                      {nameOf(c)}
-                      <button type="button" aria-label={`Take ${nameOf(c)} off ${nameOf(g.top)}`} onClick={(e) => {
-                        e.stopPropagation();
-                        const rest = stack.filter((x) => x !== c);
-                        const snapshot = onChange({ patch: patchFor(place, rest) as Partial<Place>, forget: strandedOn(layout.id, place, rest, products, parent).map((x) => x.id) });
-                        say(`${nameOf(c)} taken off ${nameOf(g.top)}.`, snapshot);
-                      }}><Icon name="x" /></button>
-                    </span>
-                  ))}
-                  {strays.map((p) => (
-                    <span key={p.id} className="sec-ed-chip stray" style={secStyle(p.categoryId ?? '')} title={`${p.name} is ${p.categoryId ? nameOf(p.categoryId) : 'unsorted'}, shelved here`}>
-                      <i className="tag">{p.categoryId ? nameOf(parent(p.categoryId) ?? p.categoryId) : '?'}</i>
-                      {p.name}
-                      <button type="button" aria-label={`Take ${p.name} off this section`} onClick={(e) => { e.stopPropagation(); say(`${p.name} taken off.`, onForgetItem(p.id)); }}><Icon name="x" /></button>
-                    </span>
-                  ))}
-                  {!chips.length && !strays.length && <span className="sec-ed-all">covers all of {nameOf(g.top).toLowerCase()}</span>}
-                </div>
+                <button type="button" className={`sec-ed-kept${g.auto ? ' auto' : ''}`} aria-pressed={!g.auto}
+                  title={g.auto ? `Here because items are saved on it. It goes when the last one does. Tap to pin it here.` : `Pinned to this shelf by you. It stays even with nothing saved on it. Tap to let it go when empty.`}
+                  onClick={(e) => { e.stopPropagation(); togglePin(i); }}>
+                  <Icon name={g.auto ? 'square-dashed' : 'map-pinned'} />
+                  {g.auto ? 'While stocked' : 'Pinned'}
+                </button>
+                {strays.length > 0 && (
+                  <div className="sec-ed-chips">
+                    {strays.map((p) => (
+                      <span key={p.id} className="sec-ed-chip stray" style={secStyle(p.categoryId ?? '')} title={`${p.name} is ${p.categoryId ? nameOf(p.categoryId) : 'unsorted'}, shelved here`}>
+                        <i className="tag">{p.categoryId ? nameOf(parent(p.categoryId) ?? p.categoryId) : '?'}</i>
+                        {p.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               {gap(i + 1)}
             </div>
@@ -550,7 +569,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
           </div>
         );
       })}
-      <p className="muted small">Between sections: a new section. A subcategory there starts its category’s section with the subcategory listed under it. Chips describe a section; they never limit what can go in it.</p>
+      <p className="muted small">Between sections: a new section. A subcategory there starts its category’s section with the subcategory listed under it. An item can go on any section. One that doesn’t belong shows under it with its own kind. A section made by an item goes when its last item does; one you drop here stays.</p>
     </div>
   ) : tab === 'tools' ? (
     <div className="sec-ed-body" role="tabpanel" aria-label="Tools">
@@ -571,7 +590,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         <button type="button" className="btn" onClick={() => { setTab('cats'); say('Drag a category between sections, or tap one and then tap the strip.'); }}>Add a section</button>
         <button type="button" className="btn" disabled={sel === undefined} onClick={() => { if (sel !== undefined) removeSection(sel); }}>Remove section</button>
         <button type="button" className="btn danger" disabled={!groups.length} onClick={() => {
-          say('Shelf cleared.', onChange({ patch: patchFor(place, []) as Partial<Place>, forget: strandedOn(layout.id, place, [], products, parent).map((x) => x.id) }));
+          say('Sections cleared. Saved items stay on the shelf.', onChange({ patch: stackPatch([]) }));
           setSel(undefined);
         }}>Clear all</button>
         <button type="button" className="btn" disabled={!side?.other} onClick={() => side?.other && onPlace(side.other.id)}>Other side</button>
@@ -593,7 +612,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
             {held.map(([id, n]) => (
               <li key={id}>
                 <span>{iconOf(id)} {nameOf(id)} <span className="muted small">({n} item{n === 1 ? '' : 's'})</span></span>
-                <button type="button" className="btn small" aria-label={`Make ${nameOf(id)} a section`} onClick={() => say(`${nameOf(id)} is now a section.`, onChange({ patch: patchFor(place, [...stack, id]) as Partial<Place> }))}>Make a section</button>
+                <button type="button" className="btn small" aria-label={`Make ${nameOf(id)} a section`} onClick={() => say(`${nameOf(id)} is now a section.`, onChange({ patch: stackPatch([...groups, ...groupStack([id], parent)]) }))}>Make a section</button>
                 <button type="button" className="icon" aria-label={`Not here: ${nameOf(id)}`} onClick={() => say(`${nameOf(id)} won’t be learned here.`, onChange({ patch: { hides: [...(place.hides ?? []).filter((h) => h !== id), id] } }))}><Icon name="x" /></button>
               </li>
             ))}
@@ -660,53 +679,25 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     ?? (picked ? `Tap the strip to put ${labelOf(picked)} there. Tap it again to cancel.` : undefined);
   const shown = savedOpen === null ? [] : savedOpen === 'all' ? onShelf : onShelf.filter((o) => o.section === savedOpen);
   const savedTitle = typeof savedOpen === 'number' && groups[savedOpen] ? `Saved in ${nameOf(groups[savedOpen].top)}` : 'Saved items';
+  // When the last item leaves the list, the card closes with it.
+  useEffect(() => { if (savedOpen !== null && !shown.length) setSavedOpen(null); }, [savedOpen, shown.length]);
   const selGroup = sel !== undefined ? groups[sel] : undefined;
 
   return (
     <section className={`sec-ed${drag ? ' dragging' : ''}`} aria-label="Sections">
-      <div className="sec-ed-titlebar">
+      <div className="sec-ed-titlebar mode-bar">
         <button type="button" className="sec-ed-step" aria-label="Previous shelf" disabled={at <= 0} onClick={() => go(-1)}>‹</button>
         <h3 aria-live="polite">{title}{place.temp && <small> · {place.temp === 'frozen' ? 'Freezer' : 'Fridge'}</small>}</h3>
         <button type="button" className="sec-ed-step" aria-label="Next shelf" disabled={at < 0 || at >= order.length - 1} onClick={() => go(1)}>›</button>
-        <button type="button" className="btn primary sec-ed-done" onClick={onDone}>Done</button>
+        <DoneButton onClick={onDone} />
       </div>
-      {side && (
-        <div className="segmented sec-ed-side" role="group" aria-label="Side of the aisle">
-          {(['left', 'right'] as const).map((s) => (
-            <button key={s} type="button" aria-pressed={side.side === s} className={side.side === s ? 'active' : ''} disabled={side.side !== s && !side.other}
-              onClick={() => { if (side.side !== s && side.other) { setSel(undefined); onPlace(side.other.id); } }}>
-              {s === 'left' ? 'Left side' : 'Right side'}
-            </button>
-          ))}
-        </div>
-      )}
       <div className="sec-ed-stage">
         {due && onExtend && onKeep && <ExtendCard compact due={due} onExtend={() => onExtend(due)} onKeep={() => onKeep(due)} />}
         {strip}
         {hintText && <p className={`sec-ed-hint${hint ? (hint.ok ? ' live' : ' warn') : ''}`} role="status" aria-live="polite">{hintText}</p>}
-        {savedOpen !== null && shown.length > 0 && (
-          <div className="sec-ed-saved" role="dialog" aria-label={savedTitle}>
-            <div className="sec-ed-saved-head">
-              <b>{savedTitle}</b>
-              <button type="button" className="btn" onClick={() => setSavedOpen(null)}>Close</button>
-            </div>
-            <ul className="sec-ed-saved-list">
-              {shown.map((o) => {
-                const section = o.section !== undefined ? groups[o.section] : undefined;
-                return (
-                  <li key={o.product.id}>
-                    <span className="name">{o.product.name}</span>
-                    <span className="where">{section ? nameOf(section.top) : `On this ${place.kind === 'shelf' ? 'shelf' : 'area'}`}</span>
-                    <button type="button" className="link" onClick={() => say(`Forgot where ${o.product.name} is.`, onForgetItem(o.product.id))}>Forget</button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
         {selGroup && sel !== undefined && (
           <div className="sec-ed-card" role="group" aria-label="Selected section">
-            <span className="grow"><b>{nameOf(selGroup.top)}</b> · {chipsOf(selGroup).length ? `${chipsOf(selGroup).length} listed` : 'whole category'}</span>
+            <span className="grow"><b>{nameOf(selGroup.top)}</b> · {selGroup.auto ? 'while stocked' : 'pinned'}</span>
             <button type="button" className="icon" aria-label={`Move ${nameOf(selGroup.top)} earlier`} disabled={sel === 0} onClick={() => apply({ kind: 'section', index: sel }, { type: 'gap', index: sel - 1 })}><Icon name="arrow-left" /></button>
             <button type="button" className="icon" aria-label={`Move ${nameOf(selGroup.top)} later`} disabled={sel >= groups.length - 1} onClick={() => apply({ kind: 'section', index: sel }, { type: 'gap', index: sel + 2 })}><Icon name="arrow-right" /></button>
             <button type="button" className="btn danger" onClick={() => removeSection(sel)}>Remove</button>
@@ -723,6 +714,26 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         </div>
         {drawer}
       </div>
+      {savedOpen !== null && shown.length > 0 && (
+        <div className="sheet-backdrop sec-ed-saved-back" onClick={() => setSavedOpen(null)}>
+          <div className="sheet sec-ed-saved" role="dialog" aria-label={savedTitle} onClick={(e) => e.stopPropagation()}>
+            <SheetClose onClose={() => setSavedOpen(null)} />
+            <h3>{savedTitle}</h3>
+            <ul className="sec-ed-saved-list">
+              {shown.map((o) => {
+                const section = o.section !== undefined ? groups[o.section] : undefined;
+                return (
+                  <li key={o.product.id}>
+                    <span className="name">{o.product.name}</span>
+                    <span className="where">{section ? nameOf(section.top) : savedOpen === 'all' ? 'No category' : `On this ${place.kind === 'shelf' ? 'shelf' : 'area'}`}</span>
+                    <button type="button" className="link" onClick={() => say(`Forgot where ${o.product.name} is.`, onForgetItem(o.product.id))}>Forget</button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
       {toast && (
         <div className="sec-ed-toast toast-pill" role="status">
           <span>{toast.text}</span>

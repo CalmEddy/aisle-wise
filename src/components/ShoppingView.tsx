@@ -59,6 +59,7 @@ import { noShelfText, typicalWhere, whereText } from './whereText';
 import { WhereList } from './WhereList';
 import { PlacementCard } from './PlacementCard';
 import { FixPartCard } from './FixPartCard';
+import { DoneButton } from './DoneButton';
 import { productCategoryIds } from '../core/productCategories';
 import { chipChoices, placedKeys, startChips } from '../core/chips';
 import { areaSpots } from '../core/spots';
@@ -2089,7 +2090,7 @@ export function ShoppingView(props: Props) {
           setShopAisleId(null);
           say('Renumbered.', snapshot);
         }}>Apply</button>
-        <button type="button" className="btn primary" onClick={() => setRenumberMode(undefined)}>Done</button>
+        <DoneButton onClick={() => setRenumberMode(undefined)} />
       </div>
     );
   }
@@ -2621,11 +2622,11 @@ export function ShoppingView(props: Props) {
                         </div>
                       )}
                       {(shopFit || shopAction || shopAisle) && !renumberMode && (
-                        <div className="shop-fit-bar">
+                        <div className="shop-fit-bar mode-bar">
                           {shopAction === 'brush' && (
                             <button type="button" className="btn" disabled={brushSteps.length === 0} aria-label="Undo step" onClick={brushBackUp}><Icon name="undo-2" /></button>
                           )}
-                          <button type="button" className="btn primary" onClick={() => { if (shopAction) finishShopAction(); else { finishShopFit(); setShopAisleId(null); } }}>Done</button>
+                          <DoneButton onClick={() => { if (shopAction) finishShopAction(); else { finishShopFit(); setShopAisleId(null); } }} />
                         </div>
                       )}
                     </div>
@@ -2693,8 +2694,7 @@ export function ShoppingView(props: Props) {
       )}
       {building && (
         <div className="build-screen" role="region" aria-label="Edit map">
-          <div className="build-top">
-            <button className="btn primary" onClick={() => { setToolMenu(null); props.setDisplay((d) => ({ ...d, buildMode: false })); }}>Done</button>
+          <div className="build-top mode-bar">
             <span className="build-top-name">{layout.name}</span>
             <button ref={toolsBtnRef} type="button" className="build-tool-chip" aria-label="Tools" aria-haspopup="menu" aria-expanded={!!toolMenu}
               title="Hold the map or tap here to change tools"
@@ -2706,6 +2706,7 @@ export function ShoppingView(props: Props) {
               <span>{toolInfo.short}</span>
             </button>
             <button className="btn" onClick={undoLast} disabled={!undoStack.length} aria-label="Undo"><Icon name="undo-2" /> Undo</button>
+            <DoneButton onClick={() => { setToolMenu(null); props.setDisplay((d) => ({ ...d, buildMode: false })); }} />
           </div>
           <div ref={buildMapRef} className="build-map" {...zoom.handlers}
             onPointerDownCapture={(e) => { zoom.handlers.onPointerDownCapture(e); beginToolHold(e); }}
@@ -2891,7 +2892,7 @@ export function ShoppingView(props: Props) {
             <section className="map-card" role="dialog" aria-label="Map settings">
               <div className="map-card-head">
                 <h3>Map settings</h3>
-                <button type="button" className="btn primary" onClick={() => setMapCardOpen(false)}>Done</button>
+                <button type="button" className="icon" aria-label="Close map settings" title="Close" onClick={() => setMapCardOpen(false)}><Icon name="x" /></button>
               </div>
               <div className="map-card-body">
                 {checklist}
