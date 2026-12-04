@@ -2054,3 +2054,50 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 .sec-ed-all-btn { width: auto; min-width: 44px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
 .sec-ed-all-btn b { font-size: 0.8rem; }
 .sec-ed-saved-list .sec-head { display: block; padding: 10px 0 2px; border-top: 0; font-weight: 800; font-size: 0.78rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+
+/* Items tab: quick filing (Sort card, "+ Category" chips, drag to a heading), ⋯ menu, Manage screen */
+.items-view .items-sub { flex-wrap: nowrap; gap: 6px; }
+.items-view .items-sub .chips.filters { flex: 1; min-width: 0; }
+.items-hint { margin: 2px 2px 0; }
+.items-menu-wrap { position: relative; flex: none; }
+.items-menu-btn { position: relative; z-index: 31; }
+.items-menu-btn.on::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.menu-scrim { position: fixed; inset: 0; z-index: 29; }
+.items-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 15rem; max-width: 92vw;
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px #0003;
+}
+.items-menu .menu-item {
+  display: flex; align-items: center; gap: 8px; padding: 10px 4px; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left; border-top: 1px solid var(--line);
+}
+.sort-card { border-color: var(--accent); }
+.sort-head { display: flex; align-items: center; gap: 10px; }
+.sort-name { font-size: 1.4rem; font-weight: 700; margin: 10px 0 6px; overflow-wrap: anywhere; }
+.cat-grid .chips.wrap { gap: 8px; }
+.cat-grid .cat-chip-btn { padding: 10px 12px; min-height: 44px; }
+.cat-chip-btn.guess { background: color-mix(in srgb, var(--cat, var(--accent)) 22%, var(--surface)); border-color: var(--cat, var(--accent)); font-weight: 700; }
+.cat-chip-btn.new { border-style: dashed; color: var(--accent); }
+.guess-mark { font-weight: 500; font-size: 0.75rem; opacity: 0.8; }
+.cat-new { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.cat-new input { flex: 1 1 10rem; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 16px; color: var(--text); }
+.cat-new select { flex: 1 1 8rem; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 16px; color: var(--text); }
+.cat-add-line { padding: 0 0 6px 12px; }
+.chip.cat-add { font-size: 0.8rem; padding: 4px 10px; border-style: dashed; color: var(--accent); background: none; }
+.cat-pick-card { margin: 0 0 8px; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.drag-grip { display: inline-flex; align-items: center; padding: 8px 2px; color: var(--muted); touch-action: none; cursor: grab; }
+.item-entry.dragging { opacity: 0.45; }
+.card.group h3.drop-over, .sub-head.drop-over { outline: 2px solid var(--accent); background: var(--accent-soft); border-radius: 8px; }
+.card.group h3 .group-add { flex: none; color: var(--accent); }
+.sub-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0 8px; }
+.sub-add input { flex: 1 1 10rem; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 16px; color: var(--text); }
+.sub-add .sub-add-have { flex-basis: 100%; }
+.manage-screen { position: fixed; inset: 0; z-index: 45; background: var(--bg); display: flex; flex-direction: column; }
+.manage-bar { display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; }
+.manage-bar h3 { flex: 1; margin: 0; }
+.manage-body { flex: 1; overflow-y: auto; padding: 8px 12px calc(env(safe-area-inset-bottom) + 24px); }
+.paste-list { margin: 8px 0; }
+.paste-list summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 4px 0; }
+.paste-list textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: 16px; color: var(--text); }
+.paste-actions { display: flex; align-items: center; gap: 10px; }
