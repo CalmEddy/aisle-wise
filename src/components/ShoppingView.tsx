@@ -1782,7 +1782,8 @@ export function ShoppingView(props: Props) {
   function readDrop(x: number, y: number) {
     const el = document.elementFromPoint(x, y);
     const svg = el?.closest('svg.map') as SVGSVGElement | null;
-    if (!svg) return { key: (el?.closest('[data-drop]') as HTMLElement | null)?.dataset.drop, onMap: false, open: false, aisle: false };
+    // Over a list, a card or anything else that is not the map: nothing is under the finger.
+    if (!svg) return { key: undefined, onMap: false, open: false, aisle: false };
     const g = toGrid(svg, x, y);
     // The map is letterboxed in its frame: past the drawn store is not the map, whatever the frame is.
     if (g.x < 0 || g.y < 0 || g.x >= layout.width || g.y >= layout.height) return { key: undefined, onMap: false, open: false, aisle: false };
@@ -2237,7 +2238,6 @@ export function ShoppingView(props: Props) {
               trustOf={!building ? trustOf : undefined}
               subOf={(item) => withCat(nearestFirst.find((e) => e.item.id === item.id)?.stop.label, item)}
               tintOf={(item) => { const e = nearestFirst.find((x) => x.item.id === item.id); return e && sectionColor(e.stop); }}
-              dropOf={(item) => nearestFirst.find((e) => e.item.id === item.id)?.stop.key}
               firstIsNearest={!showCatHeads}
             />
           </section>

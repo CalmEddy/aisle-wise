@@ -138,7 +138,7 @@ export type HoldDrag = {
   onCancel: () => void;
 };
 
-export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, holdDrag, dragging, iconOf, pinned, subOf, badgesOf, tintOf, dropOf, firstIsNearest, big, trustOf, simple, noCheck, onNotHere, onClearWhere, clearable, headingOf, onPatch, showQty = true, showPrice = false, showLocation = true, priceOf }: {
+export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, holdDrag, dragging, iconOf, pinned, subOf, badgesOf, tintOf, firstIsNearest, big, trustOf, simple, noCheck, onNotHere, onClearWhere, clearable, headingOf, onPatch, showQty = true, showPrice = false, showLocation = true, priceOf }: {
   items: ListItem[];
   onToggle: (i: ListItem) => void;
   onRemove: (i: ListItem) => void;
@@ -161,7 +161,6 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, h
   /** Row tint (category colour). */
   tintOf?: (i: ListItem) => string | undefined;
   /** Drop target key per row. */
-  dropOf?: (i: ListItem) => string | undefined;
   firstIsNearest?: boolean;
   big?: boolean;
   /**
@@ -249,7 +248,6 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, h
           className={['row', item.done && 'checked', dragging === item.id && 'dragging', tintOf?.(item) && 'tinted',
             firstIsNearest && item === items[0] && 'nearest'].filter(Boolean).join(' ')}
           style={tintOf?.(item) ? ({ '--cat': tintOf(item) } as React.CSSProperties) : undefined}
-          data-drop={dropOf?.(item)}
         >
           {simple ? (
             <SwipeRow

@@ -83,3 +83,27 @@ test('moving a shelf with the Move tool on the Shop map drags the shelf, not the
   expect(Math.abs((await page.evaluate(() => window.scrollY)) - scrollBefore)).toBeLessThan(4);
   await expect.poll(async () => { const a = await posOf(); return a.x !== before.x || a.y !== before.y; }).toBe(true);
 });
+
+test('dragging a row over other list rows does not land on the map, and dropping there changes nothing', async ({ page }) => {
+  await fresh(page);
+  await addItems(page, 'Milk, Eggs, Bread, Apples, Rice, Beans, Pasta, Cheese');
+  const from = await centre(page, '.row:has-text("Rice") .name');
+  const over = await centre(page, '.row:has-text("Beans") .name');
+  const spotOf = async () => Object.values((await saved<any[]>(page, 'products')).find((p) => p.name === 'Rice')?.locations ?? {});
+  const before = await spotOf();
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x!, y: y! , id: 1 }] });
+  await send('touchStart', from.x, from.y);
+  await page.waitForTimeout(700);
+  await send('touchMove', from.x, from.y - 10);
+  for (let i = 1; i <= 6; i++) {
+    await send('touchMove', from.x + ((over.x - from.x) * i) / 6, from.y + ((over.y - from.y) * i) / 6);
+    await page.waitForTimeout(16);
+  }
+  // Over the list: the drop bar names the item, not a shelf or "Open floor".
+  await expect(page.locator('.drop-bar b')).toHaveText('Rice');
+  await send('touchEnd');
+  await page.waitForTimeout(300);
+  expect(await spotOf()).toEqual(before);
+});
