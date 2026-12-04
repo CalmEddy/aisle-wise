@@ -47,7 +47,6 @@ export function WhereList({
         <SheetClose onClose={onClose} />
         <div className="add-sheet-head">
           <h2>Where were these?</h2>
-          <button type="button" className="btn primary" onClick={onClose}>Done</button>
         </div>
         <p className="muted small">Tap a shelf or area to place it on a section. Tap open floor twice to make a place.</p>
         {items.length === 0 && <p className="muted">All placed. Thanks!</p>}

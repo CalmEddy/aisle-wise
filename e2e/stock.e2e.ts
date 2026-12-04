@@ -145,9 +145,10 @@ test('items saved on a shelf for what was replaced go by their kind again', asyn
   await page.mouse.move(to.x, to.y, { steps: 8 });
   await expect(page.locator('.stock-hint')).toContainText('replaces Pet Supplies');
   await page.mouse.up();
-  await expect(page.locator('.toast')).toContainText(/1 item saved there will follow its kind instead/);
+  // The item that was saved on it stays on the shelf: it was never taken off.
+  await expect(page.locator('.toast')).not.toContainText(/follow/);
   const product = (await saved<any[]>(page, 'products')).find((p) => p.id === 'p-test');
-  expect(product.locations?.[l.id]).toBeUndefined();
+  expect(product.locations?.[l.id]).toBeDefined();
 });
 
 test('Change place puts the item in a section of its kind, with Undo', async ({ page }) => {

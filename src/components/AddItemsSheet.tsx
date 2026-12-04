@@ -237,7 +237,6 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
       {!inline && (
         <div className="add-sheet-head">
           <h2>Add to “{listName}”</h2>
-          {onClose && <button className="btn primary" onClick={close}>Done</button>}
         </div>
       )}
       <div className={`add-compose${above ? ' above' : ''}`}>

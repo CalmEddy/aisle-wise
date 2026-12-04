@@ -29,6 +29,11 @@ interface PlaceBase {
   temp?: Temp;
   /** Categories taken off by hand: not counted even if items of them are put here. */
   hides?: string[];
+  /**
+   * Top categories whose section is here only because items were put on it (not pinned by hand): the section goes
+   * when its last item does. Anything in `categories` not listed here was set on the shelf directly and stays.
+   */
+  auto?: string[];
   // Worked out as the app reads the store (see holdings.ts), never saved:
   /** Category → weight here (set by hand, built from answers, or how many items of it are here). */
   holds?: Record<string, number>;

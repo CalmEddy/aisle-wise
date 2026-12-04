@@ -43,7 +43,7 @@ export async function addItems(page: Page, text: string) {
   }
   await page.getByLabel('Item to add').first().fill(text);
   await page.getByLabel('Item to add').first().press('Enter');
-  const done = page.locator('.add-sheet').getByRole('button', { name: 'Done' });
+  const done = page.locator('.add-sheet').getByRole('button', { name: 'Close window' });
   if (await done.count()) await done.click();
 }
 

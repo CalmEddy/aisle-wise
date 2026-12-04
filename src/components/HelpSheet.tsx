@@ -42,7 +42,6 @@ export function HelpSheet({ onTour, checklist, onClose }: {
           <li>Open <b>Stores</b> and tap a shelf to turn it, move it, say what’s on it, or delete it.</li>
           <li><b>Edit map</b> is for drawing a whole store by hand.</li>
         </ul>
-        <div className="sheet-actions"><span style={{ flex: 1 }} /><button className="btn primary" onClick={onClose}>Done</button></div>
       </div>
     </div>
   );
