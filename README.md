@@ -521,3 +521,16 @@ Use the same word for the same thing everywhere (screens, toasts, labels):
   Escape closes one layer at a time (`src/components/Dismiss.tsx`). Nothing waits for an answer: closing a question is "not now".
 - **Undo:** a change that can be undone shows a small notice with **Undo**. It lets taps through to the app underneath (only its
   own buttons catch a tap) and goes away by itself after a few seconds; questions stay until answered or closed.
+
+## Touch and scrolling
+
+On a phone a finger that drags something must not also scroll the page, or the browser takes the touch
+over and the drag dies. Three layers keep that from happening (`src/touchGuard.ts`, `src/styles.css`):
+
+- **While a map is being edited** (a Shop-map tool, the door step, Edit map, Stock shelves) the map has
+  `touch-action: none`, so a finger on it edits it. Scroll the page from outside the map.
+- **While anything is being dragged** (an item off the list, a shelf, a section, a chip) a scroll lock is
+  held for as long as the finger is down. Anything that captures a pointer takes it automatically; drags that
+  follow the pointer on the window call `lockScrollWhilePointerDown`. The lock can't outlive the touch.
+- **Holding a list row** (about half a second) lifts it to drop on the map; the row's name works for this
+  too, and a short tap on it still renames.

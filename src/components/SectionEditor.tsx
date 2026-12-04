@@ -674,20 +674,6 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         <h3 aria-live="polite">{title}{place.temp && <small> · {place.temp === 'frozen' ? 'Freezer' : 'Fridge'}</small>}</h3>
         <button type="button" className="sec-ed-step" aria-label="Next shelf" disabled={at < 0 || at >= order.length - 1} onClick={() => go(1)}>›</button>
       </div>
-      <div className="sec-ed-names">
-        <label className="sec-ed-name-field">
-          <span>{place.kind === 'shelf' ? 'Shelf' : 'Area'}</span>
-          <input aria-label={place.kind === 'shelf' ? 'Shelf name' : 'Area name'} value={place.baseLabel ?? place.label}
-            onChange={(e) => onChange({ patch: { label: e.target.value } })} />
-        </label>
-        {side && (
-          <label className="sec-ed-name-field">
-            <span>Aisle</span>
-            <input aria-label="Aisle name" value={side.aisle} placeholder="e.g. Aisle 5"
-              onChange={(e) => onChange({ aisle: { id: side.aisleId, label: e.target.value } })} />
-          </label>
-        )}
-      </div>
       {side && (
         <div className="segmented sec-ed-side" role="group" aria-label="Side of the aisle">
           {(['left', 'right'] as const).map((s) => (

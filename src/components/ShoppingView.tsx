@@ -2579,7 +2579,7 @@ export function ShoppingView(props: Props) {
             )}
             {setupKind !== 'direction' && setupKind !== 'departments' && (items.length > 0 || !!setupKind || !!shopFit || !!shopAisle || !!renumberMode) && (layout.places.length > 0 || !!setupKind || !!shopFit || !!shopAisle || !!renumberMode) && (
               mapOpen ? (
-                <div ref={shopMapRef} className={`map-wrap shop-map${setupKind ? ' setup-map' : ''}`}
+                <div ref={shopMapRef} className={`map-wrap shop-map${setupKind ? ' setup-map' : ''}${!building && (mapTools || shopFit || shopAction || shopAisle || renumberMode || setupKind === 'entrance') ? ' touch-edit' : ''}`}
                   onPointerDownCapture={beginToolHold}
                   onPointerMoveCapture={moveToolHold}
                   onPointerUpCapture={endToolHold}

@@ -58,6 +58,7 @@ export function SwipeRow({ children, onSwipeRight, rightLabel, leftActions, disa
         ref={topRef}
         className={`swipe-top${hint && !dragging && offset === 0 && !revealed ? ' swipe-hint' : ''}`}
         onAnimationEnd={() => markSwipeHintSeen()}
+        onContextMenu={(e) => { if (holdRef.current) e.preventDefault(); }}
         style={{ transform: `translateX(${offset}px)` }}
         onPointerDown={(e) => {
           if (disabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -65,7 +66,7 @@ export function SwipeRow({ children, onSwipeRight, rightLabel, leftActions, disa
           clearHold();
           start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, mode: 'undecided' };
           const target = e.target as Element | null;
-          if (holdRef.current && !target?.closest('button, input, a, .stepper')) {
+          if (holdRef.current && !target?.closest('button:not(.name-edit), input, a, .stepper')) {
             const id = e.pointerId;
             holdTimer.current = window.setTimeout(() => {
               const s = start.current;

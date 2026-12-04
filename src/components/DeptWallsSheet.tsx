@@ -1,3 +1,4 @@
+import { lockScrollWhilePointerDown } from '../touchGuard';
 import { useRef, useState } from 'react';
 import type { MainWall as Wall, StoreLayout } from '../core/types';
 import { currentWalls, moveSection, sectionTitle, trayFor, WALL_KEYS, type WallOrder } from '../core/walls';
@@ -61,7 +62,7 @@ export function DeptWallsSheet({ layout, onSave, onClose, inline, title = 'Whatâ
     return (
       <button key={key} className={`chip dept-chip${picked === key ? ' active' : ''}${drag?.key === key ? ' dragging' : ''}`}
         data-chip="" data-wall-of={wall} data-index={index} aria-pressed={picked === key} aria-label={t.name}
-        onPointerDown={(e) => { start.current = { key, x: e.clientX, y: e.clientY, id: e.pointerId }; }}
+        onPointerDown={(e) => { lockScrollWhilePointerDown(e.pointerId); start.current = { key, x: e.clientX, y: e.clientY, id: e.pointerId }; }}
         onPointerMove={(e) => {
           const s = start.current;
           if (!s || s.id !== e.pointerId) return;
