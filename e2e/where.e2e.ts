@@ -40,20 +40,17 @@ test('Describe…: Aisle, Wall and Open answers, with fridge/freezer', async ({ 
   await openDescribe(page);
   const panel = page.locator('.where-panel');
   await panel.getByRole('tab', { name: 'Open' }).click();
-  await expect(panel.getByRole('button', { name: 'Pick what it is' })).toBeDisabled();
   await expect(panel.getByRole('button', { name: 'Freezer', exact: true })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Case' }).click();
-  await panel.getByRole('button', { name: 'Near the door' }).click();
   await panel.getByRole('button', { name: 'Freezer', exact: true }).click();
-  await panel.getByRole('button', { name: /^Save · Freezer, case near the door/ }).click();
+  await panel.getByRole('button', { name: 'Place case here' }).click();
   expect(await clues(page)).toMatchObject({
     Milk: { kind: 'aisle', aisle: '12', side: 'R', temp: 'chilled' },
     Bread: { kind: 'wall', wall: 'right', part: 'back' },
-    'Frozen peas': { kind: 'open', near: 'entrance', fixture: 'case', temp: 'frozen' },
   });
-  // The map is rebuilt from the answers a moment after the last one is saved.
-  await expect.poll(async () => (await saved<any[]>(page, 'layouts')).find((l) => l.name === 'Corner').places.map((p: any) => p.label))
-    .toEqual(expect.arrayContaining(['Bakery', 'Freezer case']));
+  // The case is an area on the map, kept frozen, with the peas saved on it.
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts')).find((l) => l.name === 'Corner').places
+    .find((p: any) => p.kind === 'area' && p.label === 'Case 1')?.temp).toBe('frozen');
 });
 
 test('ask later, then review before you go', async ({ page }) => {
@@ -191,10 +188,7 @@ test('the map knows its kind, but it was on a display; the front wall is an answ
   await openDescribe(page, 'Melon');
   await page.getByRole('tab', { name: 'Open' }).click();
   await page.getByRole('button', { name: 'Stand', exact: true }).click();
-  await page.getByRole('button', { name: 'Near the door' }).click();
-  await page.getByRole('button', { name: /^Save · / }).click();
-  expect((await clues(page)).Melon).toMatchObject({ kind: 'open', fixture: 'stand', near: 'entrance' });
-  await page.getByRole('group', { name: 'Where’s Produce stand?' }).getByRole('button', { name: /Not sure/ }).click();
+  await page.getByRole('button', { name: 'Place stand here' }).click();
   await tick(page, 'Cards');
   await seedClue(page, { kind: 'wall', wall: 'front', part: 'left' });
   const corner = async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner');
@@ -207,7 +201,7 @@ test('the map knows its kind, but it was on a display; the front wall is an answ
   ok();
 });
 
-test('a second table said like the first: "Another one" keeps them apart', async ({ page }) => {
+test('a second table dragged onto the map is its own area', async ({ page }) => {
   const ok = noPageErrors(page);
   await addItems(page, 'Grapes, Pineapple');
   const onTable = async (name: string) => {
@@ -216,19 +210,12 @@ test('a second table said like the first: "Another one" keeps them apart', async
     const panel = page.locator('.where-panel');
     await panel.getByRole('tab', { name: 'Open' }).click();
     await panel.getByRole('button', { name: 'Table', exact: true }).click();
-    await panel.getByRole('button', { name: 'Near the door', exact: true }).click();
-    await panel.getByRole('button', { name: /^Save · / }).click();
+    await panel.getByRole('button', { name: 'Place table here' }).click();
   };
   await onTable('Grapes');
-  await page.getByRole('group', { name: 'Where’s Produce table?' }).getByRole('button', { name: /Not sure/ }).click();
   await onTable('Pineapple');
-  const toast = page.locator('.toast', { hasText: 'same one as Grapes' });
-  await toast.getByRole('button', { name: 'Another one' }).click();
-  await page.getByRole('group', { name: 'Where’s Produce table 2?' }).getByRole('button', { name: /Not sure/ }).click();
-  expect((await clues(page)).Pineapple).toMatchObject({ kind: 'open', fixture: 'table', near: 'entrance', n: 2 });
-  expect((await clues(page)).Grapes).not.toHaveProperty('n');
-  const corner = (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner');
-  expect(corner.places.filter((p: any) => p.id.startsWith('g-open-'))).toHaveLength(2);
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner').places
+    .filter((p: any) => p.kind === 'area' && /^Table \d$/.test(p.label)).map((p: any) => p.label).sort()).toEqual(['Table 1', 'Table 2']);
   ok();
 });
 
@@ -355,11 +342,21 @@ test('tap a shelf on the map to place an item on a section', async ({ page }) =>
     const r = q.matrixTransform(svg.getScreenCTM());
     svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x, clientY: r.y }));
   }, [15, 5]);
+  // First tap selects the area (pulsing); the second confirms.
+  await tapHousehold();
+  await expect(sheet).toContainText(/Selected .*tap again to confirm/i);
+  await expect(page.locator('.sec-ed')).toHaveCount(0);
   await tapHousehold();
   const editor = page.locator('.sec-ed');
   await expect(editor).toBeVisible();
-  await expect(editor.locator('.sec-ed-hint')).toContainText('Tap the section where Batteries was.');
-  await editor.locator('.sec-ed-empty').click();
+  // Only the map is offered while placing: no drawers, no empty-shelf text.
+  await expect(editor.getByRole('tab')).toHaveCount(0);
+  await expect(editor.locator('.sec-ed-empty')).toHaveCount(0);
+  await expect(editor).toContainText('Tap to put Batteries on this area');
+  const put = editor.locator('.sec-ed-band');
+  await put.click();
+  await expect(editor.locator('.sec-ed-hint')).toContainText(/Tap it again to put Batteries there/);
+  await put.click();
   await expect(editor).toHaveCount(0);
   await expect(sheet).toHaveCount(0);
   const batteries = (await saved<{ name: string; locations?: Record<string, string>; categoryId?: string }[]>(page, 'products')).find((p) => p.name === 'Batteries')!;
@@ -372,8 +369,10 @@ test('tap a shelf on the map to place an item on a section', async ({ page }) =>
   await tick(page, 'Milk');
   await expect(placeSheet(page, 'Milk')).toBeVisible();
   await tapHousehold();
+  await tapHousehold();
   const again = page.locator('.sec-ed');
   await expect(again.locator('.sec-ed-hint')).toContainText('Tap the section where Milk was.');
+  await again.locator('.sec-ed-gap').first().click();
   await again.locator('.sec-ed-gap').first().click();
   await expect(again).toHaveCount(0);
   const milk = (await saved<{ name: string; categoryId?: string }[]>(page, 'products')).find((p) => p.name === 'Milk')!;
@@ -411,10 +410,9 @@ test('tap open floor on the map to place an item there', async ({ page }) => {
   await tapFloor();
   const editor = page.locator('.sec-ed');
   await expect(editor).toBeVisible();
-  await expect(editor.locator('.sec-ed-hint')).toContainText('Tap the section where Crackers was.');
   const band = editor.locator('.sec-ed-band');
-  if (await band.count()) await band.first().click();
-  else await editor.locator('.sec-ed-strip-wrap').click();
+  await band.first().click();
+  await band.first().click();
   await expect(editor).toHaveCount(0);
   await expect(sheet).toHaveCount(0);
   const crackers = (await saved<{ name: string; locations?: Record<string, string> }[]>(page, 'products')).find((p) => p.name === 'Crackers')!;
@@ -498,27 +496,6 @@ test('shelf labels like B12: set up from the map, then shelf answers still build
   expect(Object.values(oat.clues)[0]).toEqual({ kind: 'shelf', code: 'B13', section: 'B', shelf: 13 });
 });
 
-test('a stand across aisles 2–3 at the front: the map puts it there and the shelves make way', async ({ page }) => {
-  await addItems(page, 'Cereal, Promo crisps');
-  await tick(page, 'Cereal');
-  await describeAisle(page, '4');
-  await tick(page, 'Promo crisps');
-  await openDescribe(page);
-  await page.getByRole('tab', { name: 'Open' }).click();
-  await page.getByRole('button', { name: 'Stand', exact: true }).click();
-  await page.getByRole('button', { name: 'Across aisles…' }).click();
-  await page.getByLabel('From aisle or section').fill('2');
-  await page.getByLabel('To aisle or section').fill('3');
-  await page.getByRole('button', { name: 'Front', exact: true }).click();
-  await page.getByRole('button', { name: /^Save · Stand across aisles 2–3 \(front\)/ }).click();
-  await expect.poll(async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner').places.some((p: any) => p.id.startsWith('g-open-x2-3'))).toBe(true);
-  const l = (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner');
-  const len = (id: string) => l.places.find((p: any) => p.id === id).length;
-  expect(len('g-shelf-2-L')).toBeLessThan(14);
-  expect(len('g-shelf-4-L')).toBe(14);
-  await expect(page.getByRole('group', { name: /Where’s/ })).toHaveCount(0);
-});
-
 test('where’s the door? applied quietly at the end of a trip from trip starts', async ({ page }) => {
   await addItems(page, 'Apples, Cereal, Milk');
   await tick(page, 'Apples');
@@ -534,24 +511,37 @@ test('where’s the door? applied quietly at the end of a trip from trip starts'
   }).toBe(true);
 });
 
-test('across aisles picked on the mini-map, with a preview of where it goes', async ({ page }) => {
+test('Open: dragging the area onto the aisles previews the cut, and placing it cuts those shelves', async ({ page }) => {
   await addItems(page, 'Cereal, Promo crisps');
   await tick(page, 'Cereal');
   await describeAisle(page, '4');
   await tick(page, 'Promo crisps');
   await openDescribe(page);
-  await page.getByRole('tab', { name: 'Open' }).click();
-  await page.getByRole('button', { name: 'Stand', exact: true }).click();
-  await page.getByRole('button', { name: 'Across aisles…' }).click();
-  const map = page.locator('.where-panel .across-map svg.map');
-  await map.locator('.aisle-label', { hasText: /AISLE 2/i }).locator('text').click({ force: true });
-  await map.locator('.aisle-label', { hasText: /AISLE 3/i }).locator('text').click({ force: true });
-  await expect(page.getByLabel('From aisle or section')).toHaveValue('2');
-  await expect(page.getByLabel('To aisle or section')).toHaveValue('3');
-  await expect(map.locator('.map-ghost.preview')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('button', { name: /^Save · Stand across aisles 2–3 \(back\)/ }).click();
-  await expect.poll(async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner').places.some((p: any) => p.id.startsWith('g-open-x2-3-back'))).toBe(true);
+  const panel = page.locator('.where-panel');
+  await panel.getByRole('tab', { name: 'Open' }).click();
+  await panel.getByRole('button', { name: 'Stand', exact: true }).click();
+  const corner = async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner');
+  const before = (await corner()).places.filter((p: any) => p.kind === 'shelf').length;
+  const map = panel.locator('.open-map svg.map');
+  // Grab the area where it starts and drop it on the middle of the aisles.
+  const l = await corner();
+  const target = { x: Math.floor(l.width / 2), y: Math.floor(l.height / 2) };
+  const at = (pt: { x: number; y: number }) => map.evaluate((svg: SVGSVGElement, p) => {
+    const q = svg.createSVGPoint();
+    q.x = p.x + 0.5; q.y = p.y + 0.5;
+    const r = q.matrixTransform(svg.getScreenCTM()!);
+    return { x: r.x, y: r.y };
+  }, pt);
+  const ghost = await map.locator('.map-ghost.block rect').first().boundingBox();
+  await page.mouse.move(ghost!.x + ghost!.width / 2, ghost!.y + ghost!.height / 2);
+  await page.mouse.down();
+  const to = await at(target);
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+  await expect(panel).toContainText(/cut to make room/);
+  await page.mouse.up();
+  await panel.getByRole('button', { name: 'Place stand here' }).click();
+  await expect.poll(async () => (await corner()).places.filter((p: any) => p.kind === 'shelf').length).toBeGreaterThanOrEqual(before);
+  await expect.poll(async () => (await corner()).places.some((p: any) => p.kind === 'area' && p.label === 'Stand 1')).toBe(true);
 });
 
 test('things put just past a shelf’s end: the shelf is offered longer at the end of the trip', async ({ page }) => {

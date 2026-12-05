@@ -192,14 +192,16 @@ test('Unplaced Items: place button opens the map, and a shelf opens the section 
     const r = q.matrixTransform(svg.getScreenCTM());
     svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x, clientY: r.y }));
   }, [13, 3]);
-  await tap();
+  await tap(); // selects
+  await tap(); // confirms
   const editor = page.locator('.sec-ed');
   await expect(editor).toBeVisible();
-  await expect(editor.locator('.sec-ed-hint')).toContainText(/Tap the section where Zorblax was/);
-  // No kind yet, and the area has no section, so it cannot be dropped on the strip.
-  await editor.locator('.sec-ed-empty').click();
+  await expect(editor).toContainText('Tap to put Zorblax on this area');
+  // No kind yet, and the area has no section, so it cannot be dropped on the strip (select, then confirm).
+  await editor.locator('.sec-ed-band').click();
+  await editor.locator('.sec-ed-band').click();
   await expect(editor.locator('.sec-ed-toast')).toContainText(/no kind/i);
-  await editor.getByRole('button', { name: 'Done' }).click();
+  await editor.getByRole('button', { name: 'Back' }).click();
   await expect(editor).toHaveCount(0);
   await expect(sheet).toBeVisible();
   const item = (await saved<{ name: string; locations?: Record<string, string> }[]>(page, 'products')).find((p) => p.name === 'Zorblax');
