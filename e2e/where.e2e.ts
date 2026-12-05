@@ -203,7 +203,7 @@ test('the map knows its kind, but it was on a display; the front wall is an answ
 
 test('a second table dragged onto the map is its own area', async ({ page }) => {
   const ok = noPageErrors(page);
-  await addItems(page, 'Grapes, Pineapple');
+  await addItems(page, 'Grapes, Batteries');
   const onTable = async (name: string) => {
     await tick(page, name);
     await openDescribe(page);
@@ -213,7 +213,7 @@ test('a second table dragged onto the map is its own area', async ({ page }) => 
     await panel.getByRole('button', { name: 'Place table here' }).click();
   };
   await onTable('Grapes');
-  await onTable('Pineapple');
+  await onTable('Batteries');
   await expect.poll(async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner').places
     .filter((p: any) => p.kind === 'area' && /^Table \d$/.test(p.label)).map((p: any) => p.label).sort()).toEqual(['Table 1', 'Table 2']);
   ok();
