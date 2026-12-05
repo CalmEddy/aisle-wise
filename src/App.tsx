@@ -36,6 +36,7 @@ import { recordPick, startTrip, TRIP_GAP, unrecordPick, type Trip } from './core
 import { parseAmount } from './core/items';
 import { clearStorePrice, listTotals, pricedHere, setStorePrice } from './core/prices';
 import { cutAisles, cutUnder, renumberAisles, type CutNumbers } from './core/cut';
+import { planOpenArea } from './core/openArea';
 import { parseLabel, type LabelStyle } from './core/labels';
 import { doorQuestion } from './core/door';
 import { buildModel, changedParts, modelKey, newlyEdited, regenerate } from './core/generate';
@@ -940,6 +941,20 @@ export default function App() {
     return { snapshot, note: r.note, spotKey: r.spotKey };
   }
 
+  /** "Where was it?" → Open: a table, case or stand dragged onto the map (shelves under it are cut) with the item saved on it. */
+  function placeOpenArea(productId: string, rect: Rect, opts: { label?: string; temp?: import('./core/types').Temp }): { snapshot: Snapshot; note: string; cut: number } | undefined {
+    const product = catalog.productById.get(productId);
+    if (!product) return undefined;
+    const plan = planOpenArea(layout, products, rect, { ...opts, categoryId: product.categoryId });
+    const snapshot = snapshotNow();
+    replaceLayout(plan.layout);
+    setProducts(() => plan.products.map((p) => (p.id === productId
+      ? { ...p, locations: { ...p.locations, [layout.id]: plan.spotKey }, notAt: p.notAt?.filter((id) => id !== layout.id) }
+      : p)));
+    const extras = [plan.cut ? `${plan.cut} shel${plan.cut === 1 ? 'f' : 'ves'} cut` : '', plan.moved ? `moved ${plan.moved}` : '', plan.grown ? 'map grew' : ''].filter(Boolean).join(' · ');
+    return { snapshot, note: `New ${plan.area.label}${extras ? ` (${extras})` : ''}.`, cut: plan.cut };
+  }
+
   /** What Undo puts back for a change to the current store. */
   const snapshotNow = (): Snapshot => ({ items, products, layouts, allItems, lists, activeList: listId });
 
@@ -1793,7 +1808,7 @@ export default function App() {
     },
     undo,
     shelves: { due: extendDue, extend: extendShelf, keep: keepShelfLength, notePastEnd },
-    here: { options: hereChoices, place: placeHere },
+    here: { options: hereChoices, place: placeHere, placeArea: placeOpenArea },
     setProductLocation,
     setProductPrice,
     clearProductPrice,

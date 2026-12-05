@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { aisleShelves } from '../core/aisles';
 import { acrossRect, describeClue } from '../core/clues';
-import { StoreMap } from './StoreMap';
+import { clampOpenRect, OPEN_AREA_MAX, OPEN_AREA_MIN, planOpenArea, startOpenRect } from '../core/openArea';
+import { StoreMap, toGrid } from './StoreMap';
 import { guessTemp } from './WhereBar';
-import type { AislePos, Clue, Fixture, OpenNear, StoreLayout, Temp } from '../core/types';
+import type { AislePos, Clue, Fixture, OpenNear, Product, Rect, StoreLayout, Temp } from '../core/types';
+import { footprint } from '../core/geometry';
 import { Icon } from './Icon';
 import { SheetClose } from './Dismiss';
 
@@ -16,6 +19,11 @@ const TABS: { id: Tab; label: string }[] = [
 
 const FIXTURES: [Fixture, string][] = [['table', 'Table'], ['case', 'Case'], ['stand', 'Stand']];
 const PARTS: [AislePos, string][] = [['front', 'Front'], ['middle', 'Middle'], ['back', 'Back']];
+
+const FIXTURE_NAME: Record<Fixture, string> = { table: 'Table', case: 'Case', stand: 'Stand' };
+
+/** "5" or "12B" from an aisle's label ("Aisle 5"). */
+const aisleNo = (label: string) => /(\d+[A-Z]?)\s*$/i.exec(label)?.[1]?.toUpperCase();
 
 const NEAR_LABEL: Record<OpenNear, string> = {
   entrance: 'Near the door',
@@ -38,12 +46,14 @@ function tabFor(c: Clue): Tab {
  * "Where was it?" for what a shelf section cannot say: a table, case, or stand,
  * an end-cap, or the checkout. Aisle, wall, and category are placed on the map.
  */
-export function WherePanel({ itemName, categoryId, storeName, layout, recentAisles, lastClue, current, onSave, onLater, onSkip, onStopAsking, queued }: {
+export function WherePanel({ itemName, categoryId, storeName, layout, products = [], recentAisles, lastClue, current, onSave, onPlaceArea, onLater, onSkip, onStopAsking, queued }: {
   itemName: string;
   categoryId?: string;
   storeName: string;
   /** The store's map (to pick aisles on for "across"). */
   layout?: StoreLayout;
+  /** The master list (cutting shelves under a dropped area moves the spots saved on them). */
+  products?: Product[];
   /** Aisle numbers already used in this store, most used first. */
   recentAisles: string[];
   /** The last answer given, for "Same as last". */
@@ -51,6 +61,8 @@ export function WherePanel({ itemName, categoryId, storeName, layout, recentAisl
   /** An answer already saved (when changing it). */
   current?: Clue;
   onSave: (clue: Clue) => void;
+  /** With a map: "Open" is an area dragged onto it (shelves under it are cut) instead of described in words. */
+  onPlaceArea?: (rect: Rect, opts: { label?: string; temp?: Temp }) => void;
   onLater?: () => void;
   onSkip: () => void;
   onStopAsking?: () => void;
@@ -70,6 +82,46 @@ export function WherePanel({ itemName, categoryId, storeName, layout, recentAisl
   const [to, setTo] = useState(current?.kind === 'open' && current.across ? current.across.to : recentAisles[0] ?? '');
   const [acrossPart, setAcrossPart] = useState<AislePos | undefined>(current?.kind === 'open' && current.across ? current.across.part : 'middle');
   const [tapsAcross, setTapsAcross] = useState(0);
+
+  // ----- on the map: a draggable area for "Open", a tapped aisle or shelf for "End-cap" -----
+  const mapMode = !!layout && !!onPlaceArea;
+  const [rect, setRect] = useState<Rect | undefined>(() => (mapMode && layout ? startOpenRect(layout) : undefined));
+  const grab = useRef<{ dx: number; dy: number } | null>(null);
+  const areaName = fixture
+    ? `${FIXTURE_NAME[fixture]} ${(layout?.places.filter((p) => p.kind === 'area' && p.label.startsWith(FIXTURE_NAME[fixture])).length ?? 0) + 1}`
+    : undefined;
+  const plan = useMemo(
+    () => (mapMode && layout && rect ? planOpenArea(layout, products, rect, { label: areaName, ...(fixture === 'case' && temp && { temp }), categoryId }) : undefined),
+    [mapMode, layout, products, rect, areaName, fixture, temp, categoryId],
+  );
+  const resize = (dw: number, dh: number) => setRect((r) => r && layout && clampOpenRect(layout, { ...r, w: r.w + dw, h: r.h + dh }));
+  const dragHandlers = {
+    onPointerDown: (e: React.PointerEvent<SVGSVGElement>) => {
+      if (!rect || !layout) return;
+      const pt = toGrid(e.currentTarget, e.clientX, e.clientY);
+      const inside = pt.x >= rect.x && pt.x < rect.x + rect.w && pt.y >= rect.y && pt.y < rect.y + rect.h;
+      grab.current = inside ? { dx: pt.x - (rect.x + rect.w / 2), dy: pt.y - (rect.y + rect.h / 2) } : { dx: 0, dy: 0 };
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not everywhere */ }
+      setRect(clampOpenRect(layout, { ...rect, x: pt.x - grab.current.dx - rect.w / 2, y: pt.y - grab.current.dy - rect.h / 2 }));
+    },
+    onPointerMove: (e: React.PointerEvent<SVGSVGElement>) => {
+      const g = grab.current;
+      if (!g || !rect || !layout) return;
+      const pt = toGrid(e.currentTarget, e.clientX, e.clientY);
+      setRect(clampOpenRect(layout, { ...rect, x: pt.x - g.dx - rect.w / 2, y: pt.y - g.dy - rect.h / 2 }));
+    },
+    onPointerUp: () => { grab.current = null; },
+    onPointerCancel: () => { grab.current = null; },
+  };
+  const aisleNos = layout?.aisles?.map((a) => aisleNo(a.label)).filter(Boolean) ?? [];
+  const endcapOnMap = !!layout && aisleNos.length > 0;
+  const aisleOfPlace = (placeId: string): string | undefined => {
+    const m = /^g-shelf-([^-~]+)-[LR]/.exec(placeId);
+    if (m) return m[1].toUpperCase();
+    const a = layout?.aisles?.find((x) => aisleShelves(layout, x).some((s) => s.id === placeId));
+    return a && aisleNo(a.label);
+  };
+  const selectedAisle = layout?.aisles?.find((a) => aisleNo(a.label) === aisle.trim().toUpperCase());
 
   const aisleOk = aisle.trim().length > 0;
   const onMap = current && ON_MAP.has(current.kind) ? describeClue(current) : undefined;
@@ -118,7 +170,54 @@ export function WherePanel({ itemName, categoryId, storeName, layout, recentAisl
         </div>
 
         <div className="where-body">
-          {tab === 'open' && (
+          {tab === 'open' && mapMode && layout && rect && plan && (
+            <>
+              <div className="where-row">
+                <span className="where-label">What it is</span>
+                {FIXTURES.map(([v, text]) => (
+                  <button key={v} type="button" className={`chip${fixture === v ? ' active' : ''}`} aria-pressed={fixture === v} onClick={() => setFixture(fixture === v ? undefined : v)}>{text}</button>
+                ))}
+              </div>
+              {fixture === 'case' && (
+                <div className="where-row">
+                  <span className="where-label">Kept</span>
+                  {([undefined, 'chilled', 'frozen'] as const).map((t) => (
+                    <button key={String(t)} type="button" className={`chip${temp === t ? ' active' : ''}`} aria-pressed={temp === t} onClick={() => setTemp(t)}>
+                      {t === undefined ? 'Shelf' : <><Icon name={t === 'chilled' ? 'refrigerator' : 'snowflake'} /> {t === 'chilled' ? 'Fridge' : 'Freezer'}</>}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <p className="muted small where-note" role="status" aria-live="polite">
+                Drag it to where it is. {plan.cut ? `${plan.cut} shel${plan.cut === 1 ? 'f is' : 'ves are'} cut to make room.` : 'Shelves under it are cut to make room.'}
+              </p>
+              <div className="placement-map open-map">
+                <StoreMap
+                  layout={plan.layout}
+                  ghosts={[{ rect: footprint(plan.area), kind: 'block', label: plan.area.label }]}
+                  svgProps={{ className: 'map drawing', ...dragHandlers }}
+                />
+              </div>
+              <div className="where-row open-size">
+                <span className="where-label">Size</span>
+                <span className="stepper">
+                  <button type="button" aria-label="Narrower" disabled={rect.w <= OPEN_AREA_MIN} onClick={() => resize(-1, 0)}><Icon name="minus" /></button>
+                  <output aria-label="Width in squares">{rect.w}</output>
+                  <button type="button" aria-label="Wider" disabled={rect.w >= OPEN_AREA_MAX} onClick={() => resize(1, 0)}>+</button>
+                </span>
+                <span className="muted">×</span>
+                <span className="stepper">
+                  <button type="button" aria-label="Shorter" disabled={rect.h <= OPEN_AREA_MIN} onClick={() => resize(0, -1)}><Icon name="minus" /></button>
+                  <output aria-label="Height in squares">{rect.h}</output>
+                  <button type="button" aria-label="Taller" disabled={rect.h >= OPEN_AREA_MAX} onClick={() => resize(0, 1)}>+</button>
+                </span>
+              </div>
+              <button className="btn primary wide" onClick={() => onPlaceArea?.(rect, { label: areaName, ...(fixture === 'case' && temp && { temp }) })}>
+                Place {fixture ? FIXTURE_NAME[fixture].toLowerCase() : 'it'} here
+              </button>
+            </>
+          )}
+          {tab === 'open' && !mapMode && (
             <>
               <p className="muted small where-note">A table, case, or stand, not on a shelf.</p>
               <div className="where-row">
@@ -194,7 +293,20 @@ export function WherePanel({ itemName, categoryId, storeName, layout, recentAisl
           )}
           {tab === 'endcap' && (
             <>
-              {aislePicker}
+              {endcapOnMap && layout ? (
+                <div className="placement-map endcap-map">
+                  <p className="muted small where-note" role="status" aria-live="polite">
+                    {aisleOk ? <>Aisle <b>{aisle.trim().toUpperCase()}</b>. Which end?</> : 'Tap the aisle or a shelf the end-cap is on.'}
+                  </p>
+                  <StoreMap
+                    layout={layout}
+                    selectedAisleId={selectedAisle?.id}
+                    pulseId={undefined}
+                    onAisleTap={(id) => { const n = aisleNo(layout.aisles?.find((x) => x.id === id)?.label ?? ''); if (n) setAisle(n); }}
+                    onPlaceTap={(p) => { const n = aisleOfPlace(p.id); if (n) setAisle(n); }}
+                  />
+                </div>
+              ) : aislePicker}
               <div className="where-row">
                 <button className="btn primary" disabled={!aisleOk} onClick={() => onSave({ kind: 'endcap', aisle: aisle.trim(), end: 'front' })}>Front end</button>
                 <button className="btn primary" disabled={!aisleOk} onClick={() => onSave({ kind: 'endcap', aisle: aisle.trim(), end: 'back' })}>Back end</button>

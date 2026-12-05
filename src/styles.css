@@ -861,6 +861,9 @@ button { cursor: pointer; }
 
 /* "Where was it?" */
 .where-panel { max-height: 92vh; }
+.where-panel .open-map svg.map, .where-panel .endcap-map svg.map { height: 260px; width: 100%; border-radius: 10px; }
+.where-panel .open-size { align-items: center; }
+.where-panel .open-size output { min-width: 1.6rem; text-align: center; font-weight: 700; }
 .where-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .where-head h2 { font-weight: 500; }
 .where-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 4px 0 8px; }
@@ -2110,3 +2113,8 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 .product-row .where { display: block; max-width: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cat-chip-btn.none { border-style: dashed; }
 .cat-sheet { max-height: 88vh; overflow-y: auto; }
+
+/* Placing an item from "Where was it?": one job, so a plain Back instead of Done and no drawers. */
+.sec-ed-back { display: inline-flex; align-items: center; gap: 0.2rem; white-space: nowrap; }
+.sec-ed-sec.placing-empty .sec-ed-band { width: 100%; }
+.sec-ed-sec.placing-empty.selected .sec-ed-band { outline: 2px solid var(--accent); }
