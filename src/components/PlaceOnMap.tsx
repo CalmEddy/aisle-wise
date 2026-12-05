@@ -57,7 +57,7 @@ export function PlaceOnMap({
   onSaveClue?: (clue: Clue) => void;
   /** Confirm open-floor placement at this grid cell. */
   onSaveFloor?: (at: Point) => void;
-  /** One tap on a shelf or area opens the section editor for this item. */
+  /** Confirming (second tap) a shelf or area opens the section editor for this item. */
   onOpenPlace?: (place: Place) => void;
   /** e.g. "2 more" while reviewing a queue */
   queueHint?: string;
@@ -92,14 +92,14 @@ export function PlaceOnMap({
     const cell = { x: Math.floor(at.x), y: Math.floor(at.y) };
     if (place) {
       setPendingAt(undefined);
-      if ((place.kind === 'shelf' || place.kind === 'area') && openRef.current) {
-        openRef.current(place);
-        setPendingId(undefined);
-        return;
-      }
       if (pendingIdRef.current === place.id) {
-        // Exact spot under the tap (fractions allowed) so the pin matches where they tapped.
-        saveRef.current(exactKey(place.id, exactSpotAt(place, at.x, at.y)));
+        // Second tap on the same shelf or area confirms: on to its sections (if it has a section editor), else saved where tapped.
+        if ((place.kind === 'shelf' || place.kind === 'area') && openRef.current) {
+          openRef.current(place);
+        } else {
+          // Exact spot under the tap (fractions allowed) so the pin matches where they tapped.
+          saveRef.current(exactKey(place.id, exactSpotAt(place, at.x, at.y)));
+        }
         setPendingId(undefined);
         return;
       }
@@ -158,7 +158,7 @@ export function PlaceOnMap({
               ? <>Selected <b>{pending.label || 'this place'}</b> — tap again to confirm.</>
               : pendingAt
                 ? 'Selected this spot — tap again to save it here.'
-                : 'Tap a shelf or area to place it on a section. Tap open floor twice to put it there.'}
+                : 'Tap the shelf or area it was on, then tap it again to confirm. Tap open floor twice to put it there.'}
       </p>
 
       {standing && here && onHere ? (

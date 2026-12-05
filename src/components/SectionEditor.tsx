@@ -98,6 +98,8 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const [picked, setPicked] = useState<Source | undefined>(placing ? { kind: 'item', itemId: placing.item.id } : undefined);
   const [drag, setDrag] = useState<Drag>();
   const [sel, setSel] = useState<number>();
+  /** While placing: the section (or gap) tapped once. A second tap on it saves the item there. */
+  const [pend, setPend] = useState<Target>();
   const [more, setMore] = useState<string>();
   const [toast, setToast] = useState<{ text: string; snapshot?: unknown }>();
   const [hint, setHint] = useState<{ text: string; ok: boolean }>();
@@ -132,6 +134,8 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     });
   }, [products, layout.id, place, groups, stack, parent]);
 
+  const placingRef = useRef(placing);
+  placingRef.current = placing;
   const live = useRef({ groups, picked, plan: (_s: Source, _t: Target | undefined): Plan | undefined => undefined, apply: (_s: Source, _t: Target) => {} });
   live.current.groups = groups;
   live.current.picked = picked;
@@ -299,6 +303,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       const src = p.src;
       if (!src) return;
       if (src.kind === 'section') {
+        if (placingRef.current) return;
         if (live.current.picked) live.current.apply(live.current.picked, { type: 'sec', index: src.index, zone: 'right', edge: false });
         else setSel((s) => (s === src.index ? undefined : src.index));
         return;
@@ -360,7 +365,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const press$ = (e: React.PointerEvent) => {
     const el = (e.target as HTMLElement).closest('[data-src]') as HTMLElement | null;
     const src = el && sourceOf(el);
-    if (src) begin(src, e);
+    if (src && !(placing && src.kind === 'section')) begin(src, e);
   };
 
   // Tap what's picked, then the strip (a gap, or a section).
@@ -368,8 +373,17 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     if (!picked) return;
     const band = (e.target as HTMLElement).closest('[data-src^="section:"]') as HTMLElement | null;
     // While placing, the section's name is where the item goes. Otherwise the band is the drag handle.
-    if (band && placing && picked.kind === 'item') {
-      apply(picked, { type: 'sec', index: Number(band.dataset.src!.slice('section:'.length)), zone: 'left', edge: false });
+    if (placing && picked.kind === 'item') {
+      const gapEl = (e.target as HTMLElement).closest('[data-gap]') as HTMLElement | null;
+      const secEl = (e.target as HTMLElement).closest('[data-sec]') as HTMLElement | null;
+      const target: Target | undefined = band
+        ? { type: 'sec', index: Number(band.dataset.src!.slice('section:'.length)), zone: 'left', edge: false }
+        : gapEl ? { type: 'gap', index: Number(gapEl.dataset.gap) }
+          : secEl ? { type: 'sec', index: Number(secEl.dataset.sec), zone: 'left', edge: false }
+            : !live.current.groups.length ? { type: 'gap', index: 0 } : undefined;
+      if (!target) return;
+      const sameTarget = !!pend && pend.type === target.type && pend.index === target.index;
+      if (sameTarget) { setPend(undefined); apply(picked, target); } else setPend(target);
       return;
     }
     if (band) return;
@@ -388,6 +402,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     const id = order[at + d];
     if (!id) return;
     setSel(undefined);
+    setPend(undefined);
     if (!placing) setPicked(undefined);
     onPlace(id);
   };
@@ -405,7 +420,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     else counts.set(o.section, (counts.get(o.section) ?? 0) + 1);
   }
   const gap = (i: number) => (
-    <div key={`g${i}`} className={`sec-ed-gap${overGap === i ? ' over' : ''}`} data-gap={i} aria-hidden="true" />
+    <div key={`g${i}`} className={`sec-ed-gap${overGap === i || (pend?.type === 'gap' && pend.index === i && groups.length > 0) ? ' over' : ''}`} data-gap={i} aria-hidden="true" />
   );
   const secStyle = (id: string) => ({ '--c': colorOf(id) ?? 'var(--muted)' }) as React.CSSProperties;
 
@@ -413,8 +428,19 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     <div className={`sec-ed-strip-wrap${drag ? ' dragging' : ''}`} ref={stripRef} data-strip="" onPointerDown={press$} onClick={tapStrip}>
       <div className="sec-ed-strip">
         {gap(0)}
-        {!groups.length && !onShelf.length && <div className="sec-ed-empty">Nothing here yet. Drag a category here, or tap one below and then tap here.</div>}
-        {!groups.length && onShelf.length > 0 && (
+        {placing && !groups.length && (
+          <div className="sec-ed-secwrap">
+            <div className={`sec-ed-sec placing-empty${pend ? ' selected' : ''}`}>
+              <div className="sec-ed-bandwrap">
+                <button type="button" className="sec-ed-band none" style={secStyle('')}>
+                  {pend ? `Tap again to put ${placing.item.name} here` : `Tap to put ${placing.item.name} on this ${place.kind === 'shelf' ? 'shelf' : 'area'}`}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {!placing && !groups.length && !onShelf.length && <div className="sec-ed-empty">Nothing here yet. Drag a category here, or tap one below and then tap here.</div>}
+        {!placing && !groups.length && onShelf.length > 0 && (
           <div className="sec-ed-secwrap">
             <div className="sec-ed-sec" data-sec-none="">
               <div className="sec-ed-band none" style={secStyle('')} role="group" aria-label="No category section">No category</div>
@@ -430,23 +456,23 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
           const lifted = drag?.src.kind === 'section' && drag.src.index === i;
           return (
             <div key={`${g.top}:${i}`} className="sec-ed-secwrap">
-              <div className={`sec-ed-sec${g.auto ? ' auto' : ' pinned'}${sel === i ? ' selected' : ''}${overSection === i ? ' drop-on' : ''}${lifted ? ' lifted' : ''}`} data-sec={i}>
+              <div className={`sec-ed-sec${g.auto ? ' auto' : ' pinned'}${sel === i || (pend?.type === 'sec' && pend.index === i) ? ' selected' : ''}${overSection === i ? ' drop-on' : ''}${lifted ? ' lifted' : ''}`} data-sec={i}>
                 <div className="sec-ed-bandwrap">
                   <button type="button" className="sec-ed-band" data-src={`section:${i}`} style={secStyle(g.top)} aria-label={`${nameOf(g.top)} section`}>
                     <span aria-hidden="true">{iconOf(g.top)} </span>{nameOf(g.top)}
                   </button>
-                  <button type="button" className={`sec-ed-kept${g.auto ? ' auto' : ''}`} aria-pressed={!g.auto}
+                  {!placing && <button type="button" className={`sec-ed-kept${g.auto ? ' auto' : ''}`} aria-pressed={!g.auto}
                     title={g.auto ? `Here because items are saved on it. It goes when the last one does. Tap to pin it here.` : `Pinned to this shelf by you. It stays even with nothing saved on it. Tap to let it go when empty.`}
                     onClick={(e) => { e.stopPropagation(); togglePin(i); }}>
                     <Icon name={g.auto ? 'square-dashed' : 'map-pinned'} />
                     {g.auto ? 'While stocked' : 'Pinned'}
-                  </button>
-                  {(n + strays.length) > 0 && (
+                  </button>}
+                  {!placing && (n + strays.length) > 0 && (
                     <button type="button" className="sec-ed-badge" aria-label={`${n + strays.length} saved in ${nameOf(g.top)}`} aria-expanded={savedOpen === i}
                       onClick={() => setSavedOpen((cur) => (cur === i ? null : i))}>{n + strays.length} saved</button>
                   )}
-                  <button type="button" className="sec-ed-remove" aria-label={`Remove ${nameOf(g.top)} from the shelf`} title="Remove from the shelf"
-                    onClick={(e) => { e.stopPropagation(); removeSection(i); }}><Icon name="x" /></button>
+                  {!placing && <button type="button" className="sec-ed-remove" aria-label={`Remove ${nameOf(g.top)} from the shelf`} title="Remove from the shelf"
+                    onClick={(e) => { e.stopPropagation(); removeSection(i); }}><Icon name="x" /></button>}
                 </div>
                 {strays.length > 0 && (
                   <div className="sec-ed-chips">
@@ -545,7 +571,9 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     return out.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name)).slice(0, 8);
   };
 
-  const drawer = tab === 'cats' ? (
+  // Placing an item is one job: only the map is offered (to pick another shelf), not the category, tool or list drawers.
+  const shownTab = placing ? 'map' : tab;
+  const drawer = shownTab === 'cats' ? (
     <div className="sec-ed-body" role="tabpanel" aria-label="Categories" onPointerDown={press$} ref={bodyRef}>
       <CategoryPicker
         categories={categories as Category[]}
@@ -573,7 +601,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       })}
       <p className="muted small">Between sections: a new section. A subcategory there starts its category’s section with the subcategory listed under it. An item can go on any section. One that doesn’t belong shows under it with its own kind. A section made by an item goes when its last item does; one you drop here stays.</p>
     </div>
-  ) : tab === 'tools' ? (
+  ) : shownTab === 'tools' ? (
     <div className="sec-ed-body" role="tabpanel" aria-label="Tools">
       <label className="field">
         <span>{place.kind === 'shelf' ? 'Shelf label' : 'Area label'}</span>
@@ -634,7 +662,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         </div>
       )}
     </div>
-  ) : tab === 'list' ? (
+  ) : shownTab === 'list' ? (
     <div className="sec-ed-body" role="tabpanel" aria-label="List" onPointerDown={press$}>
       <div className="sec-ed-search">
         <Icon name="search" />
@@ -664,17 +692,20 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       </ul>
       <p className="muted small">Tick an item, or press and hold it, then drag it onto any section to say where it is, even one where it doesn’t belong. Swiping scrolls the list. Outlined items are kinds this shelf already stocks, listed last. Nothing goes in the cart from here.</p>
     </div>
-  ) : tab === 'map' ? (
+  ) : shownTab === 'map' ? (
     <div className="sec-ed-body" role="tabpanel" aria-label="Map">
       <div className="sec-ed-minimap">
         <StoreMap layout={layout} look={look} selectedId={place.id} pulseId={place.id} onPlaceTap={(p) => { setSel(undefined); onPlace(p.id); }} />
       </div>
-      <p className="muted small">The highlighted part is the one you’re editing. Tap another to jump to it.</p>
+      <p className="muted small">{placing ? 'Not this one? Tap another shelf on the map.' : 'The highlighted part is the one you’re editing. Tap another to jump to it.'}</p>
     </div>
   ) : null;
 
+  const pendName = pend?.type === 'sec' && groups[pend.index] ? nameOf(groups[pend.index].top) : undefined;
   const placingHint = placing && picked?.kind === 'item' && picked.itemId === placing.item.id
-    ? `Tap the section where ${placing.item.name} was.`
+    ? (pend
+      ? `${pendName ? `Selected ${pendName}` : `Selected this ${place.kind === 'shelf' ? 'shelf' : 'area'}`}. Tap it again to put ${placing.item.name} there.`
+      : groups.length ? `Tap the section where ${placing.item.name} was.` : undefined)
     : undefined;
   const hintText = hint?.text
     ?? placingHint
@@ -693,17 +724,19 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         <button type="button" className="sec-ed-step" aria-label="Previous shelf" disabled={at <= 0} onClick={() => go(-1)}>‹</button>
         <h3 aria-live="polite">{title}{place.temp && <small> · {place.temp === 'frozen' ? 'Freezer' : 'Fridge'}</small>}</h3>
         <button type="button" className="sec-ed-step" aria-label="Next shelf" disabled={at < 0 || at >= order.length - 1} onClick={() => go(1)}>›</button>
-        <button type="button" className="sec-ed-step sec-ed-all-btn" aria-label="All saved items" title="All saved items, by section" disabled={!onShelf.length}
+        {!placing && <button type="button" className="sec-ed-step sec-ed-all-btn" aria-label="All saved items" title="All saved items, by section" disabled={!onShelf.length}
           aria-expanded={savedOpen === 'all'} onClick={() => setSavedOpen((cur) => (cur === 'all' ? null : 'all'))}>
           <Icon name="list-checks" />{onShelf.length > 0 && <b>{onShelf.length}</b>}
-        </button>
-        <DoneButton onClick={onDone} />
+        </button>}
+        {placing
+          ? <button type="button" className="btn sec-ed-back" onClick={onDone}><Icon name="chevron-left" /> Back</button>
+          : <DoneButton onClick={onDone} />}
       </div>
       <div className="sec-ed-stage">
         {due && onExtend && onKeep && <ExtendCard compact due={due} onExtend={() => onExtend(due)} onKeep={() => onKeep(due)} />}
         {strip}
         {hintText && <p className={`sec-ed-hint${hint ? (hint.ok ? ' live' : ' warn') : ''}`} role="status" aria-live="polite">{hintText}</p>}
-        {selGroup && sel !== undefined && (
+        {!placing && selGroup && sel !== undefined && (
           <div className="sec-ed-card" role="group" aria-label="Selected section">
             <span className="grow"><b>{nameOf(selGroup.top)}</b> · {selGroup.auto ? 'while stocked' : 'pinned'}</span>
             <button type="button" className="icon" aria-label={`Move ${nameOf(selGroup.top)} earlier`} disabled={sel === 0} onClick={() => apply({ kind: 'section', index: sel }, { type: 'gap', index: sel - 1 })}><Icon name="arrow-left" /></button>
@@ -713,13 +746,13 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         )}
       </div>
       <div className="sec-ed-drawers">
-        <div className="sec-ed-tabs" role="tablist" aria-label="Editor drawers">
+        {!placing && <div className="sec-ed-tabs" role="tablist" aria-label="Editor drawers">
           {([['cats', 'Categories'], ['tools', 'Tools'], ['list', 'List'], ['map', 'Map']] as const).map(([t, text]) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab((cur) => (cur === t ? null : t))}>
               {text} <Icon name={tab === t ? 'chevron-down' : 'chevron-up'} size="0.9rem" />
             </button>
           ))}
-        </div>
+        </div>}
         {drawer}
       </div>
       {savedOpen !== null && shown.length > 0 && (

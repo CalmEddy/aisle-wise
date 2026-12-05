@@ -118,6 +118,8 @@ interface Props {
     options: HereOption[];
     /** Builds the choice and saves the item there (or at `at`); returns what Undo restores and what was done. */
     place: (productId: string, o: HereOption, at?: Point) => { snapshot: Snapshot; note: string; spotKey?: string } | undefined;
+    /** An area dragged onto the map (shelves under it are cut) with the item saved on it. */
+    placeArea: (productId: string, rect: Rect, opts: { label?: string; temp?: Temp }) => { snapshot: Snapshot; note: string; cut: number } | undefined;
   };
   /** Shelves that seem to run further than the map shows. */
   shelves: {
@@ -1627,6 +1629,16 @@ export function ShoppingView(props: Props) {
     }
     nextWhere(item);
   }
+  /** "Open": the area dragged onto the map is built (shelves under it cut) and the item saved on it. */
+  function saveOpenArea(item: ListItem, rect: Rect, opts: { label?: string; temp?: Temp }) {
+    const product = productFor(item, catalog);
+    if (!product) return;
+    const r = props.here.placeArea(product.id, rect, opts);
+    if (!r) return;
+    if (whereBarFor?.id === item.id) setWhereBarFor(null);
+    setToast({ snapshot: r.snapshot, added: [], mode: 'list', note: `${item.name}: ${r.note}` });
+    nextWhere(item);
+  }
   /** Another item said to be on a table, case or stand described the same way (and how many such there are). */
   function sameKindOfOpen(item: ListItem, clue: Extract<Clue, { kind: 'open' }>): { name: string; top: number } | undefined {
     const mine = productFor(item, catalog)?.id;
@@ -2446,11 +2458,13 @@ export function ShoppingView(props: Props) {
           categoryId={productFor(whereFor, catalog)?.categoryId}
           storeName={layout.name}
           layout={layout}
+          products={catalog.products}
           recentAisles={aislesUsed(catalog.products, layout.id)}
           lastClue={lastClue}
           current={productFor(whereFor, catalog)?.clues?.[layout.id]}
           queued={reviewing ? Math.max(0, laterHere.filter((i) => i.id !== whereFor.id).length) : undefined}
           onSave={(clue) => saveWhere(whereFor, clue)}
+          onPlaceArea={(rect, opts) => saveOpenArea(whereFor, rect, opts)}
           onLater={reviewing ? undefined : () => { setLaterHere((ids) => [...ids.filter((id) => id !== whereFor.id), whereFor.id]); setWhereFor(null); }}
           onSkip={() => nextWhere(whereFor)}
           onStopAsking={() => { props.where.setAsk(false); setWhereFor(null); setReviewing(false); }}
