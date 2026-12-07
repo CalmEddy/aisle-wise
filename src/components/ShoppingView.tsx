@@ -2432,7 +2432,6 @@ export function ShoppingView(props: Props) {
   const editorPlaceId = placingEdit?.placeId ?? sectionsId;
   const placingItem = placingEdit?.item;
   const editorItems: EditorItem[] = items
-    .filter((i) => !i.done || i.id === placingItem?.id)
     .map((item) => {
       const product = productFor(item, catalog);
       return { item, product, categoryId: product?.categoryId };

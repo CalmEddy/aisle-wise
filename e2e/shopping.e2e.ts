@@ -192,14 +192,11 @@ test('Unplaced Items: place button opens the map, and a shelf opens the section 
     const r = q.matrixTransform(svg.getScreenCTM());
     svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x, clientY: r.y }));
   }, [13, 3]);
-  await tap(); // selects
-  await tap(); // confirms
+  await tap();
   const editor = page.locator('.sec-ed');
   await expect(editor).toBeVisible();
-  await expect(editor).toContainText('Tap to put Zorblax on this area');
-  // No kind yet, and the area has no section, so it cannot be dropped on the strip (select, then confirm).
-  await editor.locator('.sec-ed-band').click();
-  await editor.locator('.sec-ed-band').click();
+  // No kind yet, so the drop zone says why it cannot be saved.
+  await editor.getByRole('button', { name: 'Tap here to place Zorblax' }).click();
   await expect(editor.locator('.sec-ed-toast')).toContainText(/no kind/i);
   await editor.getByRole('button', { name: 'Back' }).click();
   await expect(editor).toHaveCount(0);
