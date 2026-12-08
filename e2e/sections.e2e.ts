@@ -144,6 +144,25 @@ test('section editor list: search stays at the top; items whose kind is on this 
   await expect(page.locator('.sec-ed-grab b')).toHaveCount(2);
 });
 
+test('section editor list: items in the cart sit under the shopping list', async ({ page }) => {
+  const data = store();
+  data.products.push({ id: 'p3', name: 'Bread', categoryId: 'bakery_bread' });
+  data.items.push({ id: 'i3', name: 'Bread', productId: 'p3', done: true });
+  await fresh(page, data);
+  await enterBuildMode(page);
+  await tapMap(page, 12, 13);
+  await pickTool(page, 'Sections');
+  await page.locator('.sec-ed-tabs').getByRole('tab', { name: 'List' }).click();
+  const body = page.locator('.sec-ed-body');
+  await expect(body.locator('.sec-ed-items').first().locator('.sec-ed-grab b')).toHaveText(['Whole milk', 'Pork chops']);
+  const cart = body.locator('.sec-ed-cart-list');
+  await expect(cart.locator('summary')).toHaveText('In the cart (1)');
+  await expect(cart).toHaveJSProperty('open', true);
+  await expect(cart.locator('.sec-ed-grab b')).toHaveText(['Bread']);
+  await cart.locator('summary').click();
+  await expect(cart).toHaveJSProperty('open', false);
+});
+
 test('setup checklist: door, aisles drawn, aisles numbered (Show me, Number them, Undo), shelves stocked (Sections)', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page, {

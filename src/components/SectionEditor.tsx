@@ -98,8 +98,11 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const [picked, setPicked] = useState<Source | undefined>(placing ? { kind: 'item', itemId: placing.item.id } : undefined);
   const [drag, setDrag] = useState<Drag>();
   const [sel, setSel] = useState<number>();
-  /** While placing: the section (or gap) tapped once. A second tap on it saves the item there. */
-  const [pend, setPend] = useState<Target>();
+  /** The item is saved on this section. Tapping it confirms; Cancel undoes the save. */
+  const [confirmOn, setConfirmOn] = useState<{ index: number; snapshot: unknown; note: string }>();
+  const confirmRef = useRef(confirmOn);
+  confirmRef.current = confirmOn;
+  const finished = useRef(false);
   const [more, setMore] = useState<string>();
   const [toast, setToast] = useState<{ text: string; snapshot?: unknown }>();
   const [hint, setHint] = useState<{ text: string; ok: boolean }>();
@@ -141,6 +144,14 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   live.current.picked = picked;
   const press = useRef<{ src: Source | undefined; x: number; y: number; id: number; dragging: boolean; band?: number; armed: boolean; timer?: number } | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
+  // The drop zone sits at the end of the strip. Bring it into view so a crowded shelf still shows where to tap.
+  useEffect(() => {
+    if (!placing || confirmOn) return;
+    const wrap = stripRef.current;
+    const drop = wrap?.querySelector<HTMLElement>('.sec-ed-drop');
+    if (!wrap || !drop) return;
+    wrap.scrollLeft = Math.max(0, drop.offsetLeft + drop.offsetWidth - wrap.clientWidth + 8);
+  }, [placing, confirmOn, place.id, groups.length]);
   const scrollTimer = useRef<number>();
   const last = useRef<{ x: number; y: number }>();
 
@@ -201,8 +212,24 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
   const say = (text: string, snapshot?: unknown) => setToast({ text, snapshot });
   useAutoDismiss(!!toast, () => setToast(undefined), 6000);
   useDismiss(toast ? () => setToast(undefined) : undefined);
-  // Escape: while placing, leave (the item is still waiting). Otherwise put down what's picked, then the selected section, then leave.
-  useDismiss(() => { if (placing) onDone(); else if (picked) setPicked(undefined); else if (sel !== undefined) setSel(undefined); else onDone(); });
+  const undoConfirm = () => {
+    const c = confirmRef.current;
+    if (!c) return false;
+    confirmRef.current = undefined;
+    setConfirmOn(undefined);
+    setSel(undefined);
+    onUndo(c.snapshot);
+    return true;
+  };
+  /** Leave the editor. An unconfirmed placement is undone, so the item is not saved. */
+  const leavePlacing = () => { undoConfirm(); onDone(); };
+  const finishPlace = (note: string, snapshot: unknown) => {
+    if (finished.current) return;
+    finished.current = true;
+    onPlaced?.(note, snapshot);
+  };
+  // Escape: while placing, leave (an unconfirmed placement is undone). Otherwise put down what's picked, then the selected section, then leave.
+  useDismiss(() => { if (placing) leavePlacing(); else if (picked) setPicked(undefined); else if (sel !== undefined) setSel(undefined); else onDone(); });
 
   /** Does what a drop (or a tap on the strip) plans. */
   const apply = (src: Source, target: Target) => {
@@ -233,7 +260,14 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     }
     const snapshot = onChange({ ...(Object.keys(patch).length && { patch }), ...(forget.length && { forget }), ...(save && { save }) });
     const placed = placing && save && save.item.id === placing.item.id;
-    if (placed) { onPlaced?.(note, snapshot); return; }
+    // Saved, but still open: tapping that section confirms. Cancel undoes it.
+    if (placed && p.saveOn !== undefined) {
+      const next = { index: p.saveOn, snapshot, note };
+      confirmRef.current = next;
+      setConfirmOn(next);
+      setSel(p.saveOn);
+      return;
+    }
     say(note, snapshot);
     setPicked(undefined);
     setSel(src.kind === 'section' ? undefined : sel);
@@ -370,10 +404,17 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
 
   // Tap what's picked, then the strip (a gap, or a section).
   const tapStrip = (e: React.MouseEvent) => {
-    if (!picked) return;
     const band = (e.target as HTMLElement).closest('[data-src^="section:"]') as HTMLElement | null;
-    // While placing, the section's name is where the item goes. Otherwise the band is the drag handle.
+    const waiting = confirmRef.current;
+    if (placing && waiting && band) {
+      const index = Number(band.dataset.src!.slice('section:'.length));
+      if (index === waiting.index) finishPlace(waiting.note, waiting.snapshot);
+      return;
+    }
+    if (!picked) return;
+    // While placing, one tap saves the item there. Tapping that section afterwards confirms.
     if (placing && picked.kind === 'item') {
+      if (waiting) return;
       const gapEl = (e.target as HTMLElement).closest('[data-gap]') as HTMLElement | null;
       const secEl = (e.target as HTMLElement).closest('[data-sec]') as HTMLElement | null;
       const target: Target | undefined = band
@@ -381,9 +422,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
         : gapEl ? { type: 'gap', index: Number(gapEl.dataset.gap) }
           : secEl ? { type: 'sec', index: Number(secEl.dataset.sec), zone: 'left', edge: false }
             : !live.current.groups.length ? { type: 'gap', index: 0 } : undefined;
-      if (!target) return;
-      const sameTarget = !!pend && pend.type === target.type && pend.index === target.index;
-      if (sameTarget) { setPend(undefined); apply(picked, target); } else setPend(target);
+      if (target) apply(picked, target);
       return;
     }
     if (band) return;
@@ -402,7 +441,6 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     const id = order[at + d];
     if (!id) return;
     setSel(undefined);
-    setPend(undefined);
     if (!placing) setPicked(undefined);
     onPlace(id);
   };
@@ -419,26 +457,23 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     if (o.odd) odd.set(o.section, [...(odd.get(o.section) ?? []), o.product]);
     else counts.set(o.section, (counts.get(o.section) ?? 0) + 1);
   }
+  const dropZone = (i: number) => (
+    <button key={`drop${i}`} type="button" className="sec-ed-drop" data-gap={i}>
+      Tap here to place {placing?.item.name}
+    </button>
+  );
   const gap = (i: number) => (
-    <div key={`g${i}`} className={`sec-ed-gap${overGap === i || (pend?.type === 'gap' && pend.index === i && groups.length > 0) ? ' over' : ''}`} data-gap={i} aria-hidden="true" />
+    placing && !confirmOn && i === groups.length && groups.length > 0
+      ? dropZone(i)
+      : <div key={`g${i}`} className={`sec-ed-gap${overGap === i ? ' over' : ''}`} data-gap={i} aria-hidden="true" />
   );
   const secStyle = (id: string) => ({ '--c': colorOf(id) ?? 'var(--muted)' }) as React.CSSProperties;
 
   const strip = (
     <div className={`sec-ed-strip-wrap${drag ? ' dragging' : ''}`} ref={stripRef} data-strip="" onPointerDown={press$} onClick={tapStrip}>
       <div className="sec-ed-strip">
-        {gap(0)}
-        {placing && !groups.length && (
-          <div className="sec-ed-secwrap">
-            <div className={`sec-ed-sec placing-empty${pend ? ' selected' : ''}`}>
-              <div className="sec-ed-bandwrap">
-                <button type="button" className="sec-ed-band none" style={secStyle('')}>
-                  {pend ? `Tap again to put ${placing.item.name} here` : `Tap to put ${placing.item.name} on this ${place.kind === 'shelf' ? 'shelf' : 'area'}`}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {!(placing && !groups.length && !confirmOn) && gap(0)}
+        {placing && !groups.length && !confirmOn && dropZone(0)}
         {!placing && !groups.length && !onShelf.length && <div className="sec-ed-empty">Nothing here yet. Drag a category here, or tap one below and then tap here.</div>}
         {!placing && !groups.length && onShelf.length > 0 && (
           <div className="sec-ed-secwrap">
@@ -456,7 +491,7 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
           const lifted = drag?.src.kind === 'section' && drag.src.index === i;
           return (
             <div key={`${g.top}:${i}`} className="sec-ed-secwrap">
-              <div className={`sec-ed-sec${g.auto ? ' auto' : ' pinned'}${sel === i || (pend?.type === 'sec' && pend.index === i) ? ' selected' : ''}${overSection === i ? ' drop-on' : ''}${lifted ? ' lifted' : ''}`} data-sec={i}>
+              <div className={`sec-ed-sec${g.auto ? ' auto' : ' pinned'}${sel === i ? ' selected' : ''}${confirmOn?.index === i ? ' confirm' : ''}${overSection === i ? ' drop-on' : ''}${lifted ? ' lifted' : ''}`} data-sec={i}>
                 <div className="sec-ed-bandwrap">
                   <button type="button" className="sec-ed-band" data-src={`section:${i}`} style={secStyle(g.top)} aria-label={`${nameOf(g.top)} section`}>
                     <span aria-hidden="true">{iconOf(g.top)} </span>{nameOf(g.top)}
@@ -529,6 +564,25 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       .filter((r) => !q || r.it.item.name.toLowerCase().includes(q))
       .sort((a, b) => Number(a.here) - Number(b.here));
   }, [listItems, groups, parent, query]);
+  const shopRows = rows.filter((r) => !r.it.item.done);
+  const cartRows = rows.filter((r) => r.it.item.done);
+  const itemRow = ({ it, here }: { it: EditorItem; here: boolean }) => {
+    const where = savedWhere(it);
+    const src: Source = { kind: 'item', itemId: it.item.id };
+    const top = it.categoryId ? parent(it.categoryId) ?? it.categoryId : undefined;
+    return (
+      <li key={it.item.id}>
+        <input type="checkbox" checked={same(picked, src)} aria-label={`Select ${it.item.name} to move`} title="Select to move (nothing is put in the cart from here)"
+          onChange={() => setPicked((cur) => (same(cur, src) ? undefined : src))} />
+        <button type="button" className={`sec-ed-grab${here ? ' here' : ''}${same(picked, src) ? ' picked' : ''}${heldId === it.item.id ? ' held' : ''}`} data-src={`item:${it.item.id}`} aria-pressed={same(picked, src)}
+          style={here && top ? secStyle(top) : undefined} title={here ? 'Its kind is on this shelf' : undefined}>
+          <b>{it.item.name}</b>
+          <small className={where ? 'saved' : undefined}>{where ? `Saved: ${where}` : it.categoryId ? nameOf(it.categoryId) : 'No kind yet'}</small>
+        </button>
+        {where && it.product && <button type="button" className="link" onClick={() => say(`Forgot where ${it.item.name} is.`, onForgetItem(it.product!.id))}>Forget</button>}
+      </li>
+    );
+  };
 
   /** Opens a category's row and scrolls it into view, ready to drag. */
   const reveal = (id: string) => {
@@ -671,25 +725,18 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
       </div>
       {listItems.length === 0 && <p className="muted small">Nothing on the list.</p>}
       {listItems.length > 0 && rows.length === 0 && <p className="muted small">No items match “{query}”.</p>}
+      {shopRows.length === 0 && cartRows.length > 0 && !query && <p className="muted small">Nothing left to buy.</p>}
       <ul className="sec-ed-items">
-        {rows.map(({ it, here }) => {
-          const where = savedWhere(it);
-          const src: Source = { kind: 'item', itemId: it.item.id };
-          const top = it.categoryId ? parent(it.categoryId) ?? it.categoryId : undefined;
-          return (
-            <li key={it.item.id}>
-              <input type="checkbox" checked={same(picked, src)} aria-label={`Select ${it.item.name} to move`} title="Select to move (nothing is put in the cart from here)"
-                onChange={() => setPicked((cur) => (same(cur, src) ? undefined : src))} />
-              <button type="button" className={`sec-ed-grab${here ? ' here' : ''}${same(picked, src) ? ' picked' : ''}${heldId === it.item.id ? ' held' : ''}`} data-src={`item:${it.item.id}`} aria-pressed={same(picked, src)}
-                style={here && top ? secStyle(top) : undefined} title={here ? 'Its kind is on this shelf' : undefined}>
-                <b>{it.item.name}</b>
-                <small className={where ? 'saved' : undefined}>{where ? `Saved: ${where}` : it.categoryId ? nameOf(it.categoryId) : 'No kind yet'}</small>
-              </button>
-              {where && it.product && <button type="button" className="link" onClick={() => say(`Forgot where ${it.item.name} is.`, onForgetItem(it.product!.id))}>Forget</button>}
-            </li>
-          );
-        })}
+        {shopRows.map(itemRow)}
       </ul>
+      {cartRows.length > 0 && (
+        <details className="sec-ed-cart-list" open>
+          <summary>In the cart ({cartRows.length})</summary>
+          <ul className="sec-ed-items">
+            {cartRows.map(itemRow)}
+          </ul>
+        </details>
+      )}
       <p className="muted small">Tick an item, or press and hold it, then drag it onto any section to say where it is, even one where it doesn’t belong. Swiping scrolls the list. Outlined items are kinds this shelf already stocks, listed last. Nothing goes in the cart from here.</p>
     </div>
   ) : shownTab === 'map' ? (
@@ -701,11 +748,11 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
     </div>
   ) : null;
 
-  const pendName = pend?.type === 'sec' && groups[pend.index] ? nameOf(groups[pend.index].top) : undefined;
+  const confirmedName = confirmOn && groups[confirmOn.index] ? nameOf(groups[confirmOn.index].top) : undefined;
   const placingHint = placing && picked?.kind === 'item' && picked.itemId === placing.item.id
-    ? (pend
-      ? `${pendName ? `Selected ${pendName}` : `Selected this ${place.kind === 'shelf' ? 'shelf' : 'area'}`}. Tap it again to put ${placing.item.name} there.`
-      : groups.length ? `Tap the section where ${placing.item.name} was.` : undefined)
+    ? (confirmOn
+      ? `${placing.item.name} is on ${confirmedName ?? 'this section'}. Tap that section to confirm.`
+      : `Tap “Tap here to place ${placing.item.name}”, or tap a section.`)
     : undefined;
   const hintText = hint?.text
     ?? placingHint
@@ -728,8 +775,9 @@ function Editor({ layout, place, products, categories, looks, look, parent, list
           aria-expanded={savedOpen === 'all'} onClick={() => setSavedOpen((cur) => (cur === 'all' ? null : 'all'))}>
           <Icon name="list-checks" />{onShelf.length > 0 && <b>{onShelf.length}</b>}
         </button>}
+        {placing && confirmOn && <button type="button" className="btn" onClick={undoConfirm}>Cancel</button>}
         {placing
-          ? <button type="button" className="btn sec-ed-back" onClick={onDone}><Icon name="chevron-left" /> Back</button>
+          ? <button type="button" className="btn sec-ed-back" onClick={leavePlacing}><Icon name="chevron-left" /> Back</button>
           : <DoneButton onClick={onDone} />}
       </div>
       <div className="sec-ed-stage">
