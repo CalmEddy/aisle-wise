@@ -40,9 +40,9 @@ test('Describe…: Aisle, Wall and Open answers, with fridge/freezer', async ({ 
   await openDescribe(page);
   const panel = page.locator('.where-panel');
   await panel.getByRole('tab', { name: 'Open' }).click();
-  await expect(panel.getByRole('button', { name: 'Freezer', exact: true })).toHaveCount(0);
+  await expect(panel.getByRole('radio', { name: 'Freezer', exact: true })).toHaveCount(0);
   await panel.getByRole('radio', { name: 'Case' }).click();
-  await panel.getByRole('button', { name: 'Freezer', exact: true }).click();
+  await panel.getByRole('radio', { name: 'Freezer', exact: true }).check();
   await panel.getByRole('button', { name: 'OK', exact: true }).click();
   expect(await clues(page)).toMatchObject({
     Milk: { kind: 'aisle', aisle: '12', side: 'R', temp: 'chilled' },
@@ -65,7 +65,7 @@ test('ask later, then review before you go', async ({ page }) => {
   await expect(list).toContainText('Bread');
   await list.getByRole('button', { name: 'Table, end, or checkout…' }).click();
   await page.locator('.where-panel').getByRole('tab', { name: 'Checkout' }).click();
-  await page.locator('.where-panel').getByRole('button', { name: 'At the checkout' }).click();
+  await page.locator('.where-panel').getByRole('button', { name: 'OK', exact: true }).click();
   await expect(list.locator('.place-on-map')).toContainText('Jam');
   await list.getByRole('button', { name: 'Table, end, or checkout…' }).click();
   await page.getByRole('tab', { name: 'End-cap' }).click();

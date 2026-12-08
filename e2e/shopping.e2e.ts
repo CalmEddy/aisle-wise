@@ -50,7 +50,7 @@ test('inline qty and rename work without opening the menu', async ({ page }) => 
 test('the item menu sets unit, price and note, and pins it on the map', async ({ page }) => {
   await addItems(page, 'milk');
   await toggleListOptions(page);
-  await page.getByRole('button', { name: 'Prices' }).click();
+  await page.getByRole('checkbox', { name: 'Prices', exact: true }).check();
   await row(page, 'Milk').getByRole('button', { name: /More options/ }).click();
   const menu = page.getByRole('dialog', { name: /Options for Milk/ });
   await menu.getByLabel('Unit for Milk').selectOption('box');
