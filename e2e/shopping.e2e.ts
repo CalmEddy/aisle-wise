@@ -113,7 +113,7 @@ test('cart items have the ⋯ menu for place, aisle and price', async ({ page })
   await expect(menu.getByRole('button', { name: /Change place on the map/ })).toBeVisible();
   await expect(menu.getByRole('button', { name: /Table, end, or checkout/ })).toBeVisible();
   await menu.getByLabel('Price for Milk').fill('2.49');
-  await menu.getByRole('button', { name: 'Close window' }).click();
+  await menu.getByRole('button', { name: 'Done', exact: true }).click();
   const items = await saved<{ name: string; done?: boolean; price?: number }[]>(page, 'items');
   expect(items.find((i) => i.name === 'Milk')).toMatchObject({ done: true, price: 2.49 });
 });

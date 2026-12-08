@@ -9,7 +9,7 @@ import type { Place, StoreLayout } from '../core/types';
 import type { SectionLook } from '../display';
 import { StoreMap, type MapGhost } from './StoreMap';
 import { Icon } from './Icon';
-import { SheetClose } from './Dismiss';
+import { EscClose } from './Dismiss';
 
 /**
  * Choose where something is: tap a place on the store map to zoom in, then
@@ -77,7 +77,7 @@ export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, 
   return (
     <div className="sheet-backdrop" onClick={onCancel}>
       <div className="sheet spot-picker" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onCancel} />
+        <EscClose onClose={onCancel} />
         <h2>{title}</h2>
         <p className="muted small">
           {onOpenPlace
@@ -140,10 +140,6 @@ export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, 
           {focus && (
             <button className="btn" onClick={() => (onOpenPlace && (focus.kind === 'shelf' || focus.kind === 'area') ? onOpenPlace(focus) : onPick(focus.id))}>Anywhere in {focus.label || 'here'}</button>
           )}
-          <span style={{ flex: 1 }} />
-          <button className="btn primary" disabled={!chosen || !isExact && chosen === current} onClick={() => chosen && onPick(chosen)}>
-            Save this spot
-          </button>
         </div>
 
         {hereKey && option(hereKey, <><Icon name="person-standing" /> Where I am · {label(hereKey)}</>)}
@@ -161,10 +157,12 @@ export function SpotPicker({ title, layout, catalog, current, hereKey, kindIds, 
           ))}
         </details>
 
-        <div className="sheet-actions">
-          {extraActions}
-          <span style={{ flex: 1 }} />
+        <div className="dialog-foot">
           <button className="btn" onClick={onCancel}>Cancel</button>
+          {extraActions}
+          <button className="btn primary" disabled={!chosen || !isExact && chosen === current} onClick={() => chosen && onPick(chosen)}>
+            Save this spot
+          </button>
         </div>
       </div>
     </div>

@@ -2123,7 +2123,7 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 .sec-ed-sec.placing-empty.selected .sec-ed-band { outline: 2px solid var(--accent); }
 
 /* Dialog buttons: Cancel bottom left, a middle action (Skip) centred, OK / Done bottom right. */
-.dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.dialog-foot { flex-wrap: wrap; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .dialog-foot .btn { min-height: var(--hit, 44px); min-width: 84px; }
 .dialog-foot .btn:only-child { margin-left: auto; }
 .dialog-foot .btn:disabled { opacity: 0.5; }

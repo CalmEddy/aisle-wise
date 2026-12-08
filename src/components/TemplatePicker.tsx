@@ -3,7 +3,7 @@ import { DEFAULT_TEMPLATE_ID, FEATURED_TEMPLATE_IDS, STORE_TEMPLATES, templateBy
 import { storeFromTemplate, type FromTemplateOpts } from '../core/templates';
 import { NumberField } from './PlacePanel';
 import { StoreMap } from './StoreMap';
-import { SheetClose } from './Dismiss';
+import { EscClose } from './Dismiss';
 
 const FEATURED = new Set<string>(FEATURED_TEMPLATE_IDS);
 
@@ -66,7 +66,7 @@ export function TemplatePicker({ name: initialName, hasList, onCreate, onBack, o
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet store-sheet template-gallery" role="dialog" aria-label="Start the map" onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onClose} />
+        <EscClose onClose={onClose} />
         <h2>Add your store</h2>
         <input
           className="store-name-input"
@@ -100,9 +100,8 @@ export function TemplatePicker({ name: initialName, hasList, onCreate, onBack, o
             <NumberField label="Aisles" value={count!} min={t.aisleRange[0]} max={t.aisleRange[1]} onChange={setAisles} />
           </details>
         )}
-        <div className="sheet-actions">
-          {onBack && <button className="btn" onClick={onBack}>Back</button>}
-          <span style={{ flex: 1 }} />
+        <div className="dialog-foot">
+          {onBack ? <button className="btn" onClick={onBack}>Back</button> : <button className="btn" onClick={onClose}>Cancel</button>}
           <button
             className="btn primary"
             onClick={() => {

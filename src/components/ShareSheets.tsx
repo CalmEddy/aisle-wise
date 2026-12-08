@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { buildShare, shareUrl, type BothShare, type Share, type StoreShare } from '../core/share';
 import type { Catalog } from '../core/catalog';
 import type { ListItem, StoreLayout } from '../core/types';
-import { SheetClose } from './Dismiss';
+import { EscClose } from './Dismiss';
 
 function listSummary(n: number) {
   if (n === 0) return 'Nothing left to buy on this list.';
@@ -151,12 +151,12 @@ export function ShareSheet({ onClose, note, ...panel }: {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" role="dialog" aria-label="Share" onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onClose} />
+        <EscClose onClose={onClose} />
         <h2>Share</h2>
         {note && <p className="muted small">{note}</p>}
         <CopyPanel {...panel} />
-        <div className="sheet-actions">
-          <button className="btn" onClick={onClose}>Close</button>
+        <div className="dialog-foot">
+          <button className="btn primary" onClick={onClose}>Done</button>
         </div>
       </div>
     </div>
@@ -180,12 +180,12 @@ export function ImportSheet({ share, layouts, currentListName, onAddList, onAddS
   return (
     <div className="sheet-backdrop" onClick={onCancel}>
       <div className="sheet" role="dialog" aria-label="Shared with you" onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onCancel} />
+        <EscClose onClose={onCancel} />
         {share === 'error' ? (
           <>
             <h2>This link didn’t work</h2>
             <p className="muted small">It may have been cut off when it was sent. Ask for it to be shared again.</p>
-            <div className="sheet-actions"><span style={{ flex: 1 }} /><button className="btn" onClick={onCancel}>OK</button></div>
+            <div className="dialog-foot"><button className="btn primary" onClick={onCancel}>OK</button></div>
           </>
         ) : share.kind === 'list' ? (
           <ListImport
@@ -245,9 +245,8 @@ function ListImport({ items, currentListName, asNew, setAsNew, newName, setNewNa
           <button type="submit" className="btn primary" disabled={!items.length}>Create list</button>
         </form>
       ) : (
-        <div className="sheet-actions wrap">
-          <button className="btn" onClick={onCancel}>Not now</button>
-          <span style={{ flex: 1 }} />
+        <div className="dialog-foot">
+          <button className="btn" onClick={onCancel}>Cancel</button>
           <button className="btn" onClick={() => setAsNew(true)} disabled={!items.length}>New list…</button>
           <button className="btn primary" onClick={() => onAddList('current')} disabled={!items.length}>
             Add to “{currentListName}”
@@ -285,9 +284,8 @@ function StoreImport({ share, layouts, onAddStore, onCancel }: {
           You already have this store as “{mine.name}”. Updating replaces its layout and item places with the shared ones.
         </p>
       )}
-      <div className="sheet-actions wrap">
-        <button className="btn" onClick={onCancel}>Not now</button>
-        <span style={{ flex: 1 }} />
+      <div className="dialog-foot">
+        <button className="btn" onClick={onCancel}>Cancel</button>
         {mine && <button className="btn" onClick={() => onAddStore()}>Add as new store</button>}
         <button className="btn primary" onClick={() => onAddStore(mine?.id)}>{mine ? `Update “${mine.name}”` : 'Add store'}</button>
       </div>

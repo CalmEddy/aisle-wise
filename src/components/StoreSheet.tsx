@@ -6,7 +6,7 @@ import { cheapestStoreTotal, type StoreListTotal } from '../core/prices';
 import { AT_STORE_METRES, distanceText, storesByDistance } from '../core/stores';
 import type { GeoPoint, StoreLayout } from '../core/types';
 import { Icon } from './Icon';
-import { SheetClose } from './Dismiss';
+import { EscClose } from './Dismiss';
 
 /**
  * Picking a store: nearest first (when we know where you are), a new store
@@ -45,7 +45,7 @@ export function StoreSheet({ layouts, activeId, here, locating, listTotals, hasL
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet store-sheet" role="dialog" aria-label="Stores" onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onClose} />
+        <EscClose onClose={onClose} />
         <h2>Which store?</h2>
         <p className="muted small">
           {locating === 'finding' ? 'Finding where you are…' : locating === 'off' ? 'Location is off, so stores are in your order.' : 'Nearest first.'}
@@ -86,9 +86,8 @@ export function StoreSheet({ layouts, activeId, here, locating, listTotals, hasL
         {here && active && (activeHere === undefined || activeHere > AT_STORE_METRES) && (
           <button className="btn wide" onClick={() => { onSaveHere(); onClose(); }}><Icon name="map-pin" /> I’m at {active.name} – remember it’s here</button>
         )}
-        <div className="sheet-actions">
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={onClose}>Close</button>
+        <div className="dialog-foot">
+          <button className="btn primary" onClick={onClose}>Done</button>
         </div>
       </div>
     </div>

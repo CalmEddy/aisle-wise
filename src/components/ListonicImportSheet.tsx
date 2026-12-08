@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { parseListonicText } from '../core/listonic';
 import { amountText } from '../core/items';
-import { SheetClose } from './Dismiss';
+import { EscClose } from './Dismiss';
 
 /** Paste a list copied from Listonic (Share → Copy text) and add it to a list. */
 export function ListonicImportSheet({ listName, onImport, onClose }: {
@@ -15,7 +15,7 @@ export function ListonicImportSheet({ listName, onImport, onClose }: {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" role="dialog" aria-label="Import from Listonic" onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onClose} />
+        <EscClose onClose={onClose} />
         <h2>Import from Listonic</h2>
         <p className="muted small">
           In Listonic, open the list, tap Share, and copy it as text. Paste it here.
@@ -54,9 +54,8 @@ export function ListonicImportSheet({ listName, onImport, onClose }: {
             </span>
           </label>
         )}
-        <div className="sheet-actions">
+        <div className="dialog-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
-          <span style={{ flex: 1 }} />
           <button className="btn primary" disabled={!items.length && !(keepHistory && history.length)} onClick={() => onImport(items, keepHistory ? history : [])}>
             {items.length ? `Add ${items.length} to “${listName}”` : 'Add to master list'}
           </button>

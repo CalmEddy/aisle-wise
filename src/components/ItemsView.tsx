@@ -24,7 +24,7 @@ import { aislesUsed, describeClue } from '../core/clues';
 import { isUncategorizedPlace } from '../core/taxonomy';
 import { splitSpokenItems } from '../core/speech';
 import { useVoiceMic } from './useVoiceMic';
-import { SheetClose } from './Dismiss';
+import { EscClose } from './Dismiss';
 import { DoneButton } from './DoneButton';
 import { CategoryGrid, CategorySheet } from './CategoryGrid';
 import { addOutline, newCategory, suggestCategories } from '../core/categoryTools';
@@ -938,7 +938,7 @@ function SubcategoryEditor({ category, catalog, look, itemCount, onSave, onClose
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet subcat-sheet cat-sheet" role="dialog" aria-label={`Edit ${category.name}`} onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onClose} />
+        <EscClose onClose={onClose} />
         <h2>Subcategory</h2>
         <p className="muted small">{itemCount} item{itemCount === 1 ? '' : 's'} · change where it sits in the store order</p>
         <label className="field">
@@ -964,9 +964,8 @@ function SubcategoryEditor({ category, catalog, look, itemCount, onSave, onClose
             none={{ label: 'Make its own top-level category', onPick: () => { setUnder(undefined); commit(undefined); } }}
           />
         </div>
-        <div className="sheet-actions">
+        <div className="dialog-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
-          <span style={{ flex: 1 }} />
           <button className="btn primary" onClick={() => commit(under)}>Save</button>
         </div>
       </div>
