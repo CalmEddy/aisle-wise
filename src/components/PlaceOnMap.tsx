@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAisleFloor } from '../core/aisles';
-import { exactKey, exactSpotAt } from '../core/geometry';
+import { exactKey, exactSpotAt, footprint } from '../core/geometry';
 import type { HereOption } from '../core/here';
 import type { Clue, Place, Point, StoreLayout } from '../core/types';
 import type { SectionLook } from '../display';
@@ -31,8 +31,9 @@ export function PlaceOnMap({
   mapSpots = [],
   here,
   onHere,
-  laterLabel = 'Later',
   onLater,
+  onSkip,
+  onCancel,
   onAskAtCheckout,
   onDescribe,
   onSavePlace,
@@ -42,6 +43,7 @@ export function PlaceOnMap({
   queueHint,
   embedded,
   onMapController,
+  children,
 }: {
   itemName: string;
   layout: StoreLayout;
@@ -49,8 +51,12 @@ export function PlaceOnMap({
   mapSpots?: MapSpot[];
   here?: HereOption[];
   onHere?: (o: HereOption) => void;
-  laterLabel?: string;
+  /** Cancel (bottom left, also Escape): ask again later. */
   onLater: () => void;
+  /** Skip (centre): leave this one unplaced and move on. */
+  onSkip?: () => void;
+  /** Overrides what Cancel does (a list closes instead of deferring one item). */
+  onCancel?: () => void;
   onAskAtCheckout?: () => void;
   onDescribe?: () => void;
   onSavePlace: (spotKey: string) => void;
@@ -65,8 +71,11 @@ export function PlaceOnMap({
   embedded?: boolean;
   /** When set (check-off dock), register taps/selection on the main StoreMap. */
   onMapController?: (ctl: PlaceMapController | null) => void;
+  /** Extra content between the map and the buttons. */
+  children?: React.ReactNode;
 }) {
-  useDismiss(onLater, !embedded);
+  const cancel = onCancel ?? onLater;
+  useDismiss(cancel, !embedded);
   const [standing, setStanding] = useState(false);
   const [pendingId, setPendingId] = useState<string>();
   const [pendingAt, setPendingAt] = useState<Point>();
@@ -88,19 +97,25 @@ export function PlaceOnMap({
 
   const sameCell = (a: Point | undefined, b: Point) => !!a && a.x === b.x && a.y === b.y;
 
+  const confirmPlace = useCallback((place: Place, at?: Point) => {
+    // On to its sections (if it has a section editor), else saved where tapped (or at its centre from OK).
+    if ((place.kind === 'shelf' || place.kind === 'area') && openRef.current) {
+      openRef.current(place);
+    } else {
+      const r = footprint(place);
+      const pt = at ?? { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+      saveRef.current(exactKey(place.id, exactSpotAt(place, pt.x, pt.y)));
+    }
+    setPendingId(undefined);
+  }, []);
+
   const tapPlace = useCallback((place: Place | undefined, at: Point) => {
     const cell = { x: Math.floor(at.x), y: Math.floor(at.y) };
     if (place) {
       setPendingAt(undefined);
       if (pendingIdRef.current === place.id) {
-        // Second tap on the same shelf or area confirms: on to its sections (if it has a section editor), else saved where tapped.
-        if ((place.kind === 'shelf' || place.kind === 'area') && openRef.current) {
-          openRef.current(place);
-        } else {
-          // Exact spot under the tap (fractions allowed) so the pin matches where they tapped.
-          saveRef.current(exactKey(place.id, exactSpotAt(place, at.x, at.y)));
-        }
-        setPendingId(undefined);
+        // Second tap on the same shelf or area is the same as OK.
+        confirmPlace(place, at);
         return;
       }
       setPendingId(place.id);
@@ -120,7 +135,13 @@ export function PlaceOnMap({
       return;
     }
     setPendingAt(cell);
-  }, [layout]);
+  }, [layout, confirmPlace]);
+
+  const canOk = !!pending || !!pendingAt;
+  const ok = () => {
+    if (pending) confirmPlace(pending);
+    else if (pendingAt) { saveFloorRef.current?.(pendingAt); setPendingAt(undefined); }
+  };
 
   useEffect(() => {
     setPendingId(undefined);
@@ -146,7 +167,6 @@ export function PlaceOnMap({
           <h2>Where was <b>{itemName}</b>?</h2>
           {queueHint && <span className="muted small">{queueHint}</span>}
         </div>
-        <button type="button" className="link" onClick={onLater}>{laterLabel}</button>
       </div>
 
       <p className="muted small place-on-map-hint">
@@ -215,6 +235,13 @@ export function PlaceOnMap({
           </div>
         </>
       )}
+
+      {children}
+      <div className="dialog-foot" role="group" aria-label="Actions">
+        <button type="button" className="btn" onClick={cancel}>Cancel</button>
+        {onSkip && <button type="button" className="btn" onClick={onSkip}>Skip</button>}
+        <button type="button" className="btn primary" disabled={!canOk} onClick={ok}>OK</button>
+      </div>
     </div>
   );
 

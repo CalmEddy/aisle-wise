@@ -2,7 +2,7 @@ import type { Clue, ListItem, Place, Point, StoreLayout } from '../core/types';
 import type { SectionLook } from '../display';
 import { PlaceOnMap } from './PlaceOnMap';
 import type { MapSpot } from './WhereBar';
-import { SheetClose } from './Dismiss';
+import { useDismiss } from './Dismiss';
 
 /**
  * "Where were these?": place deferred items one at a time on the map.
@@ -38,18 +38,23 @@ export function WhereList({
   onAskAtCheckout: (on: boolean) => void;
   onClose: () => void;
 }) {
+  useDismiss(onClose);
   const current = items[0];
   const rest = items.slice(1);
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet where-list" role="dialog" aria-label="Where were these?" onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onClose} />
         <div className="add-sheet-head">
           <h2>Where were these?</h2>
         </div>
         <p className="muted small">Tap a shelf or area to place it on a section. Tap open floor twice to make a place.</p>
-        {items.length === 0 && <p className="muted">All placed. Thanks!</p>}
+        {items.length === 0 && (
+          <>
+            <p className="muted">All placed. Thanks!</p>
+            <div className="dialog-foot"><button type="button" className="btn primary" onClick={onClose}>Done</button></div>
+          </>
+        )}
         {current && (
           <PlaceOnMap
             key={current.id}
@@ -58,17 +63,17 @@ export function WhereList({
             layout={layout}
             look={look}
             mapSpots={mapSpotsOf?.(current)}
-            laterLabel="Skip"
             queueHint={rest.length ? `${rest.length} more` : undefined}
-            onLater={() => onSkip(current)}
+            onLater={onClose}
+            onCancel={onClose}
+            onSkip={() => onSkip(current)}
             onDescribe={() => onDescribe(current)}
             onSavePlace={(key) => onSavePlace(current, key)}
             onSaveClue={(clue) => onSaveClue(current, clue)}
             onSaveFloor={onSaveFloor ? (at) => onSaveFloor(current, at) : undefined}
             onOpenPlace={onOpenPlace ? (place) => onOpenPlace(current, place) : undefined}
-          />
-        )}
-        {rest.length > 0 && (
+          >
+          {rest.length > 0 && (
           <ul className="where-list-queue" aria-label="Still to place">
             {rest.map((item) => (
               <li key={item.id}>{item.name}</li>
@@ -79,6 +84,8 @@ export function WhereList({
           <input type="checkbox" checked={askAtCheckout} onChange={(e) => onAskAtCheckout(e.target.checked)} />
           <span>At this store, ask me here at checkout instead of as I go</span>
         </label>
+          </PlaceOnMap>
+        )}
       </div>
     </div>
   );

@@ -158,9 +158,9 @@ test('sort sits by the search box; the phone map is the whole map, and one switc
   await expect(map).toBeVisible();
   // List options has the same choice.
   await toggleListOptions(page);
-  await page.getByRole('radio', { name: 'Hide the map' }).click();
+  await page.getByRole('checkbox', { name: 'Show the map' }).uncheck();
   await expect(map).toHaveCount(0);
-  await page.getByRole('radio', { name: 'Show the whole map' }).click();
+  await page.getByRole('checkbox', { name: 'Show the map' }).check();
   await expect(map).toBeVisible();
   await toggleListOptions(page);
 });

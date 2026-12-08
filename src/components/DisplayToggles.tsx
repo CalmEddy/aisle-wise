@@ -1,4 +1,4 @@
-import type { Display, ListSort, ListsEditSort, MapView } from '../display';
+import type { Display, ListSort, ListsEditSort } from '../display';
 import { resolveItemsGroupByCategory, resolveListSort, resolveListsEditSort, resolveMapView } from '../display';
 import { Icon, type IconName } from './Icon';
 
@@ -111,20 +111,21 @@ export function ItemsViewToggle({ display, setDisplay }: {
   );
 }
 
-const MAP_VIEWS: SortOption<MapView>[] = [
-  { id: 'off', icon: 'x', word: 'Off', label: 'Hide the map' },
-  { id: 'full', icon: 'map', word: 'Whole', label: 'Show the whole map' },
-];
-
-/** Shop map on a phone: hidden, or the whole store. */
+/** Shop map on a phone: shown (the whole store) or hidden. */
 export function MapViewToggle({ display, setDisplay }: {
   display: Display;
   setDisplay: (fn: (d: Display) => Display) => void;
 }) {
   return (
-    <div className="map-view-toggle">
-      <SortSegment name="Map" options={MAP_VIEWS} value={resolveMapView(display)} onPick={(id) => setDisplay((d) => ({ ...d, mapView: id }))} />
-    </div>
+    <label className="check toggle-check map-view-toggle">
+      <input
+        type="checkbox"
+        checked={resolveMapView(display) !== 'off'}
+        aria-label="Show the map"
+        onChange={(e) => setDisplay((d) => ({ ...d, mapView: e.target.checked ? 'full' : 'off' }))}
+      />
+      <span>Show map</span>
+    </label>
   );
 }
 
@@ -144,8 +145,7 @@ export function ListsEditSortToggle({ display, setDisplay }: {
 }
 
 /**
- * On/off switches: an icon and a short word each (full names for screen readers
- * and tooltips). A switch that is on shows a check. The colour/icon pairs are
+ * On/off switches as checkboxes (full names for screen readers and tooltips). The colour/icon pairs are
  * grouped under "Map" and "List".
  */
 export function DisplayToggles({ display, setDisplay, show, offByDefault = [] }: {
@@ -157,18 +157,15 @@ export function DisplayToggles({ display, setDisplay, show, offByDefault = [] }:
 }) {
   const on = (k: Switch) => display[k] ?? !offByDefault.includes(k);
   const button = (k: Switch) => (
-    <button
-      key={k}
-      type="button"
-      className="toggle"
-      aria-pressed={on(k)}
-      aria-label={LABELS[k]}
-      title={LABELS[k]}
-      onClick={() => setDisplay((d) => ({ ...d, [k]: !(d[k] ?? !offByDefault.includes(k)) }))}
-    >
-      <Icon name={on(k) ? 'check' : CHIPS[k].icon} />
+    <label key={k} className="check toggle-check" title={LABELS[k]}>
+      <input
+        type="checkbox"
+        checked={on(k)}
+        aria-label={LABELS[k]}
+        onChange={() => setDisplay((d) => ({ ...d, [k]: !(d[k] ?? !offByDefault.includes(k)) }))}
+      />
       <span>{CHIPS[k].word}</span>
-    </button>
+    </label>
   );
   const grouped = new Set(GROUPS.flatMap((g) => g.keys));
   return (

@@ -10,6 +10,7 @@ import { HelpButton, HelpSheet } from './components/HelpSheet';
 import { advance, endTour, initialTour, isFirstVisit, LISTS_STEPS, nextStep, showSharing, startTour, type TourState, type TourTrack } from './core/tour';
 import { ListsManageView } from './components/ListsManageView';
 import { StoreSheet } from './components/StoreSheet';
+import { useDismiss } from './components/Dismiss';
 import { DisplayToggles, MapViewToggle } from './components/DisplayToggles';
 import { Icon, type IconName } from './components/Icon';
 import { storeHere } from './core/stores';
@@ -236,6 +237,7 @@ export default function App() {
   const [deletedStore, setDeletedStore] = useState<{ id: string; name: string; snapshot: Snapshot }>();
   const [confirmClearWhere, setConfirmClearWhere] = useState(false);
   useEffect(() => { if (!listOptsOpen) setConfirmClearWhere(false); }, [listOptsOpen]);
+  useDismiss(() => setListOptsOpen(false), listOptsOpen);
   useEffect(() => {
     const check = () => {
       const join = /^#join=([A-Za-z0-9]+)$/.exec(location.hash)?.[1];
@@ -1930,7 +1932,7 @@ export default function App() {
                     offByDefault={['listPrice']}
                   />
                   <p className="menu-section">Map &amp; list look</p>
-                  <MapViewToggle display={display} setDisplay={setDisplay} />
+                  <div className="toggles"><MapViewToggle display={display} setDisplay={setDisplay} /></div>
                   <DisplayToggles
                     display={display}
                     setDisplay={setDisplay}
@@ -2014,6 +2016,9 @@ export default function App() {
                       </ul>
                     </div>
                   )}
+                  <div className="menu-done">
+                    <button type="button" className="btn primary" onClick={() => setListOptsOpen(false)}>Done</button>
+                  </div>
                 </div>
               )}
             </div>
