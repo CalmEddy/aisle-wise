@@ -287,7 +287,7 @@ const deptInfo = (d: Dept) => DEPTS.find((x) => x.id === d)!;
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** The generated parts of a map for a model (ids "g-…"), and the store's size, entrance and checkout. */
-export function generateParts(model: StoreModel, arrangement: Arrangement & { placements?: Record<string, Placement>; labels?: LabelStyle; aisleGroups?: { from: string; to: string }[]; directions?: Record<string, Orientation>; shapes?: Record<string, SectionShape>; door?: number; wallOrder?: Record<MainWall, string[]> } = {}) {
+export function generateParts(model: StoreModel, arrangement: Arrangement & { placements?: Record<string, Placement>; labels?: LabelStyle; aisleGroups?: { from: string; to: string }[]; directions?: Record<string, Orientation>; shapes?: Record<string, SectionShape>; door?: number; wallOrder?: Record<MainWall, string[]>; /** Template wall order fills sections that have no wall of their own. A section that already names its wall keeps it. */ keepSetWalls?: boolean } = {}) {
   const placements = arrangement.placements ?? {};
   const L = AISLE_LENGTH;
   // Blocks of shelving: the numbered aisles, runs of aisles the shopper made into their own block,
@@ -468,6 +468,8 @@ export function generateParts(model: StoreModel, arrangement: Arrangement & { pl
     const keys = (arrangement.wallOrder?.[wall] ?? []).filter((k) => placed.some((p) => p.sec.key === k));
     keys.forEach((k, i) => {
       const p = placed.find((x) => x.sec.key === k)!;
+      // A section that already says which wall it is on (the autobuild) keeps that. The shopper's own wall order still wins.
+      if (arrangement.keepSetWalls && p.sec.wall) return;
       p.wall = wall;
       p.along = (i + 0.5) / keys.length;
     });
@@ -670,7 +672,7 @@ export function regenerate(layout: StoreLayout, model: StoreModel): StoreLayout 
   const tWalls = templateById(gen.template)?.gen.wallOrder;
   const keys = new Set(model.sections.map((x) => x.key));
   const wallOrder = gen.wallOrder ?? (tWalls && { left: tWalls.left.filter((k) => keys.has(k)), back: tWalls.back.filter((k) => keys.has(k)), right: tWalls.right.filter((k) => keys.has(k)) });
-  const parts = generateParts({ ...model, aisles: model.aisles.filter((a) => !elsewhere(a.label)) }, { ...gen, ...(wallOrder && { wallOrder }), labels: layout.labels });
+  const parts = generateParts({ ...model, aisles: model.aisles.filter((a) => !elsewhere(a.label)) }, { ...gen, ...(wallOrder && { wallOrder }), ...(!gen.wallOrder && wallOrder && { keepSetWalls: true }), labels: layout.labels });
   // Changed parts move with the map: by as much as the map moved them since they were changed (an aisle added
   // beside them, the walls further out), keeping the changes. One changed before this was kept (no origin) and now
   // in the way of the rebuilt map goes where the map now has it.

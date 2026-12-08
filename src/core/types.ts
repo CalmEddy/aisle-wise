@@ -184,6 +184,13 @@ export interface GeneratedMap extends Arrangement {
   directions?: Record<string, Orientation>;
   /** How a section's shelves are shaped ("block:A" → short stubs, or split in two by a walkway); long when not said. */
   shapes?: Record<string, SectionShape>;
+  /**
+   * Spots the autobuild derived for items with no category (`productId` → `placeId@u,v`).
+   * Not a place the shopper saved: a saved spot or a "Where was it?" answer still wins.
+   */
+  itemAt?: Record<string, string>;
+  /** Fingerprint of the last check-off map applied here, so a rebuild runs when trips change it. */
+  orderStamp?: string;
 }
 
 /**

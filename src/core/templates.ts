@@ -1,7 +1,10 @@
+import type { Catalog } from './catalog';
 import { DEFAULT_TEMPLATE_ID, PIN_CONFIDENCE, templateById, type Seed, type StoreTemplate } from '../data/storeTemplates';
 import { blankStore } from './build';
 import { buildModel, regenerate, SEED_PREFIX, type SectionModel, type StoreModel } from './generate';
+import { applyTrips } from './orderMap';
 import { parentOf, topOf } from './taxonomy';
+import type { Trip } from './trips';
 import type { Clue, Product, StoreLayout } from './types';
 
 /**
@@ -49,10 +52,20 @@ export function seedProducts(layout: StoreLayout, products: readonly Product[]):
   });
 }
 
-/** What the store's map is built from: the answers, plus the template's seeds where nothing's been answered. */
-export function storeModel(layout: StoreLayout, products: Product[]): StoreModel {
-  const model = buildModel([...products, ...seedProducts(layout, products)], layout.id, { aisleCount: layout.gen?.aisleCount });
-  return layout.gen?.blank ? withOuterWalls(model) : model;
+/** The map from answers and template seeds, before check-off order adds anything. */
+export function answerModel(layout: StoreLayout, products: Product[]): StoreModel {
+  return buildModel([...products, ...seedProducts(layout, products)], layout.id, { aisleCount: layout.gen?.aisleCount });
+}
+
+/**
+ * What the store's map is built from: the answers, plus the template's seeds where nothing's been answered.
+ * When trips are passed, the autobuild adds sections the answers have not already placed.
+ */
+export function storeModel(layout: StoreLayout, products: Product[], trips?: Trip[], catalog?: Catalog): StoreModel {
+  const model = answerModel(layout, products);
+  const learned = layout.gen?.enabled && trips?.length && catalog ? applyTrips(model, layout, products, trips, catalog) : undefined;
+  const next = learned?.changed ? learned.model : model;
+  return layout.gen?.blank ? withOuterWalls(next) : next;
 }
 
 /**

@@ -40,10 +40,10 @@ import { cutAisles, cutUnder, renumberAisles, type CutNumbers } from './core/cut
 import { planOpenArea } from './core/openArea';
 import { parseLabel, type LabelStyle } from './core/labels';
 import { doorQuestion } from './core/door';
-import { buildModel, changedParts, modelKey, newlyEdited, regenerate } from './core/generate';
+import { changedParts, modelKey, newlyEdited, regenerate } from './core/generate';
 import { aisleNumber, DEPTS } from './core/clues';
 import { DEFAULT_TEMPLATE_ID } from './data/storeTemplates';
-import { describeArrangement, learnArrangement, relevant, unplacedBack, type LayoutQuestion } from './core/learn';
+import { learnArrangement, relevant, unplacedBack, type LayoutQuestion } from './core/learn';
 import { productFor, resolveSpot } from './core/locate';
 import {
   addToMasterList, applyBothShare, applyListShare, applyStoreShare, decodeShare, shareFromHash, type Share, type SharedItem,
@@ -84,6 +84,8 @@ export interface QuickAddResult {
 }
 
 const newId = () => Math.random().toString(36).slice(2, 10);
+/** Latest trips, read by the map rebuild. That effect is declared above the trips state, and moving either hook would change hook order. */
+const tripsNow: { current: Trip[] } = { current: [] };
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -427,7 +429,7 @@ export default function App() {
     if (!layout.gen && !(hasAnswers && layout.places.length === 0)) return;
     const gen = layout.gen ?? { enabled: true, entrance: 'left' as const, locked: [] };
     if (!gen.enabled) return;
-    const model = storeModel(layout, products);
+    const model = storeModel(layout, products, tripsNow.current, catalog);
     if (modelKey(model, { ...gen, labels: layout.labels }) === gen.key) return;
     // Outline what changed, until the next trip (or it's tapped in Edit map) – but not on a store's
     // first map, where everything is new and outlines would just cover it.
@@ -439,7 +441,7 @@ export default function App() {
       if (l.id !== layout.id) return l;
       const live = l.gen ?? gen;
       if (!live.enabled) return l;
-      const liveModel = storeModel(l, products);
+      const liveModel = storeModel(l, products, tripsNow.current, catalog);
       if (modelKey(liveModel, { ...live, labels: l.labels }) === live.key) return l;
       const after = regenerate({ ...l, gen: live }, liveModel);
       if (!first) outlined = changedParts(l, after);
@@ -632,6 +634,7 @@ export default function App() {
 
   // Check-off order per trip, per store (on this phone only), for learning the layout later.
   const [trips, setTrips] = usePersistentState<Trip[]>('aw.trips', []);
+  tripsNow.current = trips;
 
   // ---- Learning how the store is arranged from the trips ----
   /** This store's trip in progress (first and last check-off), for the trip-done summary. */
@@ -649,12 +652,18 @@ export default function App() {
   const shownLayout = useMemo(() => withHoldings(layout, products, new Map(categories.map((c) => [c.id, c.name]))), [layout, products, categories]);
 
   const learned = useMemo(() => learnArrangement(layout, products, trips, catalog), [layout, products, trips, catalog]);
-  // What the trips clearly show goes on the map straight away (mid-trip too); the changes are outlined.
-  const learnedKey = JSON.stringify(learned.apply);
+  // Check-off order updates the map on its own. A stamp on the layout makes the rebuild above read the new trips.
+  const learnedKey = JSON.stringify({ stamp: learned.stamp, at: learned.itemAt });
   useEffect(() => {
-    if (!layout.gen?.enabled || !Object.keys(learned.apply).length) return;
-    setLayouts((prev) => prev.map((x) => (x.id === layout.id && x.gen ? { ...x, gen: { ...x.gen, ...learned.apply } } : x)));
-    setNotice(`Map updated from your trips: ${describeArrangement(learned.apply, buildModel(products, layout.id))}.`);
+    if (!layout.gen?.enabled || !learned.stamp) return;
+    const sameAt = JSON.stringify(layout.gen.itemAt ?? {}) === JSON.stringify(learned.itemAt ?? {});
+    if (layout.gen.orderStamp === learned.stamp && sameAt) return;
+    setLayouts((prev) => prev.map((x) => {
+      if (x.id !== layout.id || !x.gen) return x;
+      if (x.gen.orderStamp === learned.stamp && JSON.stringify(x.gen.itemAt ?? {}) === JSON.stringify(learned.itemAt ?? {})) return x;
+      return { ...x, gen: { ...x.gen, orderStamp: learned.stamp, itemAt: learned.itemAt ?? {}, key: undefined } };
+    }));
+    if (learned.notice) setNotice(`Map updated from your trips: ${learned.notice}.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [learnedKey, layout.id]);
 
@@ -675,20 +684,20 @@ export default function App() {
   }
   /** The blocks of shelving on this store's generated map, and which way each runs (for Store settings). */
   const storeBlocks = useMemo(() => {
-    const m = storeModel(layout, products);
+    const m = storeModel(layout, products, trips, catalog);
     const gen = layout.gen;
     const out: { ref: string; name: string; dir: 'vertical' | 'horizontal'; group: boolean; shape?: SectionShape }[] = [];
     for (const g of gen?.aisleGroups ?? []) out.push({ ref: `aisles:${g.from}`, name: `Aisles ${g.from}–${g.to}`, dir: gen?.directions?.[`aisles:${g.from}`] ?? 'horizontal', group: true });
     for (const b of m.blocks) out.push({ ref: `block:${b.section}`, name: `Section ${b.section}`, dir: gen?.directions?.[`block:${b.section}`] ?? 'vertical', group: false, shape: gen?.shapes?.[`block:${b.section}`] ?? 'long' });
     return out;
-  }, [products, layout.id, layout.gen]);
+  }, [products, layout, trips, catalog]);
   /** Which arrangement settings this store's map has (for Store settings). */
   const layoutHas = useMemo(() => {
-    const m = storeModel(layout, products);
+    const m = storeModel(layout, products, trips, catalog);
     const back = unplacedBack(m).map((d) => DEPTS.find((x) => x.id === d)!.name);
     const has = relevant(m);
     return { aisles: has.includes('aisleOne'), produce: has.includes('produce') && m.sections.some((x) => x.dept === 'produce' && !x.wall), backWall: back.length >= 2 ? [back[0], back[back.length - 1]] as [string, string] : undefined };
-  }, [products, layout.id]);
+  }, [products, layout, trips, catalog]);
   /** The shopper's answer to the layout question (undefined: not sure). */
   function answerLayout(q: LayoutQuestion, option: number | undefined) {
     const gen = layout.gen;
