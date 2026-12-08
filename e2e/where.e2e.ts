@@ -75,7 +75,7 @@ test('ask later, then review before you go', async ({ page }) => {
   await expect(list).toContainText('All placed');
 });
 
-test('learns which way round the store is from trips, and redraws the map', async ({ page }) => {
+test('trips do not turn a store that already has aisles around', async ({ page }) => {
   const aisle = (name: string, n: string, c: string) => ({ id: name, name, categoryId: c, clues: { s1: { kind: 'aisle', aisle: n, pos: 'middle' } } });
   const products = [
     { id: 'Apples', name: 'Apples', categoryId: 'produce_fruits', clues: { s1: { kind: 'dept', dept: 'produce' } } },
@@ -92,11 +92,11 @@ test('learns which way round the store is from trips, and redraws the map', asyn
     trips: [trip(t0), trip(t0 + 864e5)],
     items: [{ id: 'i1', name: 'Cereal', productId: 'Cereal', done: false }],
   });
-  await expect(page.locator('.toast')).toContainText('aisle 1 is on the left');
+  await expect(page.locator('.toast')).toHaveCount(0);
   const l = (await saved<any[]>(page, 'layouts'))[0];
-  expect(l.gen.aisleOne).toBe('far');
+  expect(l.gen.aisleOne).toBeUndefined();
   const x = (id: string) => l.places.find((p: any) => p.id === id).x;
-  expect(x('g-shelf-1-L')).toBeLessThan(x('g-shelf-6-L'));
+  expect(x('g-shelf-1-L')).toBeGreaterThan(x('g-shelf-6-L'));
   expect(l.entrance).toEqual({ x: Math.floor(l.width / 2), y: l.height - 1 });
   await tick(page, 'Cereal');
   await expect(page.locator('.trip-done-card .layout-question:not(.door-card)')).toHaveCount(0);

@@ -1,31 +1,16 @@
 import type { Catalog } from './catalog';
 import { DEPTS } from './clues';
-import { Floor, UNREACHABLE } from './floor';
-import { BACK_WALL, buildModel, regenerate, type StoreModel } from './generate';
-import { locateProduct } from './locate';
+import { BACK_WALL, type StoreModel } from './generate';
+import { applyTrips } from './orderMap';
+import { answerModel } from './templates';
 import type { Trip } from './trips';
-import type { Arrangement, GeneratedMap, LayoutSetting, Point, Product, StoreLayout } from './types';
+import type { Arrangement, GeneratedMap, LayoutSetting, Product, StoreLayout } from './types';
 
 /**
- * Learning how a store is arranged from the order things were picked up in.
- *
- * Shoppers walk a store sensibly: in through the entrance, along the way,
- * out at the checkout. So for each way the store could be arranged (aisle 1
- * on the right or the left, Produce on the right wall or the left, the back
- * wall one way round or the other), we measure how far the recorded trips
- * would have walked. The arrangement with the shortest walks is most likely
- * right. When it's clearly shorter, the map is updated; when two
- * arrangements are about the same, we ask one question instead.
- *
- * Every map is drawn the same way round (the back of the store at the top,
- * the entrance in the middle of the front), so there's no mirror image to
- * tell apart.
+ * The autobuild. Check-off order places sections the shopper has not already
+ * put on the map (see orderMap.ts). It does not ask which way the store faces:
+ * the questions below are only for when a setting is still offered by hand.
  */
-
-/** How much longer the next-best arrangement's walks must be before we're sure (8%). */
-export const CLEAR_MARGIN = 0.08;
-/** Picks (with a known place) needed before learning or asking anything. */
-export const MIN_PICKS = 6;
 
 export interface LayoutQuestion {
   setting: LayoutSetting;
@@ -34,21 +19,19 @@ export interface LayoutQuestion {
 }
 
 export interface Learned {
-  /** Settings the trips show clearly, where they differ from the map now. */
+  /** Arrangement switches the trips used to flip. The autobuild no longer sets these; the order places sections instead. */
   apply: Arrangement;
-  /** One question, for what the trips can't settle. */
+  /** One question, for what the trips can't settle. The autobuild does not ask. */
   question?: LayoutQuestion;
-  /** Picks used (ones the map could place). */
+  /** Picks used. */
   picks: number;
+  /** Derived spots for items with no category. Not a shopper-saved location. */
+  itemAt?: Record<string, string>;
+  /** Set when the map does not yet show what the trips imply. */
+  notice?: string;
+  /** Changes when the learned sections change. */
+  stamp?: string;
 }
-
-type Choice<K extends keyof Arrangement> = NonNullable<Arrangement[K]>;
-const CHOICES: { [K in keyof Arrangement]-?: [Choice<K>, Choice<K>] } = {
-  aisleOne: ['near', 'far'],
-  produce: ['near', 'far'],
-  backWall: ['usual', 'reversed'],
-};
-const current = <K extends keyof Arrangement>(gen: GeneratedMap, k: K): Choice<K> => (gen[k] ?? CHOICES[k][0]) as Choice<K>;
 
 const deptName = (id: string) => DEPTS.find((d) => d.id === id)?.name ?? id;
 
@@ -109,84 +92,20 @@ export function questionFor(setting: LayoutSetting, model: StoreModel): LayoutQu
   }
 }
 
-/** Every combination of the given settings, the rest as they are now. */
-function combinations(gen: GeneratedMap, free: (keyof Arrangement)[]): Arrangement[] {
-  let out: Arrangement[] = [{ aisleOne: current(gen, 'aisleOne'), produce: current(gen, 'produce'), backWall: current(gen, 'backWall') }];
-  for (const k of free) out = out.flatMap((a) => CHOICES[k].map((v) => ({ ...a, [k]: v })));
-  return out;
-}
-
-const same = (a: Arrangement, b: Arrangement) => a.aisleOne === b.aisleOne && a.produce === b.produce && a.backWall === b.backWall;
-
 /**
- * What the trips at this store say about how it's arranged: settings to
- * change, and at most one question. Only for maps generated from answers.
+ * What the trips at this store add to the map. Sections the shopper already
+ * placed (a clue, a seed, a locked shelf) stay. The autobuild does not ask.
  */
 export function learnArrangement(layout: StoreLayout, products: Product[], trips: Trip[], catalog: Catalog): Learned {
-  const gen = layout.gen;
-  if (!gen?.enabled) return { apply: {}, picks: 0 };
-  const model = buildModel(products, layout.id);
-  const sure = new Set(gen.sure ?? []);
-  const skipped = new Set(gen.skipped ?? []);
-  const free = relevant(model).filter((k) => !sure.has(k));
-  const mine = trips.filter((t) => t.layoutId === layout.id && t.picks.length >= 2);
-
-  // Where each pick is in each candidate arrangement.
-  const combos = combinations(gen, free);
-  const candidates = combos.map((arr) => {
-    const l = regenerate({ ...layout, gen: { ...gen, ...arr } }, model);
-    const points = mine.map((t) => t.picks.map((p): Point | undefined => {
-      const product = (p.productId && catalog.productById.get(p.productId)) || catalog.match(p.name);
-      const at = product && locateProduct(product, l, catalog);
-      // Only where the shopper said (or saved) it is: a place the map guessed from its kind would be the map
-      // agreeing with itself, not evidence.
-      return at?.kind === 'spot' && at.exact ? at.spot.point : undefined;
-    }));
-    return { arr, l, floor: new Floor(l), points };
-  });
-  // Only picks every arrangement can place count (so all are measured on the same walk).
-  const counts = mine.map((t, ti) => t.picks.map((_, pi) => candidates.every((c) => c.points[ti][pi])));
-  const picks = counts.flat().filter(Boolean).length;
-  const asked = (): LayoutQuestion | undefined => undefined;
-  if (picks < MIN_PICKS || !free.length) return { apply: {}, question: asked(), picks };
-
-  const scores = candidates.map((c) => {
-    let total = 0;
-    mine.forEach((_, ti) => {
-      const pts = c.points[ti].filter((_, pi) => counts[ti][pi]) as Point[];
-      if (pts.length < 2) return;
-      let d = c.floor.distance(c.l.entrance, pts[0]);
-      for (let i = 1; i < pts.length; i++) d += c.floor.distance(pts[i - 1], pts[i]);
-      d += c.floor.distance(pts[pts.length - 1], c.l.checkout);
-      total += Math.min(d, UNREACHABLE);
-    });
-    return total;
-  });
-  const bestIndex = scores.indexOf(Math.min(...scores));
-  const best = combos[bestIndex];
-  const bestScore = scores[bestIndex] || 1;
-
-  const apply: Arrangement = {};
-  let question: LayoutQuestion | undefined;
-  // The map only turns itself round on its own after two trips, and never once it has been edited by hand
-  // (cut, moved, made into blocks or placed): redrawing it then would leave those edits behind. It asks instead.
-  const edited = gen.locked.length > 0 || !!gen.aisleGroups?.length || Object.keys(gen.placements ?? {}).some((r) => !r.startsWith('isl:'));
-  const onItsOwn = mine.length >= 2 && !edited;
-  for (const k of free) {
-    const flipped = { ...best, [k]: CHOICES[k].find((v) => v !== best[k]) };
-    const other = scores[combos.findIndex((c) => same(c, flipped))];
-    const margin = (other - bestScore) / bestScore;
-    if (margin >= CLEAR_MARGIN && !onItsOwn) {
-      // Clear, but not to be changed by itself: ask (if it's not already that way round).
-      if (best[k] !== current(gen, k) && !skipped.has(k) && !question) question = questionFor(k, model);
-    } else if (margin >= CLEAR_MARGIN) {
-      if (best[k] !== current(gen, k)) (apply as Record<string, string>)[k] = best[k]!;
-    } else if (other !== bestScore && !skipped.has(k) && !question) {
-      // The trips say something about this, but not clearly.
-      question = questionFor(k, model);
-    }
-  }
-  return { apply, question: question ?? asked(), picks };
+  if (!layout.gen?.enabled) return { apply: {}, picks: 0 };
+  const learned = applyTrips(answerModel(layout, products), layout, products, trips, catalog);
+  return {
+    apply: {},
+    picks: learned.picks,
+    itemAt: learned.itemAt,
+    ...(learned.notice && { notice: learned.notice }),
+    ...(learned.stamp && { stamp: learned.stamp }),
+  };
 }
 
 /** What changed, in a sentence ("aisle 1 is on the left"). */

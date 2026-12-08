@@ -77,6 +77,12 @@ export function locateProduct(product: Product, layout: StoreLayout, catalog: Ca
   if (product.clearedAt?.includes(layout.id) || product.mapClues?.[layout.id]) {
     return { kind: 'unknown', product };
   }
+  // An item with no category, placed by check-off order. A saved spot or a clue above still wins.
+  const learnedKey = layout.gen?.itemAt?.[product.id];
+  if (learnedKey) {
+    const learned = resolveSpot(learnedKey, layout, catalog);
+    if (learned) return { kind: 'spot', spot: learned, product, exact: false };
+  }
   // Something of the same kind was said to be somewhere here: this is most likely beside it.
   // (Not a table or stand: those are displays of a few things, not where the kind lives.)
   // (Only beside one in a place where the kind lives: not a melon on this week's table, or one odd item.)
