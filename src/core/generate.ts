@@ -44,6 +44,8 @@ interface AisleModel {
   chilled?: boolean;
   /** Categories on each side, with how far along (for ordering). */
   sides: { L: { categoryId: string; pos: AislePos }[]; R: { categoryId: string; pos: AislePos }[] };
+  /** Sides a trip parked without a second neighbor. Dashed even when the other side is confirmed. */
+  provisional?: ('L' | 'R')[];
   /** Answered without a side: it could be either (both shelves show it; neither side is claimed). */
   either: { categoryId: string; pos: AislePos }[];
 }
@@ -261,7 +263,7 @@ export function modelKey(model: StoreModel, settings: GenSettings): string {
     ...(settings.wallOrder && { wo: settings.wallOrder }),
     ...(settings.directions && Object.keys(settings.directions).length && { dr: settings.directions }),
     ...(settings.shapes && Object.keys(settings.shapes).length && { sh: settings.shapes }),
-    a: model.aisles.map((a) => [a.label, a.seen ? 1 : 0, a.freezer ? 1 : a.chilled ? 2 : 0, cats(a, 'L'), cats(a, 'R')]),
+    a: model.aisles.map((a) => [a.label, a.seen ? 1 : 0, a.freezer ? 1 : a.chilled ? 2 : 0, cats(a, 'L'), cats(a, 'R'), a.provisional ?? []]),
     d: [...model.depts].sort(),
     ...(model.blocks.length && { bl: model.blocks.map((b) => [b.section, b.seen ? 1 : 0, b.max, b.shelves, b.temp ?? '']) }),
     ...(settings.labels && { lb: [settings.labels.example, settings.labels.roles, settings.labels.pairing] }),
@@ -347,6 +349,7 @@ export function generateParts(model: StoreModel, arrangement: Arrangement & { pl
     list.forEach((a, k) => {
       const freezer = a.freezer ? { temp: 'frozen' as const } : a.chilled ? { temp: 'chilled' as const } : {};
       const guess = a.seen ? {} : { guess: true };
+      const sideGuess = (side: 'L' | 'R') => (a.provisional?.includes(side) ? { guess: true } : guess);
       if (dir === 'vertical') {
         const fromRight = arrangement.aisleOne === 'far' ? k : m - 1 - k;
         const walk: Rect = { x: xBlocks + rect.x + 1 + 4 * fromRight, y: yShelf + rect.y, w: 2, h: L };
@@ -355,7 +358,7 @@ export function generateParts(model: StoreModel, arrangement: Arrangement & { pl
           // Walking up the aisle from the front, left is the smaller x.
           places.push({
             kind: 'shelf', id: `g-shelf-${a.label}-${side}`, label: `${a.label}${side}`, orientation: 'vertical',
-            x: side === 'L' ? walk.x - 1 : walk.x + 2, y: walk.y, length: L, categories: cats(a, side), ...guess, ...freezer,
+            x: side === 'L' ? walk.x - 1 : walk.x + 2, y: walk.y, length: L, categories: cats(a, side), ...sideGuess(side), ...freezer,
           });
         }
       } else {
@@ -366,7 +369,7 @@ export function generateParts(model: StoreModel, arrangement: Arrangement & { pl
         for (const side of ['L', 'R'] as const) {
           places.push({
             kind: 'shelf', id: `g-shelf-${a.label}-${side}`, label: `${a.label}${side}`, orientation: 'horizontal',
-            x: walk.x, y: side === 'L' ? walk.y - 1 : walk.y + 2, length: L, categories: cats(a, side), ...guess, ...freezer,
+            x: walk.x, y: side === 'L' ? walk.y - 1 : walk.y + 2, length: L, categories: cats(a, side), ...sideGuess(side), ...freezer,
           });
         }
       }
