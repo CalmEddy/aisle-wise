@@ -40,10 +40,10 @@ test('Describe…: Aisle, Wall and Open answers, with fridge/freezer', async ({ 
   await openDescribe(page);
   const panel = page.locator('.where-panel');
   await panel.getByRole('tab', { name: 'Open' }).click();
-  await expect(panel.getByRole('button', { name: 'Freezer', exact: true })).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Case' }).click();
-  await panel.getByRole('button', { name: 'Freezer', exact: true }).click();
-  await panel.getByRole('button', { name: 'Place case here' }).click();
+  await expect(panel.getByRole('radio', { name: 'Freezer', exact: true })).toHaveCount(0);
+  await panel.getByRole('radio', { name: 'Case' }).click();
+  await panel.getByRole('radio', { name: 'Freezer', exact: true }).check();
+  await panel.getByRole('button', { name: 'OK', exact: true }).click();
   expect(await clues(page)).toMatchObject({
     Milk: { kind: 'aisle', aisle: '12', side: 'R', temp: 'chilled' },
     Bread: { kind: 'wall', wall: 'right', part: 'back' },
@@ -56,21 +56,22 @@ test('Describe…: Aisle, Wall and Open answers, with fridge/freezer', async ({ 
 test('ask later, then review before you go', async ({ page }) => {
   await addItems(page, 'Bread, Jam');
   await tick(page, 'Bread');
-  await placeSheet(page, 'Bread').getByRole('button', { name: 'Later' }).click();
+  await placeSheet(page, 'Bread').getByRole('button', { name: 'Cancel' }).click();
   await tick(page, 'Jam');
-  await placeSheet(page, 'Jam').getByRole('button', { name: 'Later' }).click();
+  await placeSheet(page, 'Jam').getByRole('button', { name: 'Cancel' }).click();
   await page.locator('.trip-done-card').getByRole('button', { name: /Say where 2 things were/ }).click();
   const list = page.getByRole('dialog', { name: 'Where were these?' });
   await expect(list.locator('.place-on-map')).toHaveCount(1);
   await expect(list).toContainText('Bread');
   await list.getByRole('button', { name: 'Table, end, or checkout…' }).click();
   await page.locator('.where-panel').getByRole('tab', { name: 'Checkout' }).click();
-  await page.locator('.where-panel').getByRole('button', { name: 'At the checkout' }).click();
+  await page.locator('.where-panel').getByRole('button', { name: 'OK', exact: true }).click();
   await expect(list.locator('.place-on-map')).toContainText('Jam');
   await list.getByRole('button', { name: 'Table, end, or checkout…' }).click();
   await page.getByRole('tab', { name: 'End-cap' }).click();
   await page.getByLabel('Aisle number').fill('4');
-  await page.getByRole('button', { name: 'Front end' }).click();
+  await page.getByRole('radio', { name: 'Front end' }).check();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(list).toContainText('All placed');
 });
 
@@ -167,12 +168,13 @@ test('the map already has its kind: quiet-saves the spot; or all at checkout in 
   await expect(list).toContainText('Jam');
   await list.getByRole('button', { name: 'Table, end, or checkout…' }).click();
   await page.locator('.where-panel').getByRole('tab', { name: 'Checkout' }).click();
-  await page.getByRole('button', { name: 'At the checkout' }).click();
+  await page.locator('.where-panel').getByRole('button', { name: 'OK', exact: true }).click();
   await expect(list.locator('.place-on-map')).toContainText('Tea');
   await list.getByRole('button', { name: 'Table, end, or checkout…' }).click();
   await page.locator('.where-panel').getByRole('tab', { name: 'End-cap' }).click();
   await page.getByLabel('Aisle number').fill('7');
-  await page.getByRole('button', { name: 'Front end' }).click();
+  await page.getByRole('radio', { name: 'Front end' }).check();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(list.locator('.place-on-map')).toContainText('Soap');
   await expect(list.getByRole('checkbox')).toBeChecked();
 });
@@ -187,8 +189,8 @@ test('the map knows its kind, but it was on a display; the front wall is an answ
   await changePlace(page, 'Melon');
   await openDescribe(page, 'Melon');
   await page.getByRole('tab', { name: 'Open' }).click();
-  await page.getByRole('button', { name: 'Stand', exact: true }).click();
-  await page.getByRole('button', { name: 'Place stand here' }).click();
+  await page.getByRole('radio', { name: 'Stand', exact: true }).click();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
   await tick(page, 'Cards');
   await seedClue(page, { kind: 'wall', wall: 'front', part: 'left' });
   const corner = async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner');
@@ -209,8 +211,8 @@ test('a second table dragged onto the map is its own area', async ({ page }) => 
     await openDescribe(page);
     const panel = page.locator('.where-panel');
     await panel.getByRole('tab', { name: 'Open' }).click();
-    await panel.getByRole('button', { name: 'Table', exact: true }).click();
-    await panel.getByRole('button', { name: 'Place table here' }).click();
+    await panel.getByRole('radio', { name: 'Table', exact: true }).click();
+    await panel.getByRole('button', { name: 'OK', exact: true }).click();
   };
   await onTable('Grapes');
   await onTable('Batteries');
@@ -241,7 +243,7 @@ test('(testing) forget where one item is, or every item on the list, with Undo',
     .or(placeSheet(page, 'Granola'));
   await expect(granolaPlaced.first()).toBeVisible();
   if (await placeSheet(page).count()) {
-    await placeSheet(page).getByRole('button', { name: 'Later', exact: true }).click();
+    await placeSheet(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   } else {
     await page.locator('.toast .icon').click().catch(() => {});
   }
@@ -518,7 +520,7 @@ test('Open: dragging the area onto the aisles previews the cut, and placing it c
   await openDescribe(page);
   const panel = page.locator('.where-panel');
   await panel.getByRole('tab', { name: 'Open' }).click();
-  await panel.getByRole('button', { name: 'Stand', exact: true }).click();
+  await panel.getByRole('radio', { name: 'Stand', exact: true }).click();
   const corner = async () => (await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner');
   const before = (await corner()).places.filter((p: any) => p.kind === 'shelf').length;
   const map = panel.locator('.open-map svg.map');
@@ -538,7 +540,7 @@ test('Open: dragging the area onto the aisles previews the cut, and placing it c
   await page.mouse.move(to.x, to.y, { steps: 5 });
   await expect(panel).toContainText(/cut to make room/);
   await page.mouse.up();
-  await panel.getByRole('button', { name: 'Place stand here' }).click();
+  await panel.getByRole('button', { name: 'OK', exact: true }).click();
   await expect.poll(async () => (await corner()).places.filter((p: any) => p.kind === 'shelf').length).toBeGreaterThanOrEqual(before);
   await expect.poll(async () => (await corner()).places.some((p: any) => p.kind === 'area' && p.label === 'Stand 1')).toBe(true);
 });

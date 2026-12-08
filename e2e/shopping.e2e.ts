@@ -50,7 +50,7 @@ test('inline qty and rename work without opening the menu', async ({ page }) => 
 test('the item menu sets unit, price and note, and pins it on the map', async ({ page }) => {
   await addItems(page, 'milk');
   await toggleListOptions(page);
-  await page.getByRole('button', { name: 'Prices' }).click();
+  await page.getByRole('checkbox', { name: 'Prices', exact: true }).check();
   await row(page, 'Milk').getByRole('button', { name: /More options/ }).click();
   const menu = page.getByRole('dialog', { name: /Options for Milk/ });
   await menu.getByLabel('Unit for Milk').selectOption('box');
@@ -113,7 +113,7 @@ test('cart items have the ⋯ menu for place, aisle and price', async ({ page })
   await expect(menu.getByRole('button', { name: /Change place on the map/ })).toBeVisible();
   await expect(menu.getByRole('button', { name: /Table, end, or checkout/ })).toBeVisible();
   await menu.getByLabel('Price for Milk').fill('2.49');
-  await menu.getByRole('button', { name: 'Close window' }).click();
+  await menu.getByRole('button', { name: 'Done', exact: true }).click();
   const items = await saved<{ name: string; done?: boolean; price?: number }[]>(page, 'items');
   expect(items.find((i) => i.name === 'Milk')).toMatchObject({ done: true, price: 2.49 });
 });
@@ -158,9 +158,9 @@ test('sort sits by the search box; the phone map is the whole map, and one switc
   await expect(map).toBeVisible();
   // List options has the same choice.
   await toggleListOptions(page);
-  await page.getByRole('radio', { name: 'Hide the map' }).click();
+  await page.getByRole('checkbox', { name: 'Show the map' }).uncheck();
   await expect(map).toHaveCount(0);
-  await page.getByRole('radio', { name: 'Show the whole map' }).click();
+  await page.getByRole('checkbox', { name: 'Show the map' }).check();
   await expect(map).toBeVisible();
   await toggleListOptions(page);
 });

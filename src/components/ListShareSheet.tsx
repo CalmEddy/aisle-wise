@@ -7,7 +7,7 @@ import type { HouseholdApi } from '../sync/useHousehold';
 import { HouseholdAccount, InviteButton, STATUS_TEXT } from './HouseholdSheet';
 import { Icon } from './Icon';
 import { CopyPanel } from './ShareSheets';
-import { SheetClose } from './Dismiss';
+import { EscClose } from './Dismiss';
 
 /**
  * Sharing for one list: keep it in sync with the household, or (quietly, at the
@@ -52,7 +52,7 @@ export function ListShareSheet({ list, items, layout, catalog, api, onSetShared,
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet household" role="dialog" aria-label={`Share ${list.name}`} onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onClose} />
+        <EscClose onClose={onClose} />
         <h2>Share “{list.name}”</h2>
 
         {api.configured && (
@@ -138,9 +138,8 @@ export function ListShareSheet({ list, items, layout, catalog, api, onSetShared,
           </button>
         )}
 
-        <div className="sheet-actions">
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={onClose}>Close</button>
+        <div className="dialog-foot">
+          <button className="btn primary" onClick={onClose}>Done</button>
         </div>
       </div>
     </div>

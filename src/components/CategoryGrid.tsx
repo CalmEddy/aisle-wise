@@ -3,7 +3,7 @@ import { inWalkingOrder } from '../core/taxonomy';
 import type { Catalog } from '../core/catalog';
 import type { Category } from '../core/types';
 import { CategoryPicker } from './CategoryPicker';
-import { SheetClose } from './Dismiss';
+import { EscClose } from './Dismiss';
 import { Icon } from './Icon';
 
 /**
@@ -120,11 +120,10 @@ export function CategorySheet({ title, onClose, children }: { title: string; onC
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet cat-sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onClose} />
+        <EscClose onClose={onClose} />
         <h2>{title}</h2>
         {children}
-        <div className="sheet-actions">
-          <span style={{ flex: 1 }} />
+        <div className="dialog-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
         </div>
       </div>

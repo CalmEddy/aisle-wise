@@ -5,8 +5,7 @@ import { fresh, noPageErrors, saved, goTab, toggleListOptions } from './helpers'
 async function setRowOption(page: import('@playwright/test').Page, name: 'Quantity stepper' | 'Prices', on: boolean) {
   await goTab(page, 'Shop');
   await toggleListOptions(page);
-  const chip = page.getByRole('button', { name, exact: true });
-  if ((await chip.getAttribute('aria-pressed')) !== String(on)) await chip.click();
+  await page.getByRole('checkbox', { name, exact: true }).setChecked(on);
   await toggleListOptions(page);
 }
 

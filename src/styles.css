@@ -483,8 +483,11 @@ button { cursor: pointer; }
 }
 .toggle .icon-svg { width: 1em; height: 1em; }
 .toggle[aria-pressed='true'] { border-color: var(--accent); color: var(--text); background: var(--accent-soft); font-weight: 600; }
-.toggle-group { display: inline-flex; align-items: center; gap: 3px; flex: none; margin-left: 2px; }
-.toggle-group-name { font-size: var(--text-min); font-weight: 600; color: var(--muted); margin-right: 1px; }
+.toggle-check { min-height: var(--hit, 44px); gap: 10px; font-size: 0.95rem; color: var(--text); cursor: pointer; }
+.toggle-group { display: flex; flex-direction: column; align-items: stretch; gap: 0; flex: 1 1 100%; }
+.toggles:has(.toggle-check) { flex-direction: column; align-items: stretch; gap: 0; }
+.menu-done { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.toggle-group-name { font-size: var(--text-min); font-weight: 700; color: var(--muted); margin: 4px 0 0; }
 
 /* Editor: category chips */
 .row.stock { min-height: 40px; gap: 2px; }
@@ -2131,3 +2134,14 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 .sec-ed-back { display: inline-flex; align-items: center; gap: 0.2rem; white-space: nowrap; }
 .sec-ed-sec.placing-empty .sec-ed-band { width: 100%; }
 .sec-ed-sec.placing-empty.selected .sec-ed-band { outline: 2px solid var(--accent); }
+
+/* Dialog buttons: Cancel bottom left, a middle action (Skip) centred, OK / Done bottom right. */
+.dialog-foot { flex-wrap: wrap; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.dialog-foot .btn { min-height: var(--hit, 44px); min-width: 84px; }
+.dialog-foot .btn:only-child { margin-left: auto; }
+.dialog-foot .btn:disabled { opacity: 0.5; }
+.radio-check { min-height: 36px; gap: 8px; font-size: 0.95rem; }
+.radio-check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.where-row:has(.radio-check) { gap: 4px 14px; }
+.where-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; }
+.where-extra .where-stop { margin: 0; }

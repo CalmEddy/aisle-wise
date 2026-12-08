@@ -7,7 +7,7 @@ import { guessTemp } from './WhereBar';
 import type { AislePos, Clue, Fixture, OpenNear, Product, Rect, StoreLayout, Temp } from '../core/types';
 import { footprint } from '../core/geometry';
 import { Icon } from './Icon';
-import { SheetClose } from './Dismiss';
+import { useDismiss } from './Dismiss';
 
 type Tab = 'open' | 'endcap' | 'checkout';
 
@@ -21,6 +21,27 @@ const FIXTURES: [Fixture, string][] = [['table', 'Table'], ['case', 'Case'], ['s
 const PARTS: [AislePos, string][] = [['front', 'Front'], ['middle', 'Middle'], ['back', 'Back']];
 
 const FIXTURE_NAME: Record<Fixture, string> = { table: 'Table', case: 'Case', stand: 'Stand' };
+
+/** Pick one of a few: radio buttons (click the chosen one again to clear when `clearable`). */
+function Radios<T extends string>({ name, options, value, onPick, clearable }: {
+  name: string;
+  options: { id: T; label: React.ReactNode }[];
+  value: T | undefined;
+  onPick: (v: T | undefined) => void;
+  clearable?: boolean;
+}) {
+  return (
+    <>
+      {options.map((o) => (
+        <label key={o.id} className="check radio-check">
+          <input type="radio" name={name} checked={value === o.id} onChange={() => onPick(o.id)}
+            onClick={() => { if (clearable && value === o.id) onPick(undefined); }} />
+          <span>{o.label}</span>
+        </label>
+      ))}
+    </>
+  );
+}
 
 /** "5" or "12B" from an aisle's label ("Aisle 5"). */
 const aisleNo = (label: string) => /(\d+[A-Z]?)\s*$/i.exec(label)?.[1]?.toUpperCase();
@@ -69,6 +90,7 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
   /** More items waiting to be placed after this one. */
   queued?: number;
 }) {
+  useDismiss(onLater ?? onSkip);
   const startTab: Tab = current ? tabFor(current) : 'open';
   const [tab, setTab] = useState<Tab>(startTab);
   const [aisle, setAisle] = useState(current?.kind === 'endcap' ? current.aisle : '');
@@ -82,6 +104,7 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
   const [to, setTo] = useState(current?.kind === 'open' && current.across ? current.across.to : recentAisles[0] ?? '');
   const [acrossPart, setAcrossPart] = useState<AislePos | undefined>(current?.kind === 'open' && current.across ? current.across.part : 'middle');
   const [tapsAcross, setTapsAcross] = useState(0);
+  const [end, setEnd] = useState<'front' | 'back' | undefined>(current?.kind === 'endcap' ? current.end : undefined);
 
   // ----- on the map: a draggable area for "Open", a tapped aisle or shelf for "End-cap" -----
   const mapMode = !!layout && !!onPlaceArea;
@@ -139,6 +162,14 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
     ? { kind: 'open', across, ...(fixture && { fixture }), ...caseTemp }
     : { kind: 'open', ...(near && { near }), ...(fixture && { fixture }), ...caseTemp };
 
+  /** What OK does on the open tab, or nothing until a choice has been made. */
+  const okAction: (() => void) | undefined =
+    tab === 'open' && mapMode && rect ? () => onPlaceArea?.(rect, { label: areaName, ...(fixture === 'case' && temp && { temp }) })
+    : tab === 'open' && !mapMode ? (fixture && (!acrossOn || acrossOk) ? () => onSave(openClue) : undefined)
+    : tab === 'endcap' ? (aisleOk && end ? () => onSave({ kind: 'endcap', aisle: aisle.trim(), end }) : undefined)
+    : tab === 'checkout' ? () => onSave({ kind: 'checkout' })
+    : undefined;
+
   const aislePicker = (
     <div className="where-aisle">
       <div className="where-row">
@@ -155,7 +186,6 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
   return (
     <div className="sheet-backdrop" onClick={onLater ?? onSkip}>
       <div className="sheet where-panel" role="dialog" aria-label={`Where was ${itemName}?`} onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onLater ?? onSkip} />
         <div className="where-head">
           <h2>Where was <b>{itemName}</b>?</h2>
           {queued ? <span className="muted small">{queued} more after this</span> : null}
@@ -174,18 +204,13 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
             <>
               <div className="where-row">
                 <span className="where-label">What it is</span>
-                {FIXTURES.map(([v, text]) => (
-                  <button key={v} type="button" className={`chip${fixture === v ? ' active' : ''}`} aria-pressed={fixture === v} onClick={() => setFixture(fixture === v ? undefined : v)}>{text}</button>
-                ))}
+                <Radios name="fixture" options={FIXTURES.map(([id, label]) => ({ id, label }))} value={fixture} onPick={setFixture} clearable />
               </div>
               {fixture === 'case' && (
                 <div className="where-row">
                   <span className="where-label">Kept</span>
-                  {([undefined, 'chilled', 'frozen'] as const).map((t) => (
-                    <button key={String(t)} type="button" className={`chip${temp === t ? ' active' : ''}`} aria-pressed={temp === t} onClick={() => setTemp(t)}>
-                      {t === undefined ? 'Shelf' : <><Icon name={t === 'chilled' ? 'refrigerator' : 'snowflake'} /> {t === 'chilled' ? 'Fridge' : 'Freezer'}</>}
-                    </button>
-                  ))}
+                  <Radios name="kept" value={temp ?? 'shelf'} onPick={(v) => setTemp(v === 'shelf' ? undefined : (v as Temp))}
+                    options={[{ id: 'shelf', label: 'Shelf' }, { id: 'chilled', label: <><Icon name="refrigerator" /> Fridge</> }, { id: 'frozen', label: <><Icon name="snowflake" /> Freezer</> }]} />
                 </div>
               )}
               <p className="muted small where-note" role="status" aria-live="polite">
@@ -212,9 +237,6 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
                   <button type="button" aria-label="Taller" disabled={rect.h >= OPEN_AREA_MAX} onClick={() => resize(0, 1)}>+</button>
                 </span>
               </div>
-              <button className="btn primary wide" onClick={() => onPlaceArea?.(rect, { label: areaName, ...(fixture === 'case' && temp && { temp }) })}>
-                Place {fixture ? FIXTURE_NAME[fixture].toLowerCase() : 'it'} here
-              </button>
             </>
           )}
           {tab === 'open' && !mapMode && (
@@ -222,23 +244,15 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
               <p className="muted small where-note">A table, case, or stand, not on a shelf.</p>
               <div className="where-row">
                 <span className="where-label">What it is</span>
-                {FIXTURES.map(([v, text]) => (
-                  <button key={v} type="button" className={`chip${fixture === v ? ' active' : ''}`} aria-pressed={fixture === v} onClick={() => setFixture(v)}>{text}</button>
-                ))}
+                <Radios name="fixture" options={FIXTURES.map(([id, label]) => ({ id, label }))} value={fixture} onPick={setFixture} />
               </div>
               <div className="where-row">
                 <span className="where-label">Where</span>
-                {(Object.keys(NEAR_LABEL) as OpenNear[]).map((n) => (
-                  <button key={n} type="button" className={`chip${near === n && !acrossOn ? ' active' : ''}`} aria-pressed={near === n && !acrossOn}
-                    onClick={() => { setAcrossOn(false); setNear(near === n ? undefined : n); }}>
-                    {NEAR_LABEL[n]}
-                  </button>
-                ))}
+                <Radios name="near" value={acrossOn ? undefined : near} onPick={(v) => { setAcrossOn(false); setNear(v); }} clearable
+                  options={(Object.keys(NEAR_LABEL) as OpenNear[]).map((n) => ({ id: n, label: NEAR_LABEL[n] }))} />
               </div>
               <div className="where-row">
-                <button type="button" className={`chip${acrossOn ? ' active' : ''}`} aria-pressed={acrossOn} onClick={() => setAcrossOn((v) => !v)}>
-                  Across aisles…
-                </button>
+                <label className="check radio-check"><input type="checkbox" checked={acrossOn} onChange={() => setAcrossOn((v) => !v)} /><span>Across aisles…</span></label>
               </div>
               {acrossOn && (
                 <>
@@ -268,10 +282,7 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
                   </div>
                   <div className="where-row">
                     <span className="where-label">Part</span>
-                    {PARTS.map(([v, text]) => (
-                      <button key={v} type="button" className={`chip${acrossPart === v ? ' active' : ''}`} aria-pressed={acrossPart === v}
-                        onClick={() => setAcrossPart(acrossPart === v ? undefined : v)}>{text}</button>
-                    ))}
+                    <Radios name="part" value={acrossPart} onPick={setAcrossPart} clearable options={PARTS.map(([id, label]) => ({ id, label }))} />
                   </div>
                   <p className="muted small where-note">Aisle numbers, or section letters. The shelves there make way for it on the map.</p>
                 </>
@@ -279,16 +290,10 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
               {fixture === 'case' && (
                 <div className="where-row">
                   <span className="where-label">Kept</span>
-                  {([undefined, 'chilled', 'frozen'] as const).map((t) => (
-                    <button key={String(t)} type="button" className={`chip${temp === t ? ' active' : ''}`} aria-pressed={temp === t} onClick={() => setTemp(t)}>
-                      {t === undefined ? 'Shelf' : <><Icon name={t === 'chilled' ? 'refrigerator' : 'snowflake'} /> {t === 'chilled' ? 'Fridge' : 'Freezer'}</>}
-                    </button>
-                  ))}
+                  <Radios name="kept" value={temp ?? 'shelf'} onPick={(v) => setTemp(v === 'shelf' ? undefined : (v as Temp))}
+                    options={[{ id: 'shelf', label: 'Shelf' }, { id: 'chilled', label: <><Icon name="refrigerator" /> Fridge</> }, { id: 'frozen', label: <><Icon name="snowflake" /> Freezer</> }]} />
                 </div>
               )}
-              <button className="btn primary wide" disabled={!fixture || (acrossOn && !acrossOk)} onClick={() => fixture && (!acrossOn || acrossOk) && onSave(openClue)}>
-                {fixture ? `Save · ${describeClue(openClue)}` : 'Pick what it is'}
-              </button>
             </>
           )}
           {tab === 'endcap' && (
@@ -308,22 +313,23 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
                 </div>
               ) : aislePicker}
               <div className="where-row">
-                <button className="btn primary" disabled={!aisleOk} onClick={() => onSave({ kind: 'endcap', aisle: aisle.trim(), end: 'front' })}>Front end</button>
-                <button className="btn primary" disabled={!aisleOk} onClick={() => onSave({ kind: 'endcap', aisle: aisle.trim(), end: 'back' })}>Back end</button>
+                <span className="where-label">Which end</span>
+                <Radios name="end" value={end} onPick={setEnd} options={[{ id: 'front', label: 'Front end' }, { id: 'back', label: 'Back end' }]} />
               </div>
             </>
           )}
-          {tab === 'checkout' && (
-            <button className="btn primary wide" onClick={() => onSave({ kind: 'checkout' })}>At the checkout</button>
-          )}
+          {tab === 'checkout' && <p className="muted small where-note">Bought at the checkout, so not on a shelf. Press OK to save it there.</p>}
         </div>
 
-        <div className="where-foot">
+        <div className="where-extra">
           {lastClue && <button className="btn" onClick={() => onSave(lastClue)}>Same as last: {describeClue(lastClue)}</button>}
-          {onLater && <button className="btn" onClick={onLater}>Ask later</button>}
-          <button className="btn" onClick={onSkip}>Don’t know</button>
+          {onStopAsking && <button className="link where-stop" onClick={onStopAsking}>Stop asking at {storeName}</button>}
         </div>
-        {onStopAsking && <button className="link where-stop" onClick={onStopAsking}>Stop asking at {storeName}</button>}
+        <div className="dialog-foot" role="group" aria-label="Actions">
+          <button type="button" className="btn" onClick={onLater ?? onSkip}>Cancel</button>
+          <button type="button" className="btn" onClick={onSkip}>Don’t know</button>
+          <button type="button" className="btn primary" disabled={!okAction} onClick={() => okAction?.()}>OK</button>
+        </div>
       </div>
     </div>
   );

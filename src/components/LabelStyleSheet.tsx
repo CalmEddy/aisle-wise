@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { formatLabel, guessRoles, PAIRINGS, parseLabel, shelfOffsets, tokenize, type LabelRole, type LabelStyle, type Pairing } from '../core/labels';
-import { SheetClose } from './Dismiss';
+import { EscClose } from './Dismiss';
 
 const ROLE_NAME: Record<LabelRole, string> = { section: 'Section', shelf: 'Shelf', ignore: 'Ignore' };
 
@@ -61,7 +61,7 @@ export function LabelStyleSheet({ initial, current, onSave, onAisles, onClose }:
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet label-sheet" role="dialog" aria-label="Shelf labels" onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onClose} />
+        <EscClose onClose={onClose} />
         <h2>How does this store label shelves?</h2>
         <label className="field">
           <span>A label from the store</span>
@@ -98,10 +98,9 @@ export function LabelStyleSheet({ initial, current, onSave, onAisles, onClose }:
             ))}
           </div>
         </div>
-        <div className="sheet-actions">
-          {onAisles && <button className="link" onClick={onAisles}>It uses aisle numbers</button>}
-          <span style={{ flex: 1 }} />
+        <div className="dialog-foot">
           <button className="btn" onClick={onClose}>Cancel</button>
+          {onAisles && <button className="link" onClick={onAisles}>It uses aisle numbers</button>}
           <button className="btn primary" disabled={!read} onClick={() => onSave(style)}>Save</button>
         </div>
       </div>

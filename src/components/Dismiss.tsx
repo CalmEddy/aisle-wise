@@ -43,6 +43,12 @@ export function SheetClose({ onClose, label = 'Close window' }: { onClose: () =>
   );
 }
 
+/** Escape closes this window (for windows whose Cancel / Done button is at the bottom, so no ✕). */
+export function EscClose({ onClose }: { onClose: () => void }) {
+  useDismiss(onClose);
+  return null;
+}
+
 /** Closes after `ms` unless `paused` (a notice that has done its job and shouldn't linger over the app). */
 export function useAutoDismiss(active: boolean, onClose: () => void, ms = 6000, paused = false) {
   const ref = useRef(onClose);

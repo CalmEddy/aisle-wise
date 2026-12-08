@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { type ShoppingList } from '../core/types';
 import { Icon } from './Icon';
-import { SheetClose } from './Dismiss';
+import { EscClose } from './Dismiss';
 
 /** What the Shop tab / Setup → Lists can do with the household's lists. */
 export interface ListsApi {
@@ -73,7 +73,7 @@ export function ListsSheet({ lists, onCombined, onClose }: {
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet lists-sheet" role="dialog" aria-label="Choose list" onClick={(e) => e.stopPropagation()}>
-        <SheetClose onClose={onClose} />
+        <EscClose onClose={onClose} />
         <h2>Choose list</h2>
         <p className="muted small">Select the list for this trip. Include more lists from the List options button (sliders) in the header.</p>
 
@@ -115,9 +115,8 @@ export function ListsSheet({ lists, onCombined, onClose }: {
             </div>
           </section>
         )}
-        <div className="sheet-actions">
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={onClose}>Close</button>
+        <div className="dialog-foot">
+          <button className="btn primary" onClick={onClose}>Done</button>
         </div>
       </div>
     </div>
