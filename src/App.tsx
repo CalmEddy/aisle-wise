@@ -766,6 +766,13 @@ export default function App() {
 
   /** Whether to ask "Where was it?" at check-off in this store. */
   const askWhere = !display.noAskStores?.includes(layout.id);
+  /**
+   * A template store (or empty shelves) learns sections from check-off order.
+   * While that is on, check-off does not ask where something was. A map drawn
+   * only from those answers still asks: turning the map on there is what
+   * draws the answers, not a trip the shopper is taking.
+   */
+  const tripLearning = !!layout.gen?.enabled && (layout.gen.template !== undefined || !!layout.gen.blank);
   const setAskWhere = (on: boolean) => setDisplay((d) => ({
     ...d,
     noAskStores: on ? (d.noAskStores ?? []).filter((id) => id !== layout.id) : [...(d.noAskStores ?? []).filter((id) => id !== layout.id), layout.id],
@@ -1776,7 +1783,7 @@ export default function App() {
     },
     setItemCategory,
     where: {
-      ask: askWhere, setAsk: setAskWhere, setClue, notePick, newTrip: endTrip, question: learned.question, answer: answerLayout, trip: currentTrip,
+      ask: askWhere && !tripLearning, setAsk: setAskWhere, setClue, notePick, newTrip: endTrip, question: learned.question, answer: answerLayout, trip: currentTrip,
       place: (ref: string, placement: import('./core/types').Placement, dir?: import('./core/types').Orientation) => setGen({
         placements: { ...layout.gen?.placements, [ref]: placement },
         ...(dir && { directions: { ...layout.gen?.directions, [ref]: dir } }),

@@ -79,13 +79,15 @@ test('a new store starts from a default map: pick the kind, see a preview, set t
   const skipCorner = page.getByRole('button', { name: 'Skip for now' });
   if (await skipCorner.count()) await skipCorner.click();
   expect(l.aisles).toHaveLength(8);
-  // Milk goes where the default map has dairy (dashed guess shelves); checked off, it's asked about.
+  // Milk sits on the template's dairy. Autobuild is on, so check-off records the trip and does not ask where it was.
   await addItems(page, 'Milk');
   await expect(row(page, 'Milk')).toBeVisible();
   await expect(page.locator('svg.map .place.guess')).not.toHaveCount(0);
   await tick(page, 'Milk');
-  // Template dairy home is a clear guess → quiet save, shown on the map as a marker with a small message.
-  await expect(page.locator('.cue-caption')).toContainText(/Milk placed at/i);
-  await expect(page.locator('svg.map .cue-marker')).toBeVisible();
   await expect(page.getByRole('dialog', { name: /Where was / })).toHaveCount(0);
+  await expect(page.locator('.cue-caption')).toHaveCount(0);
+  await expect.poll(async () => {
+    const trips = await saved<{ picks?: { name: string }[] }[] | null>(page, 'trips');
+    return trips?.some((t) => t.picks?.some((p) => p.name === 'Milk')) ?? false;
+  }).toBe(true);
 });

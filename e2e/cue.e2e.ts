@@ -11,6 +11,14 @@ async function cornerStoreWithMilk(page: Page) {
   const skip = page.getByRole('button', { name: 'Skip for now' });
   if (await skip.count()) await skip.click();
   await addItems(page, 'Milk');
+  // A typical store learns from check-off and does not ask where things are.
+  // These tests cover the placement cue, which returns when that updating is off.
+  await page.evaluate(() => {
+    const layouts = JSON.parse(localStorage.getItem('aw.layouts') ?? '[]') as { name: string; gen?: { enabled?: boolean } }[];
+    localStorage.setItem('aw.layouts', JSON.stringify(layouts.map((l) =>
+      l.name === 'Corner' && l.gen ? { ...l, gen: { ...l.gen, enabled: false } } : l)));
+  });
+  await page.reload();
 }
 
 const caption = (page: Page) => page.locator('.cue-caption');

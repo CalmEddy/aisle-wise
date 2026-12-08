@@ -1,20 +1,23 @@
 import type { Catalog } from './catalog';
 import { DEPTS, aisleNumber, guessDept } from './clues';
-import type { SectionModel, StoreModel } from './generate';
+import type { StoreModel } from './generate';
 import { TAXONOMY_NAMES } from './taxonomy';
 import type { Trip } from './trips';
-import type { Dept, MainWall, Product, StoreLayout } from './types';
+import type { Dept, Product, StoreLayout } from './types';
 
 /**
  * The autobuild: where sections go, from the order items were checked off.
  * It never asks. A clue, a saved spot, a template seed, or a locked shelf
  * already accounts for a category, and that placement is left alone.
  *
- * Trips are an undirected graph (an edge each time two sections are checked
- * one after the other). The order is the heaviest path. Sibling subcategories
- * collapse into their parent when nothing else sits between them, and stay
- * apart when it does (soda beside water is one section; soda, then snacks,
- * then water is two). A section with three strong neighbors grows a new aisle.
+ * Each trip is a directed walk. A section the list already has stays; a new
+ * one is inserted only into a gap that walk actually crossed. Sections take
+ * shelf faces in that order (left side, then the facing side, then the next
+ * aisle). The faces past the last known section stay empty. A face both
+ * neighbors have walked the same way twice stays put.
+ *
+ * Sibling subcategories collapse into their parent when nothing else sits
+ * between them, and stay apart when it does.
  */
 
 export interface TripBuild {
@@ -51,65 +54,366 @@ export function applyTrips(base: StoreModel, layout: StoreLayout, products: Prod
   const { visits, picks, names } = visitsOf(trips, layout.id, products, catalog);
   if (!visits.length) return untouched(base, picks);
 
-  const graph = buildGraph(visits);
-  const prior = priorKeys(layout, catalog);
-  const { path, branches } = walkPath(graph, prior);
-  const pin = pinFrozen(path, visits);
-  const pathGroups = markSplits(collapse(path, visits, names, catalog), catalog);
-  const branchGroups = branches.map((chain) => markSplits(collapse(chain, visits, names, catalog), catalog));
+  const { seqs, groups } = sequencesOf(visits, names, catalog);
+  const counts = beforeCount(seqs);
+  const support = faceSupport(seqs, counts);
   const authored = authoredIds(base, layout);
+  const learnable = [...groups.keys()].filter((id) => drawable(groups.get(id)!, authored, catalog));
+  const aisleCount = Math.max(1, base.aisles.filter((a) => !Number.isNaN(aisleNumber(a.label))).length);
+  const pin = frozenLast(seqs);
+  const { line, roles } = layoutLine(seqs, counts, support, pin, groups, new Set(learnable));
+  const table = faceTable(aisleCount, sideWalls(layout, base));
+  const faces = assignFaces(line, roles, support, counts, table, pin);
 
   const model = cloneModel(base);
   let changed = false;
-  const wallGroups = [...pathGroups, ...branchGroups.flat()].filter((g) => onWall(g, pin));
-  for (const section of wallSections(wallGroups, pathGroups, pin)) {
-    if (section.dept && authored.has(`dept:${section.dept}`)) continue;
-    if (model.sections.some((s) => s.key === section.key)) continue;
-    model.sections.push(section);
-    if (section.dept && !model.depts.includes(section.dept)) model.depts.push(section.dept);
-    changed = true;
-  }
-
-  const runs = aisleRuns(pathGroups, branchGroups, pin);
   const itemAt: Record<string, string> = {};
-  runs.forEach((run, index) => {
-    const label = String(index + 1);
-    const walkCats = run.flatMap((g) => stockOf(g, pin, authored, catalog));
-    if (!walkCats.length && !run.some((g) => g.productIds.length)) return;
-    const existed = model.aisles.some((a) => a.label === label);
-    const aisle = ensureAisle(model, label);
-    if (!existed) changed = true;
-    const order = shelfOrder(walkCats, index);
-    let added = false;
-    for (const categoryId of order) {
-      if (aisle.either.some((e) => e.categoryId === categoryId)) continue;
-      if (aisle.sides.L.some((e) => e.categoryId === categoryId) || aisle.sides.R.some((e) => e.categoryId === categoryId)) continue;
-      aisle.either.push({ categoryId, pos: 'middle' });
-      added = true;
+  for (const id of learnable) {
+    const g = groups.get(id)!;
+    const face = faces.get(id);
+    if (face === undefined) continue;
+    const { aisle, side } = decodeFace(face, table);
+    const cats = stockOf(g, authored, catalog);
+    if (cats.length) {
+      const existed = model.aisles.some((a) => a.label === String(aisle));
+      const row = ensureAisle(model, String(aisle));
+      if (!existed) changed = true;
+      let added = false;
+      for (const categoryId of cats) {
+        if (row.sides[side].some((e) => e.categoryId === categoryId)) continue;
+        if (row.sides[side === 'L' ? 'R' : 'L'].some((e) => e.categoryId === categoryId)) continue;
+        if (row.either.some((e) => e.categoryId === categoryId)) continue;
+        row.sides[side].push({ categoryId, pos: 'middle' });
+        added = true;
+      }
+      if (added) changed = true;
+      const sure = (support.get(id) ?? 0) >= 1;
+      if (sure) {
+        row.seen = true;
+        row.provisional = row.provisional?.filter((s) => s !== side);
+        if (!row.provisional?.length) delete row.provisional;
+      } else {
+        if (!existed) row.seen = false;
+        row.provisional = [...new Set([...(row.provisional ?? []), side])];
+      }
+      if (g.dept === 'frozen') row.freezer = true;
     }
-    if (added) {
-      aisle.seen = true;
-      changed = true;
+    if (g.productIds.length && !cats.length) {
+      for (const pid of g.productIds) itemAt[pid] = `g-shelf-${aisle}-${side}@0.5,0.5`;
     }
-    if (run.some((g) => g.dept === 'frozen')) aisle.freezer = true;
-    Object.assign(itemAt, spotsFor(run, order, label));
-  });
-  // An item checked only between wall sections sits on the wall beside them.
-  for (const g of pathGroups) {
-    if (!g.productIds.length || runs.some((run) => run.includes(g))) continue;
-    const host = nearestDept(pathGroups, g);
-    if (!host) continue;
-    for (const id of g.productIds) itemAt[id] = `g-dept-${host}@0.5,0.5`;
   }
 
   const learned = changed || Object.keys(itemAt).length > 0;
-  const notice = learned ? describeNew(pathGroups, branchGroups, runs, layout) : undefined;
+  const notice = learned ? describeNew(groups, faces, layout, table) : undefined;
   const stamp = learned ? JSON.stringify({
-    a: model.aisles.map((a) => [a.label, a.either.map((e) => e.categoryId), a.freezer ? 1 : 0]),
-    s: model.sections.map((s) => [s.key, s.wall ?? '', s.along ?? '']),
+    a: model.aisles.map((a) => [a.label, a.sides.L.map((e) => e.categoryId), a.sides.R.map((e) => e.categoryId), a.freezer ? 1 : 0, a.seen ? 1 : 0]),
     i: itemAt,
   }) : undefined;
   return { model: changed ? model : base, changed, itemAt, ...(notice && { notice }), ...(stamp && { stamp }), picks };
+}
+
+type Role = 'stride' | 'insert' | 'loose';
+
+function groupId(g: Group, catalog: Catalog): string {
+  if (g.dept) return `dept:${g.dept}`;
+  if (g.keys.length === 1) return g.keys[0];
+  const parent = g.keys.map((key) => siblingParent(key, catalog)).find((p): p is string => !!p);
+  return parent ? `cat:${parent}` : g.keys[0];
+}
+
+/** One directed walk per trip, and the section each id names. */
+function sequencesOf(visits: string[][], names: Map<string, string>, catalog: Catalog) {
+  const groups = new Map<string, Group>();
+  const seqs: string[][] = [];
+  for (const visit of visits) {
+    const collapsed = markSplits(collapse(visit, visits, names, catalog), catalog);
+    const ids: string[] = [];
+    for (const g of collapsed) {
+      const id = groupId(g, catalog);
+      const prev = groups.get(id);
+      if (!prev) groups.set(id, { ...g, keys: [...g.keys], categories: [...g.categories], productIds: [...g.productIds] });
+      else {
+        prev.keys = [...new Set([...prev.keys, ...g.keys])];
+        prev.categories = [...new Set([...prev.categories, ...g.categories])];
+        prev.productIds = [...new Set([...prev.productIds, ...g.productIds])];
+        prev.split = prev.split || g.split;
+        if (!prev.dept && g.dept) prev.dept = g.dept;
+        if (g.name && prev.name === prev.keys[0]) prev.name = g.name;
+      }
+      if (ids[ids.length - 1] !== id) ids.push(id);
+    }
+    if (ids.length) seqs.push(ids);
+  }
+  return { seqs, groups };
+}
+
+function beforeCount(seqs: string[][]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const seq of seqs) {
+    for (let i = 0; i < seq.length; i++) {
+      for (let j = i + 1; j < seq.length; j++) {
+        const key = `${seq[i]}\0${seq[j]}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    }
+  }
+  return counts;
+}
+
+/** True when more walks put `a` before `b` than the other way. A tie leaves them unordered. */
+function before(counts: Map<string, number>, a: string, b: string): boolean {
+  return (counts.get(`${a}\0${b}`) ?? 0) > (counts.get(`${b}\0${a}`) ?? 0);
+}
+
+/** A known section could still sit between these two: no walk has ordered it outside the span. */
+function possiblyBetween(counts: Map<string, number>, left: string, right: string, other: string, ids: string[]): boolean {
+  if (other === left || other === right || !ids.includes(other)) return false;
+  if (before(counts, other, left) || before(counts, right, other)) return false;
+  return true;
+}
+
+/**
+ * How many walks have put this section between the same tight neighbors.
+ * A span that still has an unordered section inside it (cereal between bread
+ * and frozen, with dairy not walked) does not count: the face is not settled.
+ */
+function faceSupport(seqs: string[][], counts: Map<string, number>): Map<string, number> {
+  const ids = [...new Set(seqs.flat())];
+  const tally = new Map<string, Map<string, number>>();
+  const bump = (id: string, sig: string) => {
+    let row = tally.get(id);
+    if (!row) tally.set(id, (row = new Map()));
+    row.set(sig, (row.get(sig) ?? 0) + 1);
+  };
+  for (const seq of seqs) {
+    seq.forEach((id, i) => {
+      const prev = seq[i - 1];
+      const next = seq[i + 1];
+      if (prev && next) {
+        if (ids.some((other) => other !== id && possiblyBetween(counts, prev, next, other, ids))) return;
+        bump(id, `${prev}|${next}`);
+      } else if (prev) bump(id, `${prev}|>`);
+      else if (next) bump(id, `>|${next}`);
+    });
+  }
+  const support = new Map<string, number>();
+  for (const [id, row] of tally) support.set(id, Math.max(...row.values()));
+  return support;
+}
+
+/** Frozen ends the walk often enough to sit at the end of the shelving. */
+function frozenLast(seqs: string[][]): boolean {
+  let withIt = 0;
+  let after = 0;
+  for (const seq of seqs) {
+    const i = seq.indexOf(FROZEN);
+    if (i < 0) continue;
+    withIt++;
+    if (i < seq.length - 1) after++;
+  }
+  return withIt > 0 && after * 2 <= withIt;
+}
+
+function drawable(g: Group, authored: Set<string>, catalog: Catalog): boolean {
+  if (g.productIds.length && !g.categories.length) return true;
+  return stockOf(g, authored, catalog).length > 0;
+}
+
+/**
+ * The shelf order. The first walk is one section per aisle, facing sides left
+ * open. A later walk inserts a section only into a gap it crossed, and parks
+ * a section with an unobserved neighbor on the next face after the last anchor
+ * it did pass. A section walked the same way twice is not the one that moves.
+ */
+function layoutLine(seqs: string[][], counts: Map<string, number>, support: Map<string, number>, pin: boolean, groups: Map<string, Group>, learnable: Set<string>): { line: string[]; roles: Map<string, Role> } {
+  const line: string[] = [];
+  const roles = new Map<string, Role>();
+  const skip = (id: string) => (pin && id === FROZEN) || !learnable.has(id);
+  for (const seq of seqs) {
+    for (let i = 0; i < seq.length; i++) {
+      const id = seq[i];
+      if (skip(id) || line.includes(id)) continue;
+      const anchored = (p: string) => line.includes(p) && roles.get(p) !== 'loose';
+      const prev = [...seq.slice(0, i)].reverse().find(anchored);
+      const next = seq.slice(i + 1).find(anchored);
+      const g = groups.get(id);
+      const itemOnly = !!g && g.productIds.length > 0 && g.categories.length === 0;
+      const consecutive = seq[i - 1] === prev && seq[i + 1] === next && !!prev && !!next;
+      if (prev && next && consecutive) {
+        const ip = line.indexOf(prev);
+        const inn = line.indexOf(next);
+        if (ip >= 0 && inn > ip) {
+          const between = line.slice(ip + 1, inn);
+          const blocked = between.some((x) => roles.get(x) !== 'loose' && !before(counts, x, id) && !before(counts, id, x));
+          if (!blocked) {
+            let at = ip + 1;
+            while (at < inn && before(counts, line[at], id)) at++;
+            line.splice(at, 0, id);
+            roles.set(id, inn === ip + 1 || itemOnly ? 'insert' : 'stride');
+            continue;
+          }
+        }
+      }
+      if (itemOnly && prev) {
+        line.splice(line.indexOf(prev) + 1, 0, id);
+        roles.set(id, 'insert');
+        continue;
+      }
+      if (prev) {
+        const ip = line.indexOf(prev);
+        const later = line.slice(ip + 1).find((x) => roles.get(x) !== 'loose' && before(counts, id, x));
+        if (later) {
+          const inn = line.indexOf(later);
+          let at = ip + 1;
+          while (at < inn && before(counts, line[at], id)) at++;
+          line.splice(at, 0, id);
+          roles.set(id, 'insert');
+          continue;
+        }
+        const blocked = line.slice(ip + 1).some((x) => roles.get(x) !== 'loose' && !before(counts, x, id) && !before(counts, id, x));
+        if (blocked) {
+          line.splice(ip + 1, 0, id);
+          roles.set(id, 'loose');
+          continue;
+        }
+      }
+      line.push(id);
+      roles.set(id, 'stride');
+    }
+  }
+  repairLine(line, counts, support);
+  return { line, roles };
+}
+
+/** How far a section may slide. Settled sections move one step, and only once the contrary walks outnumber the agreeing ones. */
+function moveBudget(id: string, other: string, counts: Map<string, number>, support: Map<string, number>): number {
+  const sup = support.get(id) ?? 0;
+  if (sup >= 2) {
+    const agree = counts.get(`${id}\0${other}`) ?? 0;
+    const contra = counts.get(`${other}\0${id}`) ?? 0;
+    return contra > agree ? 1 : 0;
+  }
+  return sup === 1 ? 2 : Number.POSITIVE_INFINITY;
+}
+
+/** Move the less-supported end of an edge until the line agrees with the walks. A settled section stays. */
+function repairLine(line: string[], counts: Map<string, number>, support: Map<string, number>) {
+  const sup = (id: string) => support.get(id) ?? 0;
+  for (let guard = 0; guard < line.length * line.length; guard++) {
+    let moved = false;
+    for (let i = 0; i < line.length && !moved; i++) {
+      for (let j = i + 1; j < line.length; j++) {
+        const a = line[i];
+        const b = line[j];
+        if (!before(counts, b, a)) continue;
+        const budgetA = moveBudget(a, b, counts, support);
+        const budgetB = moveBudget(b, a, counts, support);
+        if (budgetA === 0 && budgetB === 0) continue;
+        if (sup(a) <= sup(b) && budgetA > 0) {
+          const dest = Math.min(j, i + budgetA);
+          if (dest === i) continue;
+          line.splice(i, 1);
+          line.splice(dest, 0, a);
+        } else if (budgetB > 0) {
+          const dest = Math.max(0, j - budgetB);
+          if (dest === j) continue;
+          line.splice(j, 1);
+          line.splice(dest, 0, b);
+        } else continue;
+        moved = true;
+        break;
+      }
+    }
+    if (!moved) return;
+  }
+}
+
+/**
+ * Shelves in walk order. Left side, then the facing side, then the next aisle.
+ * A blank store's outer walls take the right side of aisle 1 and the left side of the
+ * last aisle, so those faces are not in the list: the shelf between two left sides is
+ * the next aisle's right side, and frozen ends on the last shelf that stays.
+ */
+function faceTable(aisleCount: number, walls: boolean): { aisle: number; side: 'L' | 'R' }[] {
+  const faces: { aisle: number; side: 'L' | 'R' }[] = [];
+  for (let aisle = 1; aisle <= aisleCount; aisle++) {
+    if (!walls) {
+      faces.push({ aisle, side: 'L' }, { aisle, side: 'R' });
+      continue;
+    }
+    if (aisle === 1) faces.push({ aisle, side: 'L' });
+    else if (aisle === aisleCount) faces.push({ aisle, side: 'R' });
+    else faces.push({ aisle, side: 'R' }, { aisle, side: 'L' });
+  }
+  return faces.length ? faces : [{ aisle: 1, side: 'L' }];
+}
+
+function sideWalls(layout: StoreLayout, model: StoreModel): boolean {
+  return !!layout.gen?.blank || model.sections.some((s) => s.wall === 'left' || s.wall === 'right');
+}
+
+function decodeFace(face: number, table: { aisle: number; side: 'L' | 'R' }[]): { aisle: number; side: 'L' | 'R' } {
+  return table[Math.min(face, table.length - 1)] ?? { aisle: 1, side: 'L' };
+}
+
+function assignFaces(line: string[], roles: Map<string, Role>, support: Map<string, number>, counts: Map<string, number>, table: { aisle: number; side: 'L' | 'R' }[], pin: boolean): Map<string, number> {
+  const maxFace = table.length;
+  const placed = new Map<string, number>();
+  const used = new Set<number>();
+  if (pin) {
+    const end = Math.max(0, table.length - 1);
+    placed.set(FROZEN, end);
+    used.add(end);
+  }
+  const take = (face: number) => {
+    let f = Math.max(0, face);
+    while (used.has(f) && f < maxFace) f++;
+    if (f >= maxFace) return undefined;
+    used.add(f);
+    return f;
+  };
+  const placeOne = (i: number) => {
+    const id = line[i];
+    if (placed.has(id)) return;
+    const placedBefore = [...line.slice(0, i)].reverse().filter((p) => placed.has(p));
+    const anchorBefore = placedBefore.find((p) => roles.get(p) !== 'loose');
+    const prevFace = placed.get(roles.get(id) === 'stride' ? (anchorBefore ?? placedBefore[0]) : placedBefore[0]);
+    const nextFace = line.slice(i + 1).map((n) => placed.get(n)).find((f) => f !== undefined);
+    let face: number | undefined;
+    if (roles.get(id) === 'insert' && prevFace !== undefined) {
+      for (let f = prevFace + 1; f < (nextFace ?? maxFace); f++) {
+        if (!used.has(f)) { face = f; used.add(f); break; }
+      }
+    }
+    if (face === undefined && roles.get(id) === 'loose' && prevFace !== undefined) {
+      const limit = nextFace ?? (pin ? placed.get(FROZEN)! : maxFace);
+      for (let f = prevFace + 1; f < limit; f++) {
+        if (!used.has(f)) { face = f; used.add(f); break; }
+      }
+      // A loose face is not a claim of adjacency. Step off frozen, and off a neighbor the walks have not ordered.
+      if (face !== undefined) {
+        const flush = [...placed.entries()].some(([other, at]) => Math.abs(at - face!) === 1 && other !== id && !before(counts, id, other) && !before(counts, other, id));
+        if (flush && !used.has(face + 1) && face + 1 < limit) {
+          used.delete(face);
+          face += 1;
+          used.add(face);
+        }
+      }
+    }
+    if (face === undefined) {
+      const stride = prevFace === undefined ? 0 : (prevFace % 2 === 0 ? prevFace + 2 : prevFace + 1);
+      const cap = (support.get(id) ?? 0) >= 2 ? stride : stride + ((support.get(id) ?? 0) === 1 ? 2 : maxFace);
+      face = take(Math.min(stride, cap));
+      if (face !== undefined && face > cap) {
+        used.delete(face);
+        face = take(stride);
+      }
+    }
+    if (face !== undefined) placed.set(id, face);
+  };
+  line.forEach((id, i) => { if (roles.get(id) === 'stride') placeOne(i); });
+  line.forEach((id, i) => { if (roles.get(id) !== 'stride') placeOne(i); });
+  return placed;
 }
 
 function visitsOf(trips: Trip[], layoutId: string, products: Product[], catalog: Catalog) {
@@ -140,122 +444,6 @@ function sectionKey(product: Product | undefined, name: string, catalog: Catalog
   if (dept) return `dept:${dept}`;
   if (catalog.parentOf(id)) return `sub:${id}`;
   return `cat:${id}`;
-}
-
-function buildGraph(visits: string[][]) {
-  const edge = new Map<string, Map<string, number>>();
-  const first = new Map<string, number>();
-  const nodes = new Set<string>();
-  const link = (a: string, b: string) => {
-    if (a === b) return;
-    for (const [x, y] of [[a, b], [b, a]] as const) {
-      let row = edge.get(x);
-      if (!row) edge.set(x, (row = new Map()));
-      row.set(y, (row.get(y) ?? 0) + 1);
-    }
-  };
-  for (const visit of visits) {
-    first.set(visit[0], (first.get(visit[0]) ?? 0) + 1);
-    for (const key of visit) nodes.add(key);
-    for (let i = 1; i < visit.length; i++) link(visit[i - 1], visit[i]);
-  }
-  return { edge, first, nodes: [...nodes] };
-}
-
-function weight(edge: Map<string, Map<string, number>>, a: string, b: string) {
-  return edge.get(a)?.get(b) ?? 0;
-}
-
-/** Ties keep the order already on the map, then a stable id order. */
-function tie(prior: string[]) {
-  return (a: string, b: string) => {
-    const ia = prior.indexOf(a);
-    const ib = prior.indexOf(b);
-    return (ia < 0 ? 100000 : ia) - (ib < 0 ? 100000 : ib) || a.localeCompare(b);
-  };
-}
-
-function strongNeighbors(id: string, edge: Map<string, Map<string, number>>): string[] {
-  const row = [...(edge.get(id)?.entries() ?? [])];
-  if (!row.length) return [];
-  const max = Math.max(...row.map(([, w]) => w));
-  return row.filter(([, w]) => w >= 2 || w * 2 >= max).map(([n]) => n);
-}
-
-/**
- * Heaviest path. A leftover chain becomes a new aisle only when it branches
- * off a section that already has three strong neighbors and it is not just
- * the next section visited in the other order (a swap stays on the same aisle).
- */
-function walkPath(graph: ReturnType<typeof buildGraph>, prior: string[]) {
-  const { edge, first, nodes } = graph;
-  if (!nodes.length) return { path: [] as string[], branches: [] as string[][] };
-  const unused = new Set(nodes);
-  const order = tie(prior);
-  const start = [...nodes].sort((a, b) => (first.get(b) ?? 0) - (first.get(a) ?? 0) || order(a, b))[0];
-  const path = [start];
-  unused.delete(start);
-  const step = (from: string) => {
-    const nexts = [...(edge.get(from)?.entries() ?? [])].filter(([n]) => unused.has(n));
-    nexts.sort((a, b) => b[1] - a[1] || order(a[0], b[0]));
-    return nexts[0]?.[0];
-  };
-  for (;;) {
-    const n = step(path[path.length - 1]);
-    if (!n) break;
-    path.push(n);
-    unused.delete(n);
-  }
-  const branches: string[][] = [];
-  while (unused.size) {
-    let best: { n: string; w: number; at: string } | undefined;
-    for (const n of unused) {
-      for (const at of path) {
-        const w = weight(edge, n, at);
-        if (w <= 0) continue;
-        if (!best || w > best.w || (w === best.w && order(n, best.n) < 0)) best = { n, w, at };
-      }
-    }
-    if (!best) {
-      const n = [...unused].sort(order)[0];
-      path.push(n);
-      unused.delete(n);
-      continue;
-    }
-    const chain = [best.n];
-    unused.delete(best.n);
-    for (;;) {
-      const n = step(chain[chain.length - 1]);
-      if (!n) break;
-      chain.push(n);
-      unused.delete(n);
-    }
-    const at = path.indexOf(best.at);
-    const succ = path[at + 1];
-    const swap = !!succ && chain.some((n) => weight(edge, n, succ) > 0);
-    if (!swap && strongNeighbors(best.at, edge).length >= 3) branches.push(chain);
-    else path.splice(at + 1, 0, ...chain);
-  }
-  return { path, branches };
-}
-
-/** Frozen is the last wall section when it ends the walk. A freezer in the middle of the trips stays an aisle. */
-function pinFrozen(path: string[], visits: string[][]): boolean {
-  const idx = path.indexOf(FROZEN);
-  if (idx < 0) return false;
-  const end = idx === path.length - 1;
-  const lastQuarter = path.length > 1 && idx / (path.length - 1) >= 0.75;
-  if (!end && !lastQuarter) return false;
-  let withIt = 0;
-  let after = 0;
-  for (const visit of visits) {
-    const i = visit.indexOf(FROZEN);
-    if (i < 0) continue;
-    withIt++;
-    if (i < visit.length - 1) after++;
-  }
-  if (withIt > 0 && after * 2 > withIt) return false;
-  return true;
 }
 
 function siblingParent(key: string, catalog: Catalog): string | undefined {
@@ -337,123 +525,14 @@ function markSplits(groups: Group[], catalog: Catalog): Group[] {
   });
 }
 
-function onWall(g: Group, pin: boolean): boolean {
-  if (!g.dept) return false;
-  if (g.dept === 'frozen') return pin;
-  return true;
-}
-
-/** Interior runs, in walk order. The first is aisle 1. Each branch is the next aisle. */
-function aisleRuns(path: Group[], branches: Group[][], pin: boolean): Group[][] {
-  const runs: Group[][] = [];
-  const main = path.filter((g) => !onWall(g, pin));
-  if (main.some((g) => stockable(g, pin) || g.productIds.length)) runs.push(main);
-  for (const branch of branches) {
-    const interior = branch.filter((g) => !onWall(g, pin));
-    if (interior.some((g) => stockable(g, pin) || g.productIds.length)) runs.push(interior);
-  }
-  return runs;
-}
-
-function stockable(g: Group, pin: boolean): boolean {
-  return g.categories.length > 0 && !onWall(g, pin);
-}
-
-function wallSections(groups: Group[], path: Group[], pin: boolean): SectionModel[] {
-  const buckets: Record<MainWall, Group[]> = { right: [], back: [], left: [] };
-  const seen = new Set<string>();
-  for (const g of groups) {
-    if (!g.dept || seen.has(g.dept) || !onWall(g, pin)) continue;
-    seen.add(g.dept);
-    buckets[whichWall(g, path, pin)].push(g);
-  }
-  const out: SectionModel[] = [];
-  for (const wall of ['right', 'back', 'left'] as const) {
-    buckets[wall].forEach((g, i, list) => {
-      const aloneFrozen = list.length === 1 && wall === 'left' && g.dept === 'frozen';
-      // One early department sits near the door. Frozen, last, sits at the far end of the left wall.
-      const along = aloneFrozen ? 0.85 : list.length === 1 && wall === 'right' ? 0.15 : (i + 0.5) / list.length;
-      out.push({
-        key: g.dept!,
-        dept: g.dept,
-        wall,
-        along,
-        count: 1,
-        categories: [],
-      });
-    });
-  }
-  return out;
-}
-
-function whichWall(g: Group, path: Group[], pin: boolean): MainWall {
-  if (g.dept === 'frozen' && pin) return 'left';
-  const interior = path.map((group, i) => (!onWall(group, pin) && stockable(group, pin) ? i : -1)).filter((i) => i >= 0);
-  const idx = path.indexOf(g);
-  if (!interior.length) {
-    const depts = path.filter((group) => group.dept && onWall(group, pin));
-    const at = Math.max(0, depts.indexOf(g));
-    const t = depts.length <= 1 ? 0 : at / (depts.length - 1);
-    return t < 0.34 ? 'right' : t < 0.67 ? 'back' : 'left';
-  }
-  const first = interior[0];
-  const last = interior[interior.length - 1];
-  if (idx < first) return 'right';
-  if (idx > last) return 'back';
-  return idx <= (first + last) / 2 ? 'right' : 'back';
-}
-
-/** Aisle 1 is walked front to back, so the shelf (back of the store first) is the reverse. The next aisle meets it at the back. */
-function shelfOrder(walk: string[], aisleIndex: number): string[] {
-  const unique = [...new Set(walk)];
-  return aisleIndex % 2 === 0 ? unique.reverse() : unique;
-}
-
-function stockOf(g: Group, pin: boolean, authored: Set<string>, catalog: Catalog): string[] {
-  if (!stockable(g, pin)) return [];
+function stockOf(g: Group, authored: Set<string>, catalog: Catalog): string[] {
+  if (g.dept && authored.has(`dept:${g.dept}`)) return [];
   return g.categories.filter((id) => !authored.has(id) && !parentTaken(id, authored, catalog));
 }
 
 function parentTaken(id: string, authored: Set<string>, catalog: Catalog): boolean {
   const parent = catalog.parentOf(id);
   return !!parent && authored.has(parent);
-}
-
-function spotsFor(run: Group[], shelfCats: string[], label: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  const place = `g-shelf-${label}-L`;
-  for (let i = 0; i < run.length; i++) {
-    const g = run[i];
-    if (!g.productIds.length) continue;
-    const prev = [...run.slice(0, i)].reverse().find((other) => other.categories.length)?.categories[0];
-    const next = run.slice(i + 1).find((other) => other.categories.length)?.categories[0];
-    const u = uBetween(shelfCats, prev, next);
-    for (const id of g.productIds) out[id] = `${place}@${u},0.5`;
-  }
-  return out;
-}
-
-function uBetween(cats: string[], before: string | undefined, after: string | undefined): number {
-  const n = Math.max(cats.length, 1);
-  const at = (id?: string) => {
-    const i = id ? cats.indexOf(id) : -1;
-    return i < 0 ? undefined : (i + 0.5) / n;
-  };
-  const ub = at(before);
-  const ua = at(after);
-  const u = ub !== undefined && ua !== undefined ? (ub + ua) / 2 : ub !== undefined ? Math.min(0.95, ub + 0.5 / n) : ua !== undefined ? Math.max(0.05, ua - 0.5 / n) : 0.5;
-  return Math.round(u * 100) / 100;
-}
-
-function nearestDept(path: Group[], item: Group): Dept | undefined {
-  const i = path.indexOf(item);
-  for (let step = 1; step < path.length; step++) {
-    const prev = path[i - step];
-    const next = path[i + step];
-    if (prev?.dept) return prev.dept;
-    if (next?.dept) return next.dept;
-  }
-  return undefined;
 }
 
 function ensureAisle(model: StoreModel, label: string) {
@@ -466,22 +545,21 @@ function ensureAisle(model: StoreModel, label: string) {
   return aisle;
 }
 
-function describeNew(path: Group[], branches: Group[][], runs: Group[][], layout: StoreLayout): string | undefined {
-  const groups = [...path, ...branches.flat()];
-  const where = (id: string) => layout.places.find((p) => p.categories.includes(id));
-  const moved = groups.filter((g) => {
-    if (g.dept) {
-      const ids = DEPTS.find((d) => d.id === g.dept)?.categories ?? [];
-      return !layout.places.some((p) => p.id === `g-dept-${g.dept}` || ids.some((id) => p.categories.includes(id)));
+function describeNew(groups: Map<string, Group>, faces: Map<string, number>, layout: StoreLayout, table: { aisle: number; side: 'L' | 'R' }[]): string | undefined {
+  const moved: Group[] = [];
+  for (const [id, g] of groups) {
+    const face = faces.get(id);
+    if (face === undefined) continue;
+    const { aisle, side } = decodeFace(face, table);
+    const want = `g-shelf-${aisle}-${side}`;
+    if (!g.categories.length) {
+      if (g.productIds.some((pid) => layout.gen?.itemAt?.[pid] === undefined)) moved.push(g);
+      continue;
     }
-    if (!g.categories.length) return g.productIds.some((id) => layout.gen?.itemAt?.[id] === undefined);
-    const aisle = runs.findIndex((run) => run.includes(g));
-    return g.categories.some((id) => {
-      const place = where(id);
-      if (!place) return true;
-      return aisle >= 0 && !place.id.startsWith(`g-shelf-${aisle + 1}-`);
-    });
-  });
+    const ids = g.dept ? (DEPTS.find((d) => d.id === g.dept)?.categories ?? g.categories) : g.categories;
+    const place = layout.places.find((p) => p.id === want);
+    if (!place || ids.some((cid) => !place.categories.includes(cid))) moved.push(g);
+  }
   const fresh = moved.filter((g) => g.categories.length || g.dept);
   if (!fresh.length) {
     const item = moved.find((g) => g.productIds.length);
@@ -490,8 +568,10 @@ function describeNew(path: Group[], branches: Group[][], runs: Group[][], layout
   const split = fresh.find((g) => g.split);
   if (split) return `${split.name} is its own section`;
   const g = fresh[0];
-  const aisle = runs.findIndex((run) => run.includes(g));
-  if (aisle > 0) return `${g.name} is now on aisle ${aisle + 1}`;
+  const id = [...groups.entries()].find(([, group]) => group === g)?.[0];
+  const face = id ? faces.get(id) : undefined;
+  const aisle = face === undefined ? 0 : decodeFace(face, table).aisle;
+  if (aisle > 1) return `${g.name} is now on aisle ${aisle}`;
   return `${g.name} is now on the map`;
 }
 
@@ -513,30 +593,6 @@ function authoredIds(model: StoreModel, layout: StoreLayout): Set<string> {
   return ids;
 }
 
-function priorKeys(layout: StoreLayout, catalog: Catalog): string[] {
-  const keys: string[] = [];
-  const add = (id: string) => {
-    const dept = guessDept(id);
-    const key = dept ? `dept:${dept}` : catalog.parentOf(id) ? `sub:${id}` : `cat:${id}`;
-    if (!keys.includes(key)) keys.push(key);
-  };
-  // Aisle shelves are stored back-of-store first on aisle 1, 3, … The walk that produced them is the reverse.
-  // Using that walk (not the shelf's y) keeps a tie from flipping the next time the map is drawn.
-  const shelves = layout.places.filter((p) => /^g-shelf-\d+-L$/.test(p.id));
-  shelves.sort((a, b) => aisleNumber(a.id.replace(/\D/g, '')) - aisleNumber(b.id.replace(/\D/g, '')));
-  for (const shelf of shelves) {
-    const n = Number(/^g-shelf-(\d+)-L$/.exec(shelf.id)?.[1] ?? 0);
-    const cats = n % 2 === 1 ? [...shelf.categories].reverse() : shelf.categories;
-    for (const id of cats) add(id);
-  }
-  const depts = layout.places.filter((p) => /^g-dept-/.test(p.id));
-  const right = depts.filter((p) => p.kind === 'shelf' && p.orientation === 'vertical' && p.x > layout.width / 2).sort((a, b) => b.y - a.y);
-  const back = depts.filter((p) => p.kind === 'shelf' && p.orientation === 'horizontal').sort((a, b) => a.x - b.x);
-  const left = depts.filter((p) => p.kind === 'shelf' && p.orientation === 'vertical' && p.x <= layout.width / 2).sort((a, b) => a.y - b.y);
-  for (const place of [...right, ...back, ...left]) for (const id of place.categories) add(id);
-  return keys;
-}
-
 function cloneModel(base: StoreModel): StoreModel {
   return {
     ...base,
@@ -546,6 +602,7 @@ function cloneModel(base: StoreModel): StoreModel {
       ...a,
       sides: { L: a.sides.L.map((x) => ({ ...x })), R: a.sides.R.map((x) => ({ ...x })) },
       either: a.either.map((x) => ({ ...x })),
+      ...(a.provisional && { provisional: [...a.provisional] }),
     })),
     blocks: base.blocks.map((b) => ({ ...b, shelves: { ...b.shelves }, seenShelves: [...b.seenShelves] })),
     islands: base.islands.map((i) => ({ ...i, categories: [...i.categories] })),
