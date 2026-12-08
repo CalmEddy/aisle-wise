@@ -298,6 +298,7 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
           )}
           {tab === 'endcap' && (
             <>
+              {aislePicker}
               {endcapOnMap && layout ? (
                 <div className="placement-map endcap-map">
                   <p className="muted small where-note" role="status" aria-live="polite">
@@ -311,7 +312,7 @@ export function WherePanel({ itemName, categoryId, storeName, layout, products =
                     onPlaceTap={(p) => { const n = aisleOfPlace(p.id); if (n) setAisle(n); }}
                   />
                 </div>
-              ) : aislePicker}
+              ) : null}
               <div className="where-row">
                 <span className="where-label">Which end</span>
                 <Radios name="end" value={end} onPick={setEnd} options={[{ id: 'front', label: 'Front end' }, { id: 'back', label: 'Back end' }]} />
