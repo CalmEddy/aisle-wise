@@ -344,21 +344,21 @@ test('tap a shelf on the map to place an item on a section', async ({ page }) =>
     const r = q.matrixTransform(svg.getScreenCTM());
     svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x, clientY: r.y }));
   }, [15, 5]);
-  // First tap selects the area (pulsing); the second confirms.
-  await tapHousehold();
-  await expect(sheet).toContainText(/Selected .*tap again to confirm/i);
-  await expect(page.locator('.sec-ed')).toHaveCount(0);
+  // One tap on the area opens the section editor.
   await tapHousehold();
   const editor = page.locator('.sec-ed');
   await expect(editor).toBeVisible();
   // Only the map is offered while placing: no drawers, no empty-shelf text.
   await expect(editor.getByRole('tab')).toHaveCount(0);
   await expect(editor.locator('.sec-ed-empty')).toHaveCount(0);
-  await expect(editor).toContainText('Tap to put Batteries on this area');
-  const put = editor.locator('.sec-ed-band');
-  await put.click();
-  await expect(editor.locator('.sec-ed-hint')).toContainText(/Tap it again to put Batteries there/);
-  await put.click();
+  const drop = editor.getByRole('button', { name: 'Tap here to place Batteries' });
+  await drop.click();
+  await expect(editor.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await expect(drop).toBeVisible();
+  await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw').categories).toEqual([]);
+  await drop.click();
+  await editor.locator('.sec-ed-sec.confirm .sec-ed-band').click();
   await expect(editor).toHaveCount(0);
   await expect(sheet).toHaveCount(0);
   const batteries = (await saved<{ name: string; locations?: Record<string, string>; categoryId?: string }[]>(page, 'products')).find((p) => p.name === 'Batteries')!;
@@ -371,15 +371,13 @@ test('tap a shelf on the map to place an item on a section', async ({ page }) =>
   await tick(page, 'Milk');
   await expect(placeSheet(page, 'Milk')).toBeVisible();
   await tapHousehold();
-  await tapHousehold();
   const again = page.locator('.sec-ed');
-  await expect(again.locator('.sec-ed-hint')).toContainText('Tap the section where Milk was.');
-  await again.locator('.sec-ed-gap').first().click();
-  await again.locator('.sec-ed-gap').first().click();
+  await again.getByRole('button', { name: 'Tap here to place Milk' }).click();
+  await again.locator('.sec-ed-sec.confirm .sec-ed-band').click();
   await expect(again).toHaveCount(0);
   const milk = (await saved<{ name: string; categoryId?: string }[]>(page, 'products')).find((p) => p.name === 'Milk')!;
   await expect.poll(async () => (await saved<any[]>(page, 'layouts'))[0].places.find((p: any) => p.id === 'hw').categories)
-    .toEqual(['dairy_eggs', 'household_cleaning']);
+    .toEqual(['household_cleaning', 'dairy_eggs']);
   expect(milk.categoryId).toBeTruthy();
   ok();
 });
@@ -412,9 +410,10 @@ test('tap open floor on the map to place an item there', async ({ page }) => {
   await tapFloor();
   const editor = page.locator('.sec-ed');
   await expect(editor).toBeVisible();
-  const band = editor.locator('.sec-ed-band');
-  await band.first().click();
-  await band.first().click();
+  const drop = editor.getByRole('button', { name: /Tap here to place Crackers/ });
+  if (await drop.count()) await drop.click();
+  else await editor.locator('.sec-ed-band').first().click();
+  await editor.locator('.sec-ed-sec.confirm .sec-ed-band').click();
   await expect(editor).toHaveCount(0);
   await expect(sheet).toHaveCount(0);
   const crackers = (await saved<{ name: string; locations?: Record<string, string> }[]>(page, 'products')).find((p) => p.name === 'Crackers')!;

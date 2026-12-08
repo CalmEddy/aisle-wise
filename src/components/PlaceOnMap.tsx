@@ -20,9 +20,9 @@ export type PlaceMapController = {
 };
 
 /**
- * Map-first "Where was it?": first tap selects (pulsing red), second confirms.
- * Check-off uses the main shopping map (large 🗺 view); review list keeps its own map.
- * Open floor works the same: tap once to select that square, again to save the item there.
+ * Map-first "Where was it?". A shelf or area opens the section editor on the first tap.
+ * Open floor still takes two taps: once to select the square, again to save the item there.
+ * Check-off uses the main shopping map; the review list keeps its own map.
  */
 export function PlaceOnMap({
   itemName,
@@ -63,7 +63,7 @@ export function PlaceOnMap({
   onSaveClue?: (clue: Clue) => void;
   /** Confirm open-floor placement at this grid cell. */
   onSaveFloor?: (at: Point) => void;
-  /** Confirming (second tap) a shelf or area opens the section editor for this item. */
+  /** A shelf or area opens the section editor on the first tap. */
   onOpenPlace?: (place: Place) => void;
   /** e.g. "2 more" while reviewing a queue */
   queueHint?: string;
@@ -113,6 +113,12 @@ export function PlaceOnMap({
     const cell = { x: Math.floor(at.x), y: Math.floor(at.y) };
     if (place) {
       setPendingAt(undefined);
+      // A shelf or area opens its sections on the first tap.
+      if ((place.kind === 'shelf' || place.kind === 'area') && openRef.current) {
+        openRef.current(place);
+        setPendingId(undefined);
+        return;
+      }
       if (pendingIdRef.current === place.id) {
         // Second tap on the same shelf or area is the same as OK.
         confirmPlace(place, at);
@@ -178,7 +184,7 @@ export function PlaceOnMap({
               ? <>Selected <b>{pending.label || 'this place'}</b> — tap again to confirm.</>
               : pendingAt
                 ? 'Selected this spot — tap again to save it here.'
-                : 'Tap the shelf or area it was on, then tap it again to confirm. Tap open floor twice to put it there.'}
+                : 'Tap a shelf or area to place it on a section. Tap open floor twice to put it there.'}
       </p>
 
       {standing && here && onHere ? (
