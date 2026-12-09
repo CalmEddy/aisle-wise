@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Catalog } from './catalog';
 import { modelKey, regenerate } from './generate';
-import { Floor } from './floor';
 import { locateProduct } from './locate';
 import { applyTrips } from './orderMap';
-import { planRoute } from './route';
 import { answerModel, storeFromTemplate, storeModel } from './templates';
 import type { Trip } from './trips';
-import type { Point, Product, StoreLayout } from './types';
+import type { Product, StoreLayout } from './types';
 
 const blank = (): StoreLayout => ({
   id: 's', name: 'S', width: 30, height: 24, places: [],
@@ -39,18 +37,15 @@ function drawn(products: Product[], walks: string[][]) {
   return { catalog, model, map };
 }
 
-function names(map: StoreLayout, catalog: Catalog, products: Product[], from: Point = map.entrance) {
-  const floor = new Floor(map);
-  const stops = products.map((p) => {
-    const loc = locateProduct(p, map, catalog);
-    if (loc.kind !== 'spot') throw new Error(`${p.name} is ${loc.kind}`);
-    return { name: p.name, point: loc.spot.point };
-  });
-  return planRoute(from, stops, map.checkout, floor.distance).map((s) => s.name);
-}
-
 const shelf = (map: StoreLayout, id: string) => map.places.find((p) => p.id === id);
 const cats = (map: StoreLayout, id: string) => shelf(map, id)?.categories ?? [];
+const onAisle = (map: StoreLayout, cat: string) => map.places.some((p) => /^g-shelf-\d+-[LR]$/.test(p.id) && p.categories.includes(cat));
+
+function asShelf(map: StoreLayout, id: string) {
+  const p = shelf(map, id);
+  if (!p || p.kind !== 'shelf') throw new Error(id);
+  return p;
+}
 
 describe('check-off order', () => {
   const shop = [
@@ -61,20 +56,27 @@ describe('check-off order', () => {
     item('peas', 'Peas', 'frozen'),
   ];
 
-  it('spreads the first trip across left shelves and leaves the rest empty', () => {
-    const { map, catalog } = drawn(shop, [['Apples', 'Cereal', 'Pasta', 'Milk', 'Peas']]);
-    expect(cats(map, 'g-shelf-1-L')).toContain('produce');
-    expect(cats(map, 'g-shelf-2-L')).toContain('breakfast_cereal');
-    expect(cats(map, 'g-shelf-3-L')).toContain('pasta_dry');
-    expect(cats(map, 'g-shelf-4-L')).toEqual(expect.arrayContaining(['dairy_eggs', 'cheese']));
-    expect(cats(map, 'g-shelf-8-R')).toContain('frozen');
-    for (const n of [5, 6, 7]) expect(cats(map, `g-shelf-${n}-L`)).toEqual([]);
+  it('puts produce on the entrance wall, dairy on the back, and frozen on the side', () => {
+    const { map } = drawn(shop, [['Apples', 'Cereal', 'Pasta', 'Milk', 'Peas']]);
+    const produce = asShelf(map, 'g-dept-produce');
+    const dairy = asShelf(map, 'g-dept-dairy');
+    const frozen = asShelf(map, 'g-dept-frozen');
+    expect(produce.categories).toContain('produce');
+    expect(produce.orientation).toBe('vertical');
+    expect(onAisle(map, 'produce')).toBe(false);
+    expect(cats(map, 'g-shelf-1-L')).toContain('breakfast_cereal');
+    expect(cats(map, 'g-shelf-2-L')).toContain('pasta_dry');
+    expect(dairy.categories).toEqual(expect.arrayContaining(['dairy_eggs', 'cheese']));
+    expect(dairy.orientation).toBe('horizontal');
+    expect(dairy.guess).toBeFalsy();
+    expect(onAisle(map, 'dairy_eggs')).toBe(false);
+    expect(frozen.categories).toContain('frozen');
+    expect(frozen.orientation).toBe('vertical');
+    expect(frozen.x).toBeLessThan(asShelf(map, 'g-shelf-1-L').x);
+    expect(onAisle(map, 'frozen')).toBe(false);
+    for (const n of [3, 4, 5, 6, 7, 8]) expect(cats(map, `g-shelf-${n}-L`)).toEqual([]);
     expect(shelf(map, 'g-shelf-1-L')?.guess).toBeFalsy();
     expect(shelf(map, 'g-shelf-5-L')?.guess).toBe(true);
-    const here = locateProduct(shop[1], map, catalog);
-    if (here.kind !== 'spot') throw new Error(here.kind);
-    const rest = shop.filter((p) => p.name === 'Pasta' || p.name === 'Milk' || p.name === 'Peas');
-    expect(names(map, catalog, rest, here.spot.point)[0]).toBe('Pasta');
   });
 
   it('keeps water and soda one section when nothing is checked between them', () => {
@@ -122,13 +124,8 @@ describe('check-off order', () => {
     if (loc.kind === 'spot') {
       expect(loc.exact).toBe(false);
       expect(loc.spot.placeId).toBe('g-shelf-2-R');
-      const x = (id: string) => {
-        const p = shelf(map, id);
-        if (!p || p.kind !== 'shelf') throw new Error(id);
-        return p.x;
-      };
-      expect(x('g-shelf-2-R')).toBeLessThan(x('g-shelf-1-L'));
-      expect(x('g-shelf-2-R')).toBeGreaterThan(x('g-shelf-2-L'));
+      expect(asShelf(map, 'g-shelf-2-R').x).toBeLessThan(asShelf(map, 'g-shelf-1-L').x);
+      expect(asShelf(map, 'g-shelf-2-R').x).toBeGreaterThan(asShelf(map, 'g-shelf-2-L').x);
     }
     expect(products[1].locations).toBeUndefined();
   });
@@ -201,13 +198,16 @@ describe('check-off order', () => {
     const catalog = new Catalog(products, []);
     const trips = [{ layoutId: layout.id, start: 0, picks: products.map((p, n) => ({ productId: p.id, name: p.name, at: n })) }];
     const map = regenerate(layout, storeModel(layout, products, trips, catalog));
-    expect(cats(map, 'g-shelf-1-L')).toEqual(expect.arrayContaining(['dairy_eggs', 'cheese']));
-    expect(cats(map, 'g-shelf-2-L')).toContain('breakfast_cereal');
-    expect(cats(map, 'g-shelf-3-L')).toContain('produce');
-    expect(map.places.some((p) => p.id === 'g-dept-dairy')).toBe(false);
+    const dairy = asShelf(map, 'g-dept-dairy');
+    expect(dairy.orientation).toBe('horizontal');
+    expect(dairy.categories).toEqual(expect.arrayContaining(['dairy_eggs', 'cheese']));
+    expect(onAisle(map, 'dairy_eggs')).toBe(false);
+    expect(cats(map, 'g-shelf-1-L')).toContain('breakfast_cereal');
+    expect(cats(map, 'g-shelf-2-L')).toContain('produce');
+    expect(map.places.some((p) => p.id === 'g-dept-produce')).toBe(false);
   });
 
-  it('inserts a new section between the anchors a trip walked, and parks an unordered one without moving them', () => {
+  it('keeps a leading bakery on the entrance wall when one trip sandwiches it between aisles', () => {
     const products = [
       item('bananas', 'Bananas', 'produce_fruits'), item('bread', 'Bread', 'bakery_bread'), item('milk', 'Milk', 'dairy_eggs'),
       item('oranges', 'Oranges', 'produce_fruits'), item('crackers', 'Crackers', 'snacks_crackers'),
@@ -217,35 +217,33 @@ describe('check-off order', () => {
       ['Bananas', 'Bread', 'Milk'],
       ['Oranges', 'Crackers', 'Rolls', 'Cereal', 'Pizza'],
     ]);
-    expect(cats(map, 'g-shelf-1-L')).toContain('produce');
+    const produce = asShelf(map, 'g-dept-produce');
+    const bakery = asShelf(map, 'g-dept-bakery');
+    const dairy = asShelf(map, 'g-dept-dairy');
+    const frozen = asShelf(map, 'g-dept-frozen');
+    expect(produce.categories).toContain('produce');
     expect(map.places.filter((p) => p.categories.includes('produce'))).toHaveLength(1);
-    expect(cats(map, 'g-shelf-2-R')).toContain('snacks_crackers');
-    expect(cats(map, 'g-shelf-2-L')).toContain('bakery_bread');
-    expect(map.places.filter((p) => p.categories.includes('bakery_bread'))).toHaveLength(1);
-    expect(cats(map, 'g-shelf-3-R')).toContain('breakfast_cereal');
-    expect(shelf(map, 'g-shelf-3-R')?.guess).toBe(true);
-    expect(cats(map, 'g-shelf-3-L')).toEqual(expect.arrayContaining(['dairy_eggs', 'cheese']));
-    expect(shelf(map, 'g-shelf-3-L')?.guess).toBeFalsy();
-    expect(cats(map, 'g-shelf-8-R')).toContain('frozen');
-    for (const n of [4, 5, 6, 7]) expect(cats(map, `g-shelf-${n}-L`)).toEqual([]);
+    expect(produce.y).toBeGreaterThan(bakery.y);
+    expect(bakery.categories).toContain('bakery_bread');
+    expect(onAisle(map, 'bakery_bread')).toBe(false);
+    expect(dairy.orientation).toBe('horizontal');
+    expect(dairy.guess).toBe(true);
+    expect(onAisle(map, 'dairy_eggs')).toBe(false);
+    expect(cats(map, 'g-shelf-1-L')).toContain('snacks_crackers');
+    expect(cats(map, 'g-shelf-2-L')).toContain('breakfast_cereal');
+    expect(frozen.orientation).toBe('vertical');
+    expect(onAisle(map, 'frozen')).toBe(false);
+    for (const n of [3, 4, 5, 6, 7, 8]) expect(cats(map, `g-shelf-${n}-L`)).toEqual([]);
 
-    const locked = drawn(products, [
+    const again = drawn(products, [
       ['Bananas', 'Bread', 'Milk'],
       ['Oranges', 'Crackers', 'Rolls', 'Cereal', 'Pizza'],
       ['Cereal', 'Milk'],
     ]);
-    expect(cats(locked.map, 'g-shelf-3-R')).toContain('breakfast_cereal');
-    expect(cats(locked.map, 'g-shelf-3-L')).toEqual(expect.arrayContaining(['dairy_eggs']));
-    expect(shelf(locked.map, 'g-shelf-3-R')?.guess).toBeFalsy();
-    expect(cats(locked.map, 'g-shelf-2-L')).toContain('bakery_bread');
-
-    const past = drawn(products.filter((p) => p.name !== 'Pizza' && p.name !== 'Crackers' && p.name !== 'Oranges' && p.name !== 'Rolls'), [
-      ['Bananas', 'Bread', 'Milk'],
-      ['Bread', 'Cereal'],
-      ['Milk', 'Cereal'],
-    ]);
-    expect(cats(past.map, 'g-shelf-3-L')).toEqual(expect.arrayContaining(['dairy_eggs']));
-    expect(cats(past.map, 'g-shelf-4-L')).toContain('breakfast_cereal');
+    expect(asShelf(again.map, 'g-dept-dairy').guess).toBeFalsy();
+    expect(asShelf(again.map, 'g-dept-dairy').orientation).toBe('horizontal');
+    expect(cats(again.map, 'g-shelf-2-L')).toContain('breakfast_cereal');
+    expect(onAisle(again.map, 'dairy_eggs')).toBe(false);
   });
 
   it('keeps a section walked the same way twice, and lets one contrary walk move a section that was only seen once', () => {
@@ -255,9 +253,15 @@ describe('check-off order', () => {
     const settled = drawn(products, [
       ['Bananas', 'Bread', 'Milk'], ['Bananas', 'Bread', 'Milk'], ['Milk', 'Bread', 'Bananas'],
     ]);
-    expect(cats(settled.map, 'g-shelf-1-L')).toContain('produce');
-    expect(cats(settled.map, 'g-shelf-2-L')).toContain('bakery_bread');
-    expect(cats(settled.map, 'g-shelf-3-L')).toEqual(expect.arrayContaining(['dairy_eggs']));
+    const produce = asShelf(settled.map, 'g-dept-produce');
+    const bakery = asShelf(settled.map, 'g-dept-bakery');
+    expect(produce.categories).toContain('produce');
+    expect(bakery.categories).toContain('bakery_bread');
+    expect(produce.y).toBeGreaterThan(bakery.y);
+    expect(asShelf(settled.map, 'g-dept-dairy').orientation).toBe('horizontal');
+    expect(onAisle(settled.map, 'produce')).toBe(false);
+    expect(onAisle(settled.map, 'bakery_bread')).toBe(false);
+    expect(onAisle(settled.map, 'dairy_eggs')).toBe(false);
 
     const once = [
       item('c', 'Cereal', 'breakfast_cereal'), item('p', 'Pasta', 'pasta_dry'),
@@ -265,6 +269,80 @@ describe('check-off order', () => {
     const moved = drawn(once, [['Cereal', 'Pasta'], ['Pasta', 'Cereal'], ['Pasta', 'Cereal']]);
     expect(cats(moved.map, 'g-shelf-1-L')).toContain('pasta_dry');
     expect(cats(moved.map, 'g-shelf-2-L')).toContain('breakfast_cereal');
+  });
+
+  it('parks a lone cheese on the back wall, and confirms the run when yogurt and lunch meat follow', () => {
+    const baking = [
+      item('sugar', 'Sugar', 'baking_flour_sugar'), item('flour', 'Flour', 'baking_flour_sugar'), item('icing', 'Icing', 'baking_flour_sugar'),
+      item('cheese', 'Cheese', 'cheese_shredded'),
+    ];
+    const once = drawn(baking, [['Sugar', 'Flour', 'Icing', 'Cheese']]);
+    const bakingShelf = once.map.places.filter((p) => /^g-shelf-\d+-L$/.test(p.id) && p.categories.includes('baking_flour_sugar'));
+    expect(bakingShelf).toHaveLength(1);
+    expect(cats(once.map, 'g-shelf-1-L')).toContain('baking_flour_sugar');
+    const cheese = asShelf(once.map, 'g-dept-dairy');
+    expect(cheese.orientation).toBe('horizontal');
+    expect(cheese.guess).toBe(true);
+    expect(cheese.categories).toEqual(expect.arrayContaining(['dairy_eggs', 'cheese']));
+    expect(onAisle(once.map, 'cheese')).toBe(false);
+    expect(onAisle(once.map, 'dairy_eggs')).toBe(false);
+
+    const backed = drawn([
+      ...baking,
+      item('yogurt', 'Yogurt', 'dairy_yogurt'), item('lunch', 'Lunch meat', 'deli_meats'),
+    ], [['Sugar', 'Cheese', 'Yogurt', 'Lunch meat']]);
+    const dairy = asShelf(backed.map, 'g-dept-dairy');
+    const deli = asShelf(backed.map, 'g-dept-deli');
+    expect(dairy.guess).toBeFalsy();
+    expect(deli.guess).toBeFalsy();
+    expect(dairy.orientation).toBe('horizontal');
+    expect(deli.orientation).toBe('horizontal');
+    expect(dairy.x).toBeGreaterThan(deli.x);
+    expect(deli.categories).toContain('deli');
+    expect(onAisle(backed.map, 'deli')).toBe(false);
+    expect(cats(backed.map, 'g-shelf-1-L')).toContain('baking_flour_sugar');
+    expect(cats(backed.map, 'g-shelf-2-L')).toEqual([]);
+
+    const trips = drawn(baking, [['Sugar', 'Cheese'], ['Flour', 'Cheese']]);
+    expect(asShelf(trips.map, 'g-dept-dairy').guess).toBeFalsy();
+  });
+
+  it('starts the next aisle after a back-wall turn, and keeps frozen in a refrigerated run', () => {
+    const turn = [
+      item('cereal', 'Cereal', 'breakfast_cereal'), item('cheese', 'Cheese', 'cheese_shredded'),
+      item('yogurt', 'Yogurt', 'dairy_yogurt'), item('soup', 'Soup', 'canned_jarred'),
+    ];
+    const { map } = drawn(turn, [['Cereal', 'Cheese', 'Yogurt', 'Soup']]);
+    expect(cats(map, 'g-shelf-1-L')).toContain('breakfast_cereal');
+    expect(cats(map, 'g-shelf-2-L')).toContain('canned_jarred');
+    expect(cats(map, 'g-shelf-1-R')).not.toContain('canned_jarred');
+    expect(asShelf(map, 'g-dept-dairy').orientation).toBe('horizontal');
+    expect(asShelf(map, 'g-dept-dairy').guess).toBeFalsy();
+    expect(onAisle(map, 'dairy_eggs')).toBe(false);
+
+    const side = [
+      item('cereal', 'Cereal', 'breakfast_cereal'), item('pasta', 'Pasta', 'pasta_dry'), item('peas', 'Peas', 'frozen'),
+    ];
+    const ended = drawn(side, [['Cereal', 'Pasta', 'Peas']]);
+    const freezer = asShelf(ended.map, 'g-dept-frozen');
+    expect(freezer.orientation).toBe('vertical');
+    expect(freezer.x).toBeLessThan(asShelf(ended.map, 'g-shelf-1-L').x);
+    expect(onAisle(ended.map, 'frozen')).toBe(false);
+    expect(cats(ended.map, 'g-shelf-1-L')).toContain('breakfast_cereal');
+    expect(cats(ended.map, 'g-shelf-2-L')).toContain('pasta_dry');
+
+    const inside = [
+      item('cereal', 'Cereal', 'breakfast_cereal'), item('cheese', 'Cheese', 'cheese_shredded'),
+      item('peas', 'Peas', 'frozen'), item('lunch', 'Lunch meat', 'deli_meats'),
+    ];
+    const run = drawn(inside, [['Cereal', 'Cheese', 'Peas', 'Lunch meat']]);
+    const dairy = asShelf(run.map, 'g-dept-dairy');
+    const frozen = asShelf(run.map, 'g-dept-frozen');
+    const deli = asShelf(run.map, 'g-dept-deli');
+    expect(frozen.orientation).toBe('horizontal');
+    expect(dairy.x).toBeGreaterThan(frozen.x);
+    expect(frozen.x).toBeGreaterThan(deli.x);
+    expect(onAisle(run.map, 'frozen')).toBe(false);
   });
 
   it('adds nothing when there are no check-offs', () => {

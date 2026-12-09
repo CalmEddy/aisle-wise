@@ -16,6 +16,14 @@ import type { Dept, Product, StoreLayout } from './types';
  * aisle). The faces past the last known section stay empty. A face both
  * neighbors have walked the same way twice stays put.
  *
+ * Bakery, deli, meat, seafood, dairy and frozen are the outer walls, not the
+ * middle of the store. Produce is the entrance wall when the walk starts
+ * there. A run of those departments after an aisle is the turn onto the back
+ * wall: the first is at the back-right, and the rest continue left. Frozen at
+ * the end of the walk is the side wall opposite produce. One cold item, with
+ * nothing cold after it and no second trip, is only a chance, so that stretch
+ * is drawn dashed.
+ *
  * Sibling subcategories collapse into their parent when nothing else sits
  * between them, and stay apart when it does.
  */
@@ -45,31 +53,54 @@ interface Group {
 }
 
 const FROZEN = 'dept:frozen';
+/** Outer-wall departments. Produce is the entrance wall only when a walk starts there. */
+const PERIMETER = new Set<Dept>(['bakery', 'deli', 'meat', 'seafood', 'dairy', 'frozen']);
+/** Refrigerated or frozen. A lone one at a turn stays dashed until something backs it up. */
+const COLD = new Set<Dept>(['deli', 'meat', 'seafood', 'dairy', 'frozen']);
+const CHILLED = new Set<Dept>(['deli', 'meat', 'seafood', 'dairy']);
+
+type SideWall = 'left' | 'back' | 'right';
+
+interface WallSpot {
+  wall: SideWall;
+  along: number;
+  provisional: boolean;
+}
 
 /** Nothing learned: the clue model, untouched. */
 const untouched = (model: StoreModel, picks = 0): TripBuild => ({ model, changed: false, itemAt: {}, picks });
 
 /** What the trips at this store add to a clue model. */
 export function applyTrips(base: StoreModel, layout: StoreLayout, products: Product[], trips: Trip[], catalog: Catalog): TripBuild {
-  const { visits, picks, names } = visitsOf(trips, layout.id, products, catalog);
+  const { visits, picks, names, weights } = visitsOf(trips, layout.id, products, catalog);
   if (!visits.length) return untouched(base, picks);
 
-  const { seqs, groups } = sequencesOf(visits, names, catalog);
+  const { seqs, groups, spans } = sequencesOf(visits, weights, names, catalog);
   const counts = beforeCount(seqs);
   const support = faceSupport(seqs, counts);
   const authored = authoredIds(base, layout);
   const learnable = [...groups.keys()].filter((id) => drawable(groups.get(id)!, authored, catalog));
+  const learnableSet = new Set(learnable);
   const aisleCount = Math.max(1, base.aisles.filter((a) => !Number.isNaN(aisleNumber(a.label))).length);
   const pin = frozenLast(seqs);
-  const { line, roles } = layoutLine(seqs, counts, support, pin, groups, new Set(learnable));
-  const table = faceTable(aisleCount, sideWalls(layout, base));
-  const faces = assignFaces(line, roles, support, counts, table, pin);
+  const walls = placeWalls(seqs, spans, groups, counts, pin, learnableSet);
+  const side = sideWalls(layout, base) || [...walls.values()].some((w) => w.wall === 'left' || w.wall === 'right');
+  const table = faceTable(aisleCount, side);
+  const aisleSeqs = seqs.map((seq) => seq.filter((id) => !walls.has(id)));
+  const pinFace = pin && !walls.has(FROZEN);
+  const { line, roles } = layoutLine(aisleSeqs, counts, support, pinFace, groups, learnableSet);
+  const faces = assignFaces(line, roles, support, counts, table, pinFace);
 
   const model = cloneModel(base);
   let changed = false;
   const itemAt: Record<string, string> = {};
   for (const id of learnable) {
     const g = groups.get(id)!;
+    const spot = walls.get(id);
+    if (spot) {
+      if (writeWall(model, g, spot, authored, catalog)) changed = true;
+      continue;
+    }
     const face = faces.get(id);
     if (face === undefined) continue;
     const { aisle, side } = decodeFace(face, table);
@@ -104,9 +135,10 @@ export function applyTrips(base: StoreModel, layout: StoreLayout, products: Prod
   }
 
   const learned = changed || Object.keys(itemAt).length > 0;
-  const notice = learned ? describeNew(groups, faces, layout, table) : undefined;
+  const notice = learned ? describeNew(groups, faces, walls, layout, table, authored, catalog) : undefined;
   const stamp = learned ? JSON.stringify({
     a: model.aisles.map((a) => [a.label, a.sides.L.map((e) => e.categoryId), a.sides.R.map((e) => e.categoryId), a.freezer ? 1 : 0, a.seen ? 1 : 0]),
+    w: model.sections.map((s) => [s.key, s.wall ?? '', s.along ?? '', s.provisional ? 1 : 0, s.categories, s.dept ?? '']),
     i: itemAt,
   }) : undefined;
   return { model: changed ? model : base, changed, itemAt, ...(notice && { notice }), ...(stamp && { stamp }), picks };
@@ -121,14 +153,20 @@ function groupId(g: Group, catalog: Catalog): string {
   return parent ? `cat:${parent}` : g.keys[0];
 }
 
-/** One directed walk per trip, and the section each id names. */
-function sequencesOf(visits: string[][], names: Map<string, string>, catalog: Catalog) {
+/** One directed walk per trip, and the section each id names. `spans[n][i]` is how many picks that step stands for. */
+function sequencesOf(visits: string[][], weights: number[][], names: Map<string, string>, catalog: Catalog) {
   const groups = new Map<string, Group>();
   const seqs: string[][] = [];
-  for (const visit of visits) {
+  const spans: number[][] = [];
+  visits.forEach((visit, v) => {
+    const ww = weights[v] ?? [];
     const collapsed = markSplits(collapse(visit, visits, names, catalog), catalog);
     const ids: string[] = [];
+    const span: number[] = [];
+    let k = 0;
     for (const g of collapsed) {
+      let sum = 0;
+      for (let n = 0; n < g.keys.length; n++) sum += ww[k++] ?? 1;
       const id = groupId(g, catalog);
       const prev = groups.get(id);
       if (!prev) groups.set(id, { ...g, keys: [...g.keys], categories: [...g.categories], productIds: [...g.productIds] });
@@ -140,11 +178,12 @@ function sequencesOf(visits: string[][], names: Map<string, string>, catalog: Ca
         if (!prev.dept && g.dept) prev.dept = g.dept;
         if (g.name && prev.name === prev.keys[0]) prev.name = g.name;
       }
-      if (ids[ids.length - 1] !== id) ids.push(id);
+      if (ids[ids.length - 1] !== id) { ids.push(id); span.push(sum); }
+      else span[span.length - 1] += sum;
     }
-    if (ids.length) seqs.push(ids);
-  }
-  return { seqs, groups };
+    if (ids.length) { seqs.push(ids); spans.push(span); }
+  });
+  return { seqs, groups, spans };
 }
 
 function beforeCount(seqs: string[][]): Map<string, number> {
@@ -212,6 +251,190 @@ function frozenLast(seqs: string[][]): boolean {
     if (i < seq.length - 1) after++;
   }
   return withIt > 0 && after * 2 <= withIt;
+}
+
+interface Run {
+  ids: string[];
+  /** An aisle section came before this run, so the run is a turn at the back of that aisle. */
+  afterAisle: boolean;
+  /** Index of `ids[0]` in the walk. */
+  at: number;
+}
+
+function deptOf(id: string, groups: Map<string, Group>): Dept | undefined {
+  return groups.get(id)?.dept;
+}
+
+function isPerimeter(id: string, groups: Map<string, Group>): boolean {
+  const dept = deptOf(id, groups);
+  return !!dept && PERIMETER.has(dept);
+}
+
+function isCold(id: string, groups: Map<string, Group>): boolean {
+  const dept = deptOf(id, groups);
+  return !!dept && COLD.has(dept);
+}
+
+/** Consecutive perimeter departments, and whether an aisle section came first. */
+function runsIn(seq: string[], groups: Map<string, Group>): Run[] {
+  const runs: Run[] = [];
+  let seenAisle = false;
+  let i = 0;
+  while (i < seq.length) {
+    if (!isPerimeter(seq[i], groups)) {
+      const produce = deptOf(seq[i], groups) === 'produce';
+      if (!(produce && !seenAisle)) seenAisle = true;
+      i++;
+      continue;
+    }
+    const at = i;
+    const ids: string[] = [];
+    const afterAisle = seenAisle;
+    while (i < seq.length && isPerimeter(seq[i], groups)) ids.push(seq[i++]);
+    runs.push({ ids, afterAisle, at });
+    seenAisle = true;
+  }
+  return runs;
+}
+
+/**
+ * Where one department sits in one run. Frozen that ends the walk is the side
+ * wall. Bakery and deli before any aisle are the entrance wall. Everything
+ * else in the run, including a turn after an aisle, is the back wall.
+ */
+function roleOf(id: string, run: Run, pin: boolean, groups: Map<string, Group>): SideWall {
+  const dept = deptOf(id, groups);
+  const after = run.ids.slice(run.ids.indexOf(id) + 1);
+  if (dept === 'frozen' && pin && !after.some((x) => isPerimeter(x, groups))) return 'left';
+  if (!run.afterAisle && (dept === 'bakery' || dept === 'deli')) return 'right';
+  return 'back';
+}
+
+/** Produce, when every walk that picks it up does so before any aisle section. */
+function entranceProduce(seqs: string[][], groups: Map<string, Group>, learnable: Set<string>): string | undefined {
+  const id = [...groups.keys()].find((k) => deptOf(k, groups) === 'produce' && learnable.has(k));
+  if (!id) return undefined;
+  let leads = 0;
+  let later = 0;
+  for (const seq of seqs) {
+    const i = seq.indexOf(id);
+    if (i < 0) continue;
+    const aisleBefore = seq.slice(0, i).some((x) => !isPerimeter(x, groups) && deptOf(x, groups) !== 'produce');
+    if (aisleBefore) later++;
+    else leads++;
+  }
+  return leads > 0 && later === 0 ? id : undefined;
+}
+
+/** The wall with the most walks. A tie keeps the usual one for that department. */
+function chooseWall(dept: Dept, pin: boolean, votes: Record<SideWall, number>): SideWall {
+  const order: SideWall[] = dept === 'frozen' && pin ? ['left', 'back', 'right']
+    : dept === 'bakery' || dept === 'deli' ? ['right', 'back', 'left']
+    : ['back', 'right', 'left'];
+  return [...order].sort((a, b) => votes[b] - votes[a] || order.indexOf(a) - order.indexOf(b))[0];
+}
+
+/** Earlier in the walks first. */
+function walkOrder(ids: string[], counts: Map<string, number>): string[] {
+  return [...ids].sort((a, b) => (before(counts, a, b) ? -1 : before(counts, b, a) ? 1 : a.localeCompare(b)));
+}
+
+/**
+ * Perimeter departments, and produce when the walk starts there, with how far
+ * along their wall. The back wall runs right to left in pick order. A cold
+ * stretch seen once, with nothing cold after it, stays provisional.
+ */
+function placeWalls(seqs: string[][], spans: number[][], groups: Map<string, Group>, counts: Map<string, number>, pin: boolean, learnable: Set<string>): Map<string, WallSpot> {
+  const votes = new Map<string, Record<SideWall, number>>();
+  const bump = (id: string, wall: SideWall) => {
+    const row = votes.get(id) ?? { left: 0, back: 0, right: 0 };
+    row[wall]++;
+    votes.set(id, row);
+  };
+  for (const seq of seqs) {
+    for (const run of runsIn(seq, groups)) {
+      for (const id of run.ids) {
+        if (!learnable.has(id)) continue;
+        bump(id, roleOf(id, run, pin, groups));
+      }
+    }
+  }
+  const assigned = new Map<string, SideWall>();
+  for (const [id, row] of votes) {
+    const dept = deptOf(id, groups);
+    if (dept) assigned.set(id, chooseWall(dept, pin, row));
+  }
+  const produce = entranceProduce(seqs, groups, learnable);
+  if (produce) assigned.set(produce, 'right');
+
+  const byWall = new Map<SideWall, string[]>();
+  for (const [id, wall] of assigned) {
+    const list = byWall.get(wall) ?? [];
+    list.push(id);
+    byWall.set(wall, list);
+  }
+  const spots = new Map<string, WallSpot>();
+  for (const [wall, ids] of byWall) {
+    const ordered = walkOrder(ids, counts);
+    ordered.forEach((id, i) => {
+      const n = ordered.length;
+      const along = wall === 'back'
+        ? (n === 1 ? 0.85 : 0.9 - (i / (n - 1)) * 0.7)
+        : wall === 'right'
+          ? (n === 1 ? 0.35 : 0.15 + (i / (n - 1)) * 0.6)
+          : 0.5;
+      spots.set(id, { wall, along, provisional: wall === 'back' && isCold(id, groups) && unconfirmed(id) });
+    });
+  }
+  return spots;
+
+  /** True when this back-wall item has only been seen as a single cold pick, once. */
+  function unconfirmed(id: string): boolean {
+    let trips = 0;
+    let rich = false;
+    seqs.forEach((seq, s) => {
+      for (const run of runsIn(seq, groups)) {
+        const idx = run.ids.indexOf(id);
+        if (idx < 0 || roleOf(id, run, pin, groups) !== 'back') continue;
+        trips++;
+        const picked = spans[s]?.[run.at + idx] ?? 1;
+        const followed = run.ids.slice(idx + 1).some((o) => isCold(o, groups));
+        const others = run.ids.some((o) => o !== id && isCold(o, groups) && roleOf(o, run, pin, groups) === 'back');
+        if (picked >= 2 || followed || others) rich = true;
+      }
+    });
+    return !rich && trips < 2;
+  }
+}
+
+/** The shelf a wall section draws as, and the categories that belong on it. */
+function expectedWall(g: Group, spot: WallSpot, authored: Set<string>, catalog: Catalog): { key: string; dept?: Dept; categories: string[]; placeId: string } | undefined {
+  const cats = stockOf(g, authored, catalog);
+  if (!cats.length) return undefined;
+  const full = g.dept ? (DEPTS.find((d) => d.id === g.dept)?.categories ?? []) : [];
+  const whole = !!g.dept && full.length > 0 && full.every((c) => cats.includes(c));
+  if (whole && g.dept) return { key: g.dept, dept: g.dept, categories: full, placeId: `g-dept-${g.dept}` };
+  const key = `${spot.wall}-${g.dept ?? g.keys[0]}`;
+  return { key, categories: cats, placeId: `g-wall-${key}` };
+}
+
+/** Adds the wall section. The whole department keeps its name; a leftover category is just a chilled run. */
+function writeWall(model: StoreModel, g: Group, spot: WallSpot, authored: Set<string>, catalog: Catalog): boolean {
+  const exp = expectedWall(g, spot, authored, catalog);
+  if (!exp || model.sections.some((s) => s.key === exp.key)) return false;
+  const temp = g.dept === 'frozen' ? 'frozen' as const : g.dept && CHILLED.has(g.dept) ? 'chilled' as const : undefined;
+  model.sections.push({
+    key: exp.key,
+    ...(exp.dept && { dept: exp.dept }),
+    wall: spot.wall,
+    along: spot.along,
+    count: 1,
+    categories: exp.dept ? [] : exp.categories,
+    ...(temp && { temp }),
+    ...(spot.provisional && { provisional: true }),
+  });
+  if (exp.dept && !model.depts.includes(exp.dept)) model.depts.push(exp.dept);
+  return true;
 }
 
 function drawable(g: Group, authored: Set<string>, catalog: Catalog): boolean {
@@ -332,7 +555,7 @@ function repairLine(line: string[], counts: Map<string, number>, support: Map<st
  * Shelves in walk order. Left side, then the facing side, then the next aisle.
  * A blank store's outer walls take the right side of aisle 1 and the left side of the
  * last aisle, so those faces are not in the list: the shelf between two left sides is
- * the next aisle's right side, and frozen ends on the last shelf that stays.
+ * the next aisle's right side.
  */
 function faceTable(aisleCount: number, walls: boolean): { aisle: number; side: 'L' | 'R' }[] {
   const faces: { aisle: number; side: 'L' | 'R' }[] = [];
@@ -420,20 +643,23 @@ function visitsOf(trips: Trip[], layoutId: string, products: Product[], catalog:
   const byId = new Map(products.map((p) => [p.id, p]));
   let picks = 0;
   const visits: string[][] = [];
+  const weights: number[][] = [];
   const names = new Map<string, string>();
   for (const trip of trips) {
     if (trip.layoutId !== layoutId || !trip.picks.length) continue;
     const seq: string[] = [];
+    const w: number[] = [];
     for (const pick of trip.picks) {
       picks++;
       const product = (pick.productId && (byId.get(pick.productId) ?? catalog.productById.get(pick.productId))) || catalog.match(pick.name);
       const key = sectionKey(product, pick.name, catalog);
       if (key.startsWith('item:') && !names.has(key)) names.set(key, product?.name ?? pick.name);
-      if (seq[seq.length - 1] !== key) seq.push(key);
+      if (seq[seq.length - 1] !== key) { seq.push(key); w.push(1); }
+      else w[w.length - 1]++;
     }
-    if (seq.length) visits.push(seq);
+    if (seq.length) { visits.push(seq); weights.push(w); }
   }
-  return { visits, picks, names };
+  return { visits, picks, names, weights };
 }
 
 /** Finest section for one item: a wall department, a subcategory, a category, or the item itself. */
@@ -545,9 +771,16 @@ function ensureAisle(model: StoreModel, label: string) {
   return aisle;
 }
 
-function describeNew(groups: Map<string, Group>, faces: Map<string, number>, layout: StoreLayout, table: { aisle: number; side: 'L' | 'R' }[]): string | undefined {
+function describeNew(groups: Map<string, Group>, faces: Map<string, number>, walls: Map<string, WallSpot>, layout: StoreLayout, table: { aisle: number; side: 'L' | 'R' }[], authored: Set<string>, catalog: Catalog): string | undefined {
   const moved: Group[] = [];
   for (const [id, g] of groups) {
+    const spot = walls.get(id);
+    if (spot) {
+      const exp = expectedWall(g, spot, authored, catalog);
+      const place = exp && layout.places.find((p) => p.id === exp.placeId);
+      if (!exp || !place || exp.categories.some((cid) => !place.categories.includes(cid))) moved.push(g);
+      continue;
+    }
     const face = faces.get(id);
     if (face === undefined) continue;
     const { aisle, side } = decodeFace(face, table);

@@ -63,6 +63,8 @@ export interface SectionModel {
   count: number;
   temp?: Temp;
   categories: string[];
+  /** A single cold item at a turn, not yet backed up by another cold item or another trip. Drawn dashed. */
+  provisional?: boolean;
 }
 
 /** A table, case or stand out on the floor. */
@@ -267,7 +269,7 @@ export function modelKey(model: StoreModel, settings: GenSettings): string {
     d: [...model.depts].sort(),
     ...(model.blocks.length && { bl: model.blocks.map((b) => [b.section, b.seen ? 1 : 0, b.max, b.shelves, b.temp ?? '']) }),
     ...(settings.labels && { lb: [settings.labels.example, settings.labels.roles, settings.labels.pairing] }),
-    s: model.sections.map((x) => [x.key, x.wall ?? '', x.along === undefined ? '' : Math.round(x.along * 20), Math.min(x.count, 9), x.temp ?? '', x.categories]),
+    s: model.sections.map((x) => [x.key, x.wall ?? '', x.along === undefined ? '' : Math.round(x.along * 20), Math.min(x.count, 9), x.temp ?? '', x.categories, x.provisional ? 1 : 0]),
     i: model.islands.map((x) => [x.key, x.categories]),
     c: model.checkout,
   });
@@ -575,7 +577,7 @@ export function generateParts(model: StoreModel, arrangement: Arrangement & { pl
     const base = {
       kind: 'shelf' as const, id: info ? `g-dept-${sec.dept}` : `g-wall-${sec.key}`, label, length: len,
       categories: info ? [...info.categories] : [...sec.categories], ...extra,
-      ...(assumedWall.has(sec.key) && { guess: true }),
+      ...((assumedWall.has(sec.key) || sec.provisional) && { guess: true }),
     };
     if (wall === 'back') return { ...base, orientation: 'horizontal', x: backRun.from + start, y: 1, back: -1 };
     return { ...base, orientation: 'vertical', x: wall === 'left' ? xLeftWall : xRightWall, y, back: wall === 'left' ? -1 : 1 };
@@ -635,7 +637,7 @@ export function generateParts(model: StoreModel, arrangement: Arrangement & { pl
         label: info ? info.name : temp === 'frozen' ? 'Freezer' : temp === 'chilled' ? 'Refrigerated' : 'Front shelves',
         orientation: 'horizontal', x: run.from + start, y: height - 1, length: Math.max(1, end - start), back: 1,
         categories: info ? [...info.categories] : [...sec.categories], ...(temp && { temp }),
-        ...(assumedWall.has(sec.key) && { guess: true }),
+        ...((assumedWall.has(sec.key) || sec.provisional) && { guess: true }),
       });
     });
   }
