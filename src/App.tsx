@@ -423,8 +423,12 @@ export default function App() {
   /** Per store: parts of the map just added or changed (outlined until the next trip). */
   const [mapChanges, setMapChanges] = usePersistentState<Record<string, string[]>>('aw.mapChanges', {});
   const seenChange = (id: string) => setMapChanges((prev) => ({ ...prev, [layout.id]: (prev[layout.id] ?? []).filter((x) => x !== id) }));
+  /** The next rebuild came from check-off order, so it should not outline what moved. */
+  const tripQuiet = useRef(false);
   // Rebuilt whenever the answers for this store change; a store with no map yet starts doing this with its first answer.
   useEffect(() => {
+    const quiet = tripQuiet.current;
+    tripQuiet.current = false;
     const hasAnswers = products.some((p) => p.clues?.[layout.id]);
     if (!layout.gen && !(hasAnswers && layout.places.length === 0)) return;
     const gen = layout.gen ?? { enabled: true, entrance: 'left' as const, locked: [] };
@@ -447,7 +451,7 @@ export default function App() {
       if (!first) outlined = changedParts(l, after);
       return after;
     }));
-    if (outlined.length) setMapChanges((m) => ({ ...m, [layout.id]: [...new Set([...(m[layout.id] ?? []), ...outlined])] }));
+    if (outlined.length && !quiet) setMapChanges((m) => ({ ...m, [layout.id]: [...new Set([...(m[layout.id] ?? []), ...outlined])] }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, layout, setLayouts]);
 
@@ -663,7 +667,10 @@ export default function App() {
       if (x.gen.orderStamp === learned.stamp && JSON.stringify(x.gen.itemAt ?? {}) === JSON.stringify(learned.itemAt ?? {})) return x;
       return { ...x, gen: { ...x.gen, orderStamp: learned.stamp, itemAt: learned.itemAt ?? {}, key: undefined } };
     }));
-    if (learned.notice) setNotice(`Map updated from your trips: ${learned.notice}.`);
+    // A template or empty-shelf store is learning from trips. The map updates; the shopper is not told.
+    const learning = layout.gen?.template !== undefined || !!layout.gen?.blank;
+    if (learning) tripQuiet.current = true;
+    if (learned.notice && !learning) setNotice(`Map updated from your trips: ${learned.notice}.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [learnedKey, layout.id]);
 
