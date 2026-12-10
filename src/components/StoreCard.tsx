@@ -3,19 +3,13 @@ import type { StoreLayout } from '../core/types';
 import { Icon } from './Icon';
 
 /**
- * The store's own details (not its map): name, address, where it is, and notes; and what can be done with the whole
- * store: add another, copy, share, delete. Everything about the map itself is in the map editor.
+ * The store's own details (not its map): name, address, where it is, and notes; and Copying, sharing and deleting
+ * the store are in the menu. Everything about the map itself is in the map editor.
  */
-export function StoreCard({ layout, canDelete, onDetails, onLocation, onNew, onCopy, onShare, onDelete }: {
+export function StoreCard({ layout, onDetails, onLocation }: {
   layout: StoreLayout;
-  /** There is more than one store. */
-  canDelete: boolean;
   onDetails: (patch: { name?: string; address?: string; notes?: string }) => void;
   onLocation: (mode: 'here' | 'clear') => void;
-  onNew: () => void;
-  onCopy: () => void;
-  onShare: () => void;
-  onDelete: () => void;
 }) {
   // Typing is kept here and saved a moment after, and when you leave the box.
   const [draft, setDraft] = useState({ name: layout.name, address: layout.address ?? '', notes: layout.notes ?? '' });
@@ -37,7 +31,6 @@ export function StoreCard({ layout, canDelete, onDetails, onLocation, onNew, onC
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft]);
-  const [sure, setSure] = useState(false);
   const geo = layout.geo;
 
   return (
@@ -67,21 +60,6 @@ export function StoreCard({ layout, canDelete, onDetails, onLocation, onNew, onC
           onChange={(e) => type('notes', e.target.value)} onBlur={() => save('notes', draft.notes)} />
         <span className="muted small">Only you see these. They are not sent when you share the store.</span>
       </label>
-      <div className="store-actions">
-        <button type="button" className="btn" onClick={onNew}><Icon name="plus" /> New store</button>
-        <button type="button" className="btn" onClick={onCopy}>Copy</button>
-        <button type="button" className="btn" onClick={onShare}><Icon name="share-2" /> Share</button>
-        {!sure
-          ? <button type="button" className="btn danger" disabled={!canDelete} onClick={() => setSure(true)}>Delete…</button>
-          : (
-            <span className="store-delete" role="group" aria-label={`Delete ${layout.name}?`}>
-              <span className="small">Delete “{layout.name}”?</span>
-              <button type="button" className="btn" onClick={() => setSure(false)}>Keep it</button>
-              <button type="button" className="btn danger" onClick={() => { setSure(false); onDelete(); }}>Delete</button>
-            </span>
-          )}
-      </div>
-      {!canDelete && <p className="muted small">The last store can’t be deleted.</p>}
     </section>
   );
 }

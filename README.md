@@ -118,11 +118,12 @@ tab stays visible but greyed out (for example *List name* on Stores):
 
 | Section | What it holds | Where it applies |
 |---|---|---|
-| **STORE** | pick the active store (nearest first, with list totals and the best price marked); **New store…**; **Remember this store is here** | every tab |
-| **LIST** | pick or create the active list; **Add items from other lists…**; tick other lists to shop on the same trip | Shop, Lists, Items |
+| **STORE** | pick the active store (nearest first, with list totals and the best price marked); **New store…**; **Remember this store is here**; **Copy store**; **Delete store…** | every tab |
+| **LIST** | pick or create the active list; **Rename list…**, **Import items…**, **Delete list…**; **Add items from other lists…**; tick other lists to shop on the same trip | Shop, Lists, Items |
 | **VIEW** | show/hide **Map**, **Store name**, **List name**, **Search / add box**, **Buy again**, **Sort bar**; the per-row options (categories, quantity stepper, prices, place, grouping, colours, icons); *Also add new items to the list* | per option (see greying) |
 | **SORT** | Shop: nearest / category / A–Z; Lists: order added / category / A–Z / walking order (with the store); Items: by category / A–Z | Shop, Lists, Items |
 | **SHARE** | share the list, share the store map, Household | list: Shop/Lists; map: Shop/Stores |
+| **ITEM TOOLS** | Select items, Manage categories | Items |
 | **MAP & PLACES** | **Edit map**; **Forget where items are** (asks first) | Shop, Stores |
 
 Hiding the *Sort bar* only hides the quick buttons; the SORT section still sets the order.

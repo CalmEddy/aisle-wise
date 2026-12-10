@@ -1,9 +1,33 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import type { Display, ListSort, ListsEditSort, ViewPanel } from '../display';
 import { panelShown, resolveItemsGroupByCategory, resolveListSort, resolveListsEditSort, resolveMapView } from '../display';
 import { Icon, type IconName } from './Icon';
 import { useDismiss } from './Dismiss';
 import type { ListsApi } from './ListsSheet';
+
+/**
+ * What the current tab can do from the menu (the things that used to hide behind its ⋯ button).
+ * A tab registers these while it is on screen; anything it leaves out is greyed in the menu.
+ */
+export interface TabActions {
+  renameList?: () => void;
+  importList?: () => void;
+  deleteList?: () => void;
+  selectItems?: () => void;
+  selecting?: boolean;
+  manageCategories?: () => void;
+  copyStore?: () => void;
+  deleteStore?: () => void;
+  canDeleteStore?: boolean;
+}
+export const TabActionsContext = createContext<MutableRefObject<TabActions>>({ current: {} });
+export function useTabActions(actions: TabActions) {
+  const reg = useContext(TabActionsContext);
+  const mine = useRef(actions);
+  mine.current = actions;
+  reg.current = actions;
+  useEffect(() => () => { if (reg.current === mine.current) reg.current = {}; }, [reg]);
+}
 
 export type NavTab = 'shop' | 'lists' | 'items' | 'stores';
 
@@ -53,7 +77,7 @@ const ITEM_SORTS: { id: 'grouped' | 'alpha'; label: string }[] = [
   { id: 'alpha', label: 'A–Z' },
 ];
 
-export type SectionId = 'store' | 'list' | 'view' | 'sort' | 'share' | 'more';
+export type SectionId = 'store' | 'list' | 'items' | 'view' | 'sort' | 'share' | 'more';
 
 /**
  * The one menu: where to go (Lists, Shop, Items, Stores) and every setting that used to sit in a
@@ -96,7 +120,10 @@ export function MainMenu({
   const [newList, setNewList] = useState('');
   const [newShared, setNewShared] = useState(false);
   const [confirmForget, setConfirmForget] = useState(false);
-  const close = () => { setOpen(false); setSection(null); setConfirmForget(false); };
+  const [confirmStore, setConfirmStore] = useState(false);
+  const reg = useContext(TabActionsContext);
+  const act = reg.current;
+  const close = () => { setOpen(false); setSection(null); setConfirmForget(false); setConfirmStore(false); };
   useDismiss(close, open);
 
   const toggle = (id: SectionId) => setSection((s) => { if (s !== id) onSection?.(id); return s === id ? null : id; });
@@ -205,7 +232,23 @@ export function MainMenu({
                   <div className="menu-actions">
                     <button type="button" className="btn" onClick={() => { close(); onNewStore(); }}><Icon name="plus" /> New store…</button>
                     <button type="button" className="btn" onClick={() => { onRememberStore(); close(); }}><Icon name="map-pin" /> Remember this store is here</button>
+                    <button type="button" className="btn" disabled={!act.copyStore} title={hereNote(!!act.copyStore, 'Copying a store')} onClick={() => { close(); act.copyStore?.(); }}><Icon name="copy" /> Copy store</button>
                   </div>
+                  {confirmStore ? (
+                    <div className="danger-confirm">
+                      <p className="small">Delete “{activeStore?.name}”? You can undo right after.</p>
+                      <div className="row-btns">
+                        <button type="button" className="btn" onClick={() => setConfirmStore(false)}>Keep it</button>
+                        <button type="button" className="btn danger-solid" onClick={() => { close(); act.deleteStore?.(); }}>Delete store</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button type="button" className="menu-row danger-link" disabled={!act.deleteStore || !act.canDeleteStore}
+                      title={act.deleteStore ? (act.canDeleteStore ? undefined : 'The last store can’t be deleted') : hereNote(false, 'Deleting a store')}
+                      onClick={() => setConfirmStore(true)}>
+                      <Icon name="trash-2" /><span>Delete store…</span>
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -226,6 +269,15 @@ export function MainMenu({
                     <button type="submit" className="btn" disabled={!newList.trim()}>Create</button>
                   </form>
                   {lists.household && check(`Share new list with ${lists.household}`, newShared, true, () => setNewShared((v) => !v))}
+                  <button type="button" className="menu-row" disabled={!act.renameList} title={hereNote(!!act.renameList, 'Renaming a list')} onClick={() => { close(); act.renameList?.(); }}>
+                    <Icon name="pencil" /><span>Rename list…</span>
+                  </button>
+                  <button type="button" className="menu-row" disabled={!act.importList} title={hereNote(!!act.importList, 'Importing')} onClick={() => { close(); act.importList?.(); }}>
+                    <Icon name="history" /><span>Import items…</span>
+                  </button>
+                  <button type="button" className="menu-row danger-link" disabled={!act.deleteList} title={act.deleteList ? undefined : hereNote(false, 'Deleting a list')} onClick={() => { close(); act.deleteList?.(); }}>
+                    <Icon name="trash-2" /><span>Delete list…</span>
+                  </button>
                   <button type="button" className="menu-row" disabled={tab !== 'shop' || otherLists.length === 0} title={hereNote(tab === 'shop', 'Adding from other lists')} onClick={() => { close(); onCombine(); }}>
                     <Icon name="copy" /><span>Add items from other lists…</span>
                   </button>
@@ -237,6 +289,19 @@ export function MainMenu({
                       }))}
                     </>
                   )}
+                </div>
+              )}
+
+              {/* ITEMS */}
+              {sectionHead('items', 'tag', 'Item tools', tab === 'items')}
+              {section === 'items' && tab === 'items' && (
+                <div className="menu-body" role="group" aria-label="Items">
+                  <button type="button" className="menu-row" disabled={!act.selectItems} onClick={() => { close(); act.selectItems?.(); }}>
+                    <Icon name="square-check-big" /><span>{act.selecting ? 'Stop selecting' : 'Select items'}</span>
+                  </button>
+                  <button type="button" className="menu-row" disabled={!act.manageCategories} onClick={() => { close(); act.manageCategories?.(); }}>
+                    <Icon name="tag" /><span>Manage categories</span>
+                  </button>
                 </div>
               )}
 

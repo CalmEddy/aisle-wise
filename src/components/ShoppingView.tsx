@@ -32,6 +32,7 @@ import { PlacePanel, clamp } from './PlacePanel';
 import { SectionEditor, type EditorItem } from './SectionEditor';
 import { SetupChecklist } from './SetupChecklist';
 import { StoreCard } from './StoreCard';
+import { useTabActions } from './MainMenu';
 import { setupSteps, type Step } from '../core/checklist';
 import { plusPlans, type PlusBlock, type PlusPlan } from '../core/plus';
 import { placeInSection, sectionOrder } from '../core/sections';
@@ -283,6 +284,9 @@ export function ShoppingView(props: Props) {
   const role = props.role ?? 'shop';
   // Map editing lives under Setup → Stores; Shop never shows the build screen.
   const building = role === 'stores' && props.display.buildMode;
+  useTabActions(role === 'stores' && !building
+    ? { copyStore: props.build.store.copyStore, deleteStore: () => props.build.store.deleteNow(), canDeleteStore: props.build.store.layouts.length > 1 }
+    : {});
   /** VIEW menu: the add box, and whether the sort bar / Buy again under it show. */
   const showSearch = panelShown(props.display, 'viewSearch');
   // Build-mode banners belong to build mode: leaving it clears them.
@@ -2499,19 +2503,10 @@ export function ShoppingView(props: Props) {
               />
             </FixPartCard>
           )}
-          <div className="stores-setup-actions">
-            <button type="button" className="btn" onClick={() => props.setDisplay((d) => ({ ...d, buildMode: true }))}
-              aria-label="Edit map"><Icon name="map" /> Edit map</button>
-          </div>
           <StoreCard
               layout={layout}
-              canDelete={props.build.store.layouts.length > 1}
               onDetails={props.build.store.setDetails}
               onLocation={props.build.store.setLocation}
-              onNew={() => setNewStoreOpen(true)}
-              onCopy={props.build.store.copyStore}
-              onShare={props.build.store.shareStore}
-              onDelete={() => { props.build.store.deleteNow(); }}
             />
         </div>
       )}

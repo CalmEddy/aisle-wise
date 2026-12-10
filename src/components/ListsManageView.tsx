@@ -14,6 +14,7 @@ import type { QuickAddResult, Snapshot } from '../App';
 import { panelShown, resolveListsEditSort, type Display } from '../display';
 import { AddItemsSheet } from './AddItemsSheet';
 import type { Purchase } from '../core/purchases';
+import { useTabActions } from './MainMenu';
 import { ListsEditSortToggle } from './DisplayToggles';
 import { ItemRows, type ItemPatch } from './ItemRows';
 import { type ListsApi } from './ListsSheet';
@@ -26,9 +27,7 @@ import { whereText } from './whereText';
  * Lists tab: the active list (picked from the menu), add items inline, edit like Shop
  * (qty / rename / remove) without cart check-off.
  */
-export function ListsManageView({ onShare, onImportItems, lists, catalog, layout, layouts, looks, allItems, purchases, setListItems, onListIds, inCartIds, onAnyListIds, quickAddTo, undo, snapshot, display, setDisplay }: {
-  /** Opens the share sheet for the list being edited. */
-  onShare: (listId: string) => void;
+export function ListsManageView({ onImportItems, lists, catalog, layout, layouts, looks, allItems, purchases, setListItems, onListIds, inCartIds, onAnyListIds, quickAddTo, undo, snapshot, display, setDisplay }: {
   /** Adds pasted items (e.g. from Listonic) to a list; returns counts. */
   onImportItems: (listId: string, items: SharedItem[], masterOnly: string[]) => { added: number; skipped: number; master: number; snapshot: Snapshot };
   lists: ListsApi;
@@ -58,7 +57,6 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [importing, setImporting] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!toast) return;
@@ -77,6 +75,12 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
     const l = layouts.find((x) => x.id === walkId) ?? layout;
     return withHoldings(l, catalog.products, new Map(catalog.categories.map((c) => [c.id, c.name])));
   }, [layouts, walkId, layout, catalog]);
+
+  useTabActions({
+    renameList: () => { setConfirmDelete(false); setRenaming(true); setRenameText(current.name); },
+    importList: () => setImporting(true),
+    deleteList: current.id !== MAIN_LIST ? () => { setRenaming(false); setConfirmDelete(true); } : undefined,
+  });
 
   const sorted = useMemo(() => {
     if (sort === 'entry') return waiting;
@@ -143,26 +147,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
     <div className="lists-manage">
       <div className="lists-manage-pick">
         <h2 className="lists-current">{current.name}{current.shared && <Icon name="users" className="shared-mark" title="Shared with household" />}</h2>
-        <button
-          type="button"
-          className="icon"
-          aria-label={`More for ${current.name}`}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => { setConfirmDelete(false); setRenaming(false); setMenuOpen((v) => !v); }}
-        >⋯</button>
       </div>
-
-      {menuOpen && (
-        <div className="lists-menu" role="menu" aria-label={`More for ${current.name}`}>
-          <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setRenaming(true); setRenameText(current.name); }}>Rename</button>
-          <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onShare(current.id); }}><Icon name={current.shared ? 'users' : 'share-2'} /> {current.shared ? 'Shared' : 'Share'}</button>
-          <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setImporting(true); }}>Import</button>
-          {current.id !== MAIN_LIST && (
-            <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); setConfirmDelete(true); }}>Delete…</button>
-          )}
-        </div>
-      )}
 
       {renaming && (
         <form className="rename-list" onSubmit={(e) => {

@@ -4,7 +4,7 @@ import { HouseholdRow, HouseholdSheet } from './components/HouseholdSheet';
 import { ListShareSheet } from './components/ListShareSheet';
 import { ImportSheet, ShareSheet } from './components/ShareSheets';
 import { ShoppingView } from './components/ShoppingView';
-import { MainMenu, TAB_NAMES, type NavTab } from './components/MainMenu';
+import { MainMenu, TabActionsContext, TAB_NAMES, type NavTab, type TabActions } from './components/MainMenu';
 import { ListsManageView } from './components/ListsManageView';
 import { StoreSheet } from './components/StoreSheet';
 import { panelShown } from './display';
@@ -111,6 +111,7 @@ export type BuildOutcome =
   | { kind: 'blocked'; itemName: string; snapshot: Snapshot };
 
 export default function App() {
+  const tabActions = useRef<TabActions>({});
   const [layouts, setLayouts] = usePersistentState<StoreLayout[]>('aw.layouts', [demoLayout]);
   const [activeId, setActiveId] = usePersistentState('aw.activeLayout', demoLayout.id);
   const [savedView, setView] = usePersistentState<View | 'layout' | 'items'>('aw.view', 'list');
@@ -1818,6 +1819,7 @@ export default function App() {
   }, () => setNotice('Location is off, so this store can’t be remembered.'));
 
   return (
+    <TabActionsContext.Provider value={tabActions}>
     <div className="app">
       {/* The map editor is full screen with its own bar and Done; the menu returns when it closes. */}
       <header className="appbar" hidden={navTab === 'stores' && display.buildMode}>
@@ -1871,7 +1873,6 @@ export default function App() {
       )}
       {view === 'setup' && setupTab === 'lists' && (
         <ListsManageView
-          onShare={(id) => openShare({ list: true, map: false, listId: id })}
           onImportItems={importItems}
           lists={listsApi}
           catalog={catalog}
@@ -2004,6 +2005,7 @@ export default function App() {
         </div>
       )}
     </div>
+    </TabActionsContext.Provider>
   );
 }
 

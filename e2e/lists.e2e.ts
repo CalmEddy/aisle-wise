@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { menuSection, createList, fresh, saved, selectList, shopAlso, goTab, setView, openNewStore } from './helpers';
+import { menuSection, createList, fresh, saved, selectList, shopAlso, goTab, setView, openNewStore, menuAction, closeMenu } from './helpers';
 
 async function goTabLists(page: import('@playwright/test').Page) {
   await goTab(page, 'Lists');
@@ -70,13 +70,11 @@ test('several lists: make, switch, combine into one (with undo), rename, delete'
 
   await goTabLists(page);
   await selectSetupList(page, 'Taco night');
-  await page.getByRole('button', { name: 'More for Taco night' }).click();
-  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await menuAction(page, 'List', 'Rename list…');
   await page.getByLabel('List name', { exact: true }).fill('Taco Tuesday');
   await page.getByRole('button', { name: 'Save' }).click();
   await selectSetupList(page, 'Weekly staples');
-  await page.getByRole('button', { name: 'More for Weekly staples' }).click();
-  await page.getByRole('menuitem', { name: 'Delete…' }).click();
+  await menuAction(page, 'List', 'Delete list…');
   await page.locator('.list-confirm').getByRole('button', { name: 'Delete' }).click();
   await expect(page.locator('.toast')).toContainText('Deleted');
   await menuSection(page, 'List');
@@ -85,7 +83,7 @@ test('several lists: make, switch, combine into one (with undo), rename, delete'
     /Taco Tuesday/,
   ]);
   await selectSetupList(page, 'Taco Tuesday');
-  await expect(page.getByRole('button', { name: 'More for Taco Tuesday' })).toHaveCount(1);
+  await expect(page.locator('.lists-current')).toHaveText('Taco Tuesday');
   const lists = await saved<{ name: string }[]>(page, 'lists');
   expect(lists.map((l) => l.name)).toContain('Taco Tuesday');
   expect(lists.map((l) => l.name)).not.toContain('Weekly staples');
@@ -264,10 +262,11 @@ test('Lists screen: no title or lead line; ⋯ holds Share, Import and Delete; W
   await goTabLists(page);
   await expect(page.getByText('Build lists here')).toHaveCount(0);
   for (const name of ['Share', 'Import', 'Delete']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: /^More for / }).click();
-  await expect(page.getByRole('menuitem', { name: 'Share' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Import' })).toBeVisible();
-  await page.getByRole('button', { name: /^More for / }).click();
+  await expect(page.getByRole('button', { name: /^More for / })).toHaveCount(0);
+  await menuSection(page, 'List');
+  await expect(page.getByRole('button', { name: 'Import items…' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Rename list…' })).toBeEnabled();
+  await closeMenu(page);
 
   const names = () => page.locator('.lists-manage-items .row-inner .name, .lists-manage-items .item-name').allTextContents();
   await page.getByRole('radio', { name: /walking order/ }).click();

@@ -16,6 +16,7 @@ import { autoWhereText, whereText } from './whereText';
 import { SpotPicker } from './SpotPicker';
 import { withSavedPlace } from '../core/homes';
 import { Icon } from './Icon';
+import { useTabActions } from './MainMenu';
 import { ItemsViewToggle } from './DisplayToggles';
 import { InlinePrice, QtyStepper, type ItemPatch } from './ItemRows';
 import { SwipeRow } from './SwipeRow';
@@ -134,7 +135,6 @@ function ProductList({
   /** Group whose "+" is open for typing subcategories. */
   const [addSubFor, setAddSubFor] = useState<string>();
   const [subName, setSubName] = useState('');
-  const [menuOpen, setMenuOpen] = useState(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout>>();
   const holdFired = useRef(false);
 
@@ -366,6 +366,8 @@ function ProductList({
     setSelected(new Set());
     setOpenKey(undefined);
   }
+
+  useTabActions({ selectItems: () => startSelecting(!selecting), selecting, manageCategories: onManage });
 
   /** Scrolls an element to just below the sticky search bar. */
   function scrollTo(el: Element | null) {
@@ -602,31 +604,6 @@ function ProductList({
                 {f.id === 'list' ? `On “${listName}”` : f.label}{f.id !== 'all' && <span className="count"> {counts.get(f.id)}</span>}
               </button>
             ))}
-          </div>
-          <div className="items-menu-wrap">
-            <button
-              type="button"
-              className={`icon items-menu-btn${alsoList || selecting ? ' on' : ''}`}
-              aria-label="More options"
-              aria-haspopup="true"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((o) => !o)}
-            >
-              <Icon name="ellipsis" />
-            </button>
-            {menuOpen && (
-              <>
-                <div className="menu-scrim" onClick={() => setMenuOpen(false)} />
-                <div className="items-menu" role="menu" aria-label="Items options">
-                  <button type="button" className="menu-item" role="menuitem" onClick={() => { startSelecting(!selecting); setMenuOpen(false); }}>
-                    <Icon name="square-check-big" /> {selecting ? 'Stop selecting' : 'Select items'}
-                  </button>
-                  <button type="button" className="menu-item" role="menuitem" onClick={() => { setMenuOpen(false); onManage(); }}>
-                    <Icon name="tag" /> Manage categories
-                  </button>
-                </div>
-              </>
-            )}
           </div>
         </div>
       </div>

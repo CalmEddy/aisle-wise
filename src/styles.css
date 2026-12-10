@@ -126,8 +126,6 @@ button { cursor: pointer; }
 
 /* Setup → Stores landing */
 .stores-setup { padding: 16px 4px; }
-.stores-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.stores-setup-actions .btn { min-height: 44px; }
 
 /* Add form */
 .add { display: flex; gap: 8px; margin-bottom: 8px; position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 4px 0; }
@@ -621,7 +619,6 @@ button { cursor: pointer; }
 .map.build-editing .place.selected { cursor: move; }
 .store-settings summary { cursor: pointer; padding: 2px 0; }
 .store-settings[open] summary { margin-bottom: 6px; }
-.store-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 
 /* Items tab: search-or-add bar, quick views, folding groups, inline editor */
 .items-top { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: 8px 0 4px; margin: 0 -2px; }
@@ -1889,15 +1886,10 @@ details[open] > summary::before { transform: rotate(90deg); }
 .store-card h3 { margin: 0 0 4px; font-size: 1rem; }
 .store-card .field textarea { width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: 16px; resize: vertical; }
 .store-geo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text); }
-.store-delete { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text); }
 
 /* Shop: one switch for the map (on = the whole map as large as fits, off = just the list) */
 
 /* Lists screen: the ⋯ menu, and the store picker for walking order */
-.lists-menu { display: flex; flex-direction: column; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
-.lists-menu button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; text-align: left; }
-.lists-menu button:first-child { border-top: 0; }
-.lists-menu button.danger { color: var(--danger); }
 .walk-store { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; }
 .walk-store select { flex: 1; min-width: 0; min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 16px; }
 
@@ -1991,19 +1983,7 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 .items-view .items-sub { flex-wrap: nowrap; gap: 6px; }
 .items-view .items-sub .chips.filters { flex: 1; min-width: 0; }
 .items-hint { margin: 2px 2px 0; }
-.items-menu-wrap { position: relative; flex: none; }
-.items-menu-btn { position: relative; z-index: 31; }
-.items-menu-btn.on::after { content: ''; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .menu-scrim { position: fixed; inset: 0; z-index: 29; }
-.items-menu {
-  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 15rem; max-width: 92vw;
-  display: flex; flex-direction: column; gap: 10px; padding: 12px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px #0003;
-}
-.items-menu .menu-item {
-  display: flex; align-items: center; gap: 8px; padding: 10px 4px; border: 0; background: none;
-  color: inherit; font: inherit; text-align: left; border-top: 1px solid var(--line);
-}
 .sort-card { border-color: var(--accent); }
 .sort-head { display: flex; align-items: center; gap: 10px; }
 .sort-name { font-size: 1.4rem; font-weight: 700; margin: 10px 0 6px; overflow-wrap: anywhere; }

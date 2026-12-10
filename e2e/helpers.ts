@@ -67,13 +67,8 @@ export async function enterBuildMode(page: Page) {
   await goTab(page, 'Stores');
   const region = page.getByRole('region', { name: 'Edit map' });
   if (await region.count()) return;
-  const direct = page.getByRole('button', { name: 'Edit map', exact: true });
-  if (await direct.count()) {
-    await direct.click();
-    return;
-  }
-  await page.getByRole('button', { name: 'View settings' }).click();
-  await page.getByRole('button', { name: 'Build mode' }).click();
+  await menuSection(page, 'Map & places');
+  await page.getByRole('button', { name: 'Edit map', exact: true }).click();
 }
 
 /** Opens the editor tool menu (long-press or the top-bar button) and picks a tool by its name. */
@@ -297,4 +292,10 @@ export async function shopAlso(page: Page, name: string) {
   await menuSection(page, 'List');
   await page.getByRole('region', { name: 'Menu' }).getByLabel(new RegExp(`^${name}`)).check();
   await closeMenu(page);
+}
+
+/** Opens a menu section and presses one of its buttons (the menu closes unless it's a confirm step). */
+export async function menuAction(page: Page, section: Parameters<typeof menuSection>[1], name: string | RegExp) {
+  await menuSection(page, section);
+  await page.getByRole('region', { name: 'Menu' }).getByRole('button', { name }).first().click();
 }
