@@ -51,7 +51,7 @@ test('several lists: make, switch, combine into one (with undo), rename, delete'
     await goShop(page);
     await selectList(page, n);
   };
-  await expect(page.locator('.appbar-title')).toHaveText('Shopping list');
+  await expect(page.locator('.appbar-title')).toContainText('Shopping list');
   await newListAndShop('Weekly staples');
   await addOnShop(page, 'Milk', 'Eggs');
   await newListAndShop('Taco night');
@@ -98,7 +98,7 @@ test('a list made from the menu becomes the active one; add onto another list', 
   // No cart control while editing lists.
   await expect(page.locator('.add-inline .s-btn.cart')).toHaveCount(0);
   await goShop(page);
-  await expect(page.locator('.appbar-title')).toHaveText('Party');
+  await expect(page.locator('.appbar-title')).toContainText('Party');
   expect(await names()).toEqual(['Chips']);
 
   await selectList(page, 'Shopping list');
@@ -219,7 +219,7 @@ test('Include other lists on this trip without copying onto the active list', as
 
   await shopAlso(page, 'Weekly staples');
 
-  await expect(page.locator('.appbar-title')).toHaveText('Shopping list');
+  await expect(page.locator('.appbar-title')).toContainText('Shopping list');
   // Union + dedupe: Bread once (on both lists), plus Milk from staples.
   expect(await toBuyNames()).toEqual(['Apples', 'Bread', 'Milk']);
   await expect(page.locator('main .row', { hasText: 'Bread' }).locator('.source-badge')).toHaveText(['Shopping list', 'Weekly staples']);

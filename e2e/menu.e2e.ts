@@ -47,3 +47,51 @@ test('there is no tour, checklist or welcome on a first visit', async ({ page })
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('Getting started')).toHaveCount(0);
 });
+
+test('header: menu button is on the right; Shop shows List: and Store: lines; cart counter is a View toggle', async ({ page }) => {
+  await fresh(page);
+  await addItems(page, 'milk');
+  for (const tab of ['Shop', 'Lists', 'Items', 'Stores'] as const) {
+    await goTab(page, tab);
+    const b = (await page.getByRole('button', { name: 'Menu', exact: true }).boundingBox())!;
+    const t = (await page.locator('.appbar-title').boundingBox())!;
+    expect(b.x).toBeGreaterThan(t.x);
+  }
+  await goTab(page, 'Shop');
+  await expect(page.locator('.appbar-title')).toHaveText(/^List: /);
+  await expect(page.locator('.appbar-store')).toHaveText(/^Store: /);
+  await expect(page.getByRole('progressbar', { name: 'Progress' })).toBeVisible();
+  await setView(page, 'Cart counter (1 of 4)', false);
+  await expect(page.getByRole('progressbar', { name: 'Progress' })).toHaveCount(0);
+  await goTab(page, 'Lists');
+  await expect(page.locator('.appbar-title')).toHaveText('Shopping list');
+});
+
+test('menu: Lists always has its add box (greyed, ticked); quantity and prices are enabled on Lists and Items', async ({ page }) => {
+  await fresh(page);
+  await goTab(page, 'Lists');
+  await menuSection(page, 'View');
+  const search = page.getByRole('region', { name: 'Menu' }).getByLabel('Search / add box', { exact: true });
+  await expect(search).toBeDisabled();
+  await expect(search).toBeChecked();
+  await expect(page.getByRole('region', { name: 'Menu' }).getByLabel('Quantity stepper', { exact: true })).toBeEnabled();
+  await expect(page.getByRole('region', { name: 'Menu' }).getByLabel('Prices', { exact: true })).toBeEnabled();
+  await closeMenu(page);
+  await goTab(page, 'Items');
+  await menuSection(page, 'View');
+  await expect(page.getByRole('region', { name: 'Menu' }).getByLabel('Prices', { exact: true })).toBeEnabled();
+  await expect(page.getByRole('region', { name: 'Menu' }).getByLabel('Subcategory headings', { exact: true })).toBeDisabled();
+});
+
+test('long-pressing an item on Shop opens its options', async ({ page }) => {
+  await fresh(page);
+  await addItems(page, 'milk');
+  const name = page.getByRole('button', { name: 'Options for Milk' });
+  const box = (await name.boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await expect(page.getByRole('region', { name: 'Menu' })).toBeVisible();
+  await expect(page.getByLabel('Name of Milk')).toBeVisible();
+});

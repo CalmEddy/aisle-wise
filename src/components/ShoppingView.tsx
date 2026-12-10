@@ -1195,7 +1195,7 @@ export function ShoppingView(props: Props) {
     const c = id ? catalog.categoryById.get(id) : undefined;
     if (!c) return {};
     const top = catalog.categoryById.get(catalog.topOf(c.id));
-    return top && top.id !== c.id ? { top: top.name, sub: c.name } : { top: c.name };
+    return top && top.id !== c.id ? { top: top.name, sub: panelShown(props.display, 'viewSubcategories') ? c.name : undefined } : { top: c.name };
   };
   /** The second line; when grouped by category, skip appending the category (it's a heading). */
   const withCat = (line: string | undefined, item: ListItem) => {
@@ -2286,7 +2286,7 @@ export function ShoppingView(props: Props) {
         {listSort === 'nearest' && byClue.length > 0 && (
           <section className="card by-clue drop-these">
             <h3>
-              {byClue.some((b) => b.clue) ? 'By aisle' : 'Drop these items on the map'}
+              {byClue.some((b) => b.clue) ? 'By aisle' : `Not Located Yet at ${layout.name}`}
               {byClue.some((b) => b.clue) && <span className="muted small"> · {byClue.some((b) => !b.clue) ? 'until you say where things are' : 'not on the map yet'}</span>}
             </h3>
             <ItemRows
@@ -2582,6 +2582,31 @@ export function ShoppingView(props: Props) {
         <button type="button" className="add-fab" onClick={showAddBar}><Icon name="plus" /> Add an item</button>
       )}
       {!building && role === 'shop' && (
+        <>
+        <div className="shop-compose" aria-label="Add items" ref={composeRef}>
+          <AddItemsSheet
+            inline
+            listName={props.lists.all.find((l) => l.id === props.lists.current)?.name ?? 'Shopping list'}
+            catalog={catalog}
+            onList={onList}
+            listedAnywhere={new Set([
+              ...[...onList],
+              ...props.lists.all.flatMap((l) => [...props.onListIds(l.id)]),
+            ])}
+            inCart={new Set(items.filter((i) => i.done).map((i) => productFor(i, catalog)?.id).filter(Boolean) as string[])}
+            purchases={props.purchases}
+            hereLabel={hereLabel}
+            whereText={(p) => whereText(p, layout, catalog)}
+            iconOf={(id) => (id ? props.looks.get(id)?.icon : undefined)}
+            onAdd={addNames}
+            onUndo={props.undo}
+            qtyOf={(pid) => items.find((i) => !i.done && productFor(i, catalog)?.id === pid)?.qty ?? 1}
+            onEdit={(pid) => { const it = items.find((i) => !i.done && productFor(i, catalog)?.id === pid); if (it) openItem(it); }}
+            showSearch={showSearch}
+            showBuyAgain={panelShown(props.display, 'viewBuyAgain')}
+            tools={panelShown(props.display, 'viewSortBar') ? <ListSortToggle display={props.display} setDisplay={props.setDisplay} /> : undefined}
+          />
+        </div>
         <div className="shop-columns">
           <div className="shop-map-slot is-open">
             {setupKind !== 'direction' && setupKind !== 'departments' && (items.length > 0 || !!setupKind || !!shopFit || !!shopAisle || !!renumberMode) && (layout.places.length > 0 || !!setupKind || !!shopFit || !!shopAisle || !!renumberMode) && (
@@ -2672,33 +2697,9 @@ export function ShoppingView(props: Props) {
           </div>
           <div className="shop-list-col">
             {listMain}
-            <div className="shop-compose" aria-label="Add items" ref={composeRef}>
-              <AddItemsSheet
-                inline
-                suggestionsAbove
-                listName={props.lists.all.find((l) => l.id === props.lists.current)?.name ?? 'Shopping list'}
-                catalog={catalog}
-                onList={onList}
-                listedAnywhere={new Set([
-                  ...[...onList],
-                  ...props.lists.all.flatMap((l) => [...props.onListIds(l.id)]),
-                ])}
-                inCart={new Set(items.filter((i) => i.done).map((i) => productFor(i, catalog)?.id).filter(Boolean) as string[])}
-                purchases={props.purchases}
-                hereLabel={hereLabel}
-                whereText={(p) => whereText(p, layout, catalog)}
-                iconOf={(id) => (id ? props.looks.get(id)?.icon : undefined)}
-                onAdd={addNames}
-                onUndo={props.undo}
-                qtyOf={(pid) => items.find((i) => !i.done && productFor(i, catalog)?.id === pid)?.qty ?? 1}
-                onEdit={(pid) => { const it = items.find((i) => !i.done && productFor(i, catalog)?.id === pid); if (it) openItem(it); }}
-                showSearch={showSearch}
-                showBuyAgain={panelShown(props.display, 'viewBuyAgain')}
-                tools={panelShown(props.display, 'viewSortBar') ? <ListSortToggle display={props.display} setDisplay={props.setDisplay} /> : undefined}
-              />
-            </div>
           </div>
         </div>
+        </>
       )}
       {building && (
         <div className="build-screen" role="region" aria-label="Edit map">

@@ -252,6 +252,7 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, h
         >
           {simple ? (
             <SwipeRow
+              onLongPress={onMenu ? () => onMenu(item) : undefined}
               hint={index === 0 && !item.done && !noCheck && showHint}
               hold={holdDrag ? {
                 onStart: (p) => holdDrag.onStart(item, p),

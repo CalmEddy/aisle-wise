@@ -67,7 +67,7 @@ guesses drawn dashed.
 
 Once you've set the door you land on the **Shop** tab, where you stock the
 shelves right on the map. Press and hold a shelf and choose **Sections** to say what it holds (drag
-kinds onto it, or tap one); under the map, **Drop these items on the map** lists things on your list
+kinds onto it, or tap one); under the map, **Not Located Yet at (store)** lists things on your list
 with no spot yet, and dragging one onto the exact place it is saves that place (the shelf takes its
 kind if nothing there stocks it); **Undo** is always in the message at the bottom; **Edit map** draws,
 moves and resizes shelves. There is no separate Stock shelves screen.
@@ -110,7 +110,7 @@ Switches under the map turn **colours on the map**, **icons on the map** and
 
 There are no tour cards, welcome screens, checklists or tips to dismiss. Everything that used to
 be a pull-down, a row of checkboxes or a bottom tab bar is in **one menu** (the **Menu** button
-at the top-left of every tab).
+at the top-right of every tab; the header is tinted, and on Shop it reads **List: …** and **Store: …**).
 
 At the top, four big filled buttons go to a tab: **LISTS**, **SHOP**, **ITEMS**, **STORES**.
 Below them, sections change settings. A section or option that means nothing on the current
@@ -120,12 +120,14 @@ tab stays visible but greyed out (for example *List name* on Stores):
 |---|---|---|
 | **STORE** | pick the active store (nearest first, with list totals and the best price marked); **New store…**; **Remember this store is here**; **Copy store**; **Delete store…** | every tab |
 | **LIST** | pick or create the active list; **Rename list…**, **Import items…**, **Delete list…**; **Add items from other lists…**; tick other lists to shop on the same trip | Shop, Lists, Items |
-| **VIEW** | show/hide **Map**, **Store name**, **List name**, **Search / add box**, **Buy again**, **Sort bar**; the per-row options (categories, quantity stepper, prices, place, grouping, colours, icons); *Also add new items to the list* | per option (see greying) |
+| **VIEW** | show/hide **Map**, **Store name**, **List name**, **Search / add box**, **Buy again**, **Sort bar**, the **cart counter** (“1 of 4”, Shop); **Subcategory headings** for category-sorted views (Shop, Lists); the per-row options (categories, quantity stepper, prices, place, grouping, colours, icons); *Also add new items to the list* | per option (see greying) |
 | **SORT** | Shop: nearest / category / A–Z; Lists: order added / category / A–Z / walking order (with the store); Items: by category / A–Z | Shop, Lists, Items |
 | **SHARE** | share the list, share the store map, Household | list: Shop/Lists; map: Shop/Stores |
 | **ITEM** | tap an item’s name on Shop: rename, how many, unit, price, note, category, show / change place, not sold here, move / copy to another list, remove (there is no ⋯ on rows) | Shop |
 | **ITEM TOOLS** | Select items, Manage categories | Items |
 | **MAP & PLACES** | **Edit map**; **Forget where items are** (asks first) | Shop, Stores |
+
+On Lists the search / add box is always on, so its switch is ticked and greyed. Long-pressing an item on Shop opens its ITEM options.
 
 Hiding the *Sort bar* only hides the quick buttons; the SORT section still sets the order.
 
@@ -518,5 +520,5 @@ mark switches a section between them (`Place.auto`).
 - The rules live in `src/core/shelf.ts` (`settleShelves`, run by `App.tsx` whenever stores or items change).
 - Items on a list with no place in a store go on the section for their kind once, when a shelf set by hand has one (Wine on Beer &
   Wine, Fresh Herbs on Produce; `homeItems`). An item taken off a shelf is not put back (`Product.homed`). Shelves the map only
-  guesses (`guess`) or built and nobody changed still guess (≈). The "Drop these items on the map" list is what is still unplaced.
+  guesses (`guess`) or built and nobody changed still guess (≈). The "Not Located Yet at (store)" list is what is still unplaced.
 - The section editor's header button lists every saved item by section in the same card as a section's own list.

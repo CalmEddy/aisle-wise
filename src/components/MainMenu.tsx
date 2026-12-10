@@ -56,15 +56,16 @@ const VIEW_OPTIONS: { id: ViewPanel | 'map'; label: string; tabs: NavTab[] }[] =
   { id: 'map', label: 'Map', tabs: ['shop', 'stores'] },
   { id: 'viewStore', label: 'Store name', tabs: ['shop', 'stores'] },
   { id: 'viewListName', label: 'List name', tabs: ['shop'] },
-  { id: 'viewSearch', label: 'Search / add box', tabs: ['shop', 'lists', 'items'] },
+  { id: 'viewSearch', label: 'Search / add box', tabs: ['shop', 'items'] },
   { id: 'viewBuyAgain', label: 'Buy again', tabs: ['shop', 'lists'] },
   { id: 'viewSortBar', label: 'Sort bar', tabs: ['shop', 'lists', 'items'] },
+  { id: 'viewProgress', label: 'Cart counter (1 of 4)', tabs: ['shop'] },
 ];
 
 const ROW_OPTIONS: { id: Switch; label: string; tabs: NavTab[] }[] = [
   { id: 'listCategories', label: 'Categories', tabs: ['shop'] },
-  { id: 'listQty', label: 'Quantity stepper', tabs: ['shop'] },
-  { id: 'listPrice', label: 'Prices', tabs: ['shop'] },
+  { id: 'listQty', label: 'Quantity stepper', tabs: ['shop', 'lists', 'items'] },
+  { id: 'listPrice', label: 'Prices', tabs: ['shop', 'lists', 'items'] },
   { id: 'listLocation', label: 'Place under name', tabs: ['shop'] },
   { id: 'listGroupByCategory', label: 'Group by category', tabs: ['shop'] },
   { id: 'listColors', label: 'Colors', tabs: ['shop'] },
@@ -148,7 +149,8 @@ export function MainMenu({
   const on = (k: Switch) => display[k] ?? !SWITCH_OFF_BY_DEFAULT.includes(k);
   const flip = (k: Switch) => setDisplay((d) => ({ ...d, [k]: !(d[k] ?? !SWITCH_OFF_BY_DEFAULT.includes(k)) }));
   const mapOn = resolveMapView(display) !== 'off';
-  const viewOn = (id: ViewPanel | 'map') => (id === 'map' ? mapOn : panelShown(display, id));
+  // The Lists tab always has its add box, so that option shows ticked and greyed there.
+  const viewOn = (id: ViewPanel | 'map') => (id === 'map' ? mapOn : id === 'viewSearch' && tab === 'lists' ? true : panelShown(display, id));
   const viewFlip = (id: ViewPanel | 'map') => {
     if (id === 'map') setDisplay((d) => ({ ...d, mapView: resolveMapView(d) === 'off' ? 'full' : 'off' }));
     else setDisplay((d) => ({ ...d, [id]: d[id] === false }));
@@ -334,6 +336,8 @@ export function MainMenu({
               {section === 'view' && (
                 <div className="menu-body checks" role="group" aria-label="View">
                   {VIEW_OPTIONS.map((o) => check(o.label, viewOn(o.id), o.tabs.includes(tab), () => viewFlip(o.id), hereNote(o.tabs.includes(tab), o.label)))}
+                  <p className="menu-sub">Category views</p>
+                  {check('Subcategory headings', panelShown(display, 'viewSubcategories'), tab === 'shop' || tab === 'lists', () => viewFlip('viewSubcategories'), hereNote(tab === 'shop' || tab === 'lists', 'Subcategory headings'))}
                   <p className="menu-sub">On each row</p>
                   {ROW_OPTIONS.map((o) => check(o.label, on(o.id), o.tabs.includes(tab), () => flip(o.id), hereNote(o.tabs.includes(tab), o.label)))}
                   <div className="menu-wide">{check(`Also add new items to “${listLabel}”`, !!display.itemsAlsoList, tab === 'items', () => setDisplay((d) => ({ ...d, itemsAlsoList: !d.itemsAlsoList })), hereNote(tab === 'items', 'Add on tap'))}</div>

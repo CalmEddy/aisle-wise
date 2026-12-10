@@ -55,6 +55,10 @@ export interface Display {
   viewSearch?: boolean;
   viewBuyAgain?: boolean;
   viewSortBar?: boolean;
+  /** The “1 of 4” cart counter in the Shop header. */
+  viewProgress?: boolean;
+  /** Subcategory headings under category headings (category-sorted views). */
+  viewSubcategories?: boolean;
   /** Items tab: tapping an item name also puts it on the list. */
   itemsAlsoList?: boolean;
   /** Build the store map from where you pick things up. */
@@ -84,7 +88,7 @@ export const defaultDisplay: Display = { mapColors: true, mapIcons: true, listCo
 export type MapView = 'strip' | 'full' | 'off';
 
 /** The panels the VIEW menu toggles. */
-export type ViewPanel = 'viewStore' | 'viewListName' | 'viewSearch' | 'viewBuyAgain' | 'viewSortBar';
+export type ViewPanel = 'viewStore' | 'viewListName' | 'viewSearch' | 'viewBuyAgain' | 'viewSortBar' | 'viewProgress' | 'viewSubcategories';
 
 /** Whether a panel is shown (all are, until switched off). */
 export function panelShown(d: Pick<Display, ViewPanel>, k: ViewPanel): boolean {

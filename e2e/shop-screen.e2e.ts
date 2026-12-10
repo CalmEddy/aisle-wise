@@ -26,7 +26,7 @@ test('Map switch: the whole map is on by default, and the switch hides and shows
 test('a long list keeps an "Add an item" bar in reach until the add box is on screen', async ({ page }) => {
   await start(page);
   await add(page, 'milk,bread,eggs,apples,bananas,cereal,pasta,chips,soda,rice,beans,butter,cheese,chicken'.split(','));
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const bar = page.getByRole('button', { name: 'Add an item' });
   await expect(bar).toBeVisible();
   await bar.click();
@@ -47,7 +47,7 @@ test('an item already on the list offers "Add one more" and "Edit" in the search
   await expect(page.getByRole('group', { name: /Options for Milk/ })).toBeVisible();
 });
 
-test('an item the map has no shelf for yet is under "Drop these items on the map", with no Tap-where-it-is button', async ({ page }) => {
+test('an item the map has no shelf for yet is under "Not Located Yet at Corner", with no Tap-where-it-is button', async ({ page }) => {
   await start(page);
   await openNewStore(page);
   await page.getByLabel('New store name').fill('Corner');
@@ -55,45 +55,27 @@ test('an item the map has no shelf for yet is under "Drop these items on the map
   await emptyMap(page, 'Corner');
   await page.getByRole('button', { name: 'Add your first item' }).click();
   await add(page, ['cereal']);
-  await expect(page.locator('.by-clue').getByRole('heading', { name: 'Drop these items on the map' })).toBeVisible();
+  await expect(page.locator('.by-clue').getByRole('heading', { name: 'Not Located Yet at Corner' })).toBeVisible();
   await expect(page.getByText('Tap where it is')).toHaveCount(0);
 });
 
-test('on Shop, suggestions pop up above the add box and stay on screen; on Lists they stay below it', async ({ page }) => {
+test('on Shop the add box sits right under the header and suggestions drop down below it', async ({ page }) => {
   await start(page);
   await add(page, 'bread,eggs,apples,bananas,cereal,pasta,chips,soda,rice,beans'.split(','));
+  await page.evaluate(() => window.scrollTo(0, 0));
   const input = page.getByLabel('Item to add');
-  await input.scrollIntoViewIfNeeded();
+  const head = (await page.locator('.appbar').boundingBox())!;
+  const box = (await input.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(head.y + head.height);
+  expect(box.y - (head.y + head.height)).toBeLessThan(80);
   await input.fill('mil');
-  const popup = page.locator('.suggestions.above');
+  const popup = page.locator('.suggestions').first();
   await expect(popup).toBeVisible();
   const p = (await popup.boundingBox())!;
-  const i = (await input.boundingBox())!;
-  expect(p.y + p.height).toBeLessThanOrEqual(i.y);
-  expect(p.y).toBeGreaterThanOrEqual(0);
-  // Nearest match is next to the box (the bottom of the pop-up), the "new item" row is farthest.
-  const rows = page.locator('.suggestions.above .suggestion');
-  const first = (await rows.first().boundingBox())!;
-  const last = (await rows.last().boundingBox())!;
-  expect(first.y).toBeGreaterThan(last.y);
-  await expect(rows.first()).toContainText('Milk');
-  // A short screen (the keyboard open) still shows the pop-up inside it.
-  await page.setViewportSize({ width: 375, height: 430 });
-  await input.scrollIntoViewIfNeeded();
-  const q = (await popup.boundingBox())!;
-  expect(q.y).toBeGreaterThanOrEqual(0);
-  // Pick one: it goes on the list and the pop-up closes.
-  await rows.first().getByRole('button', { name: 'Add to list' }).click();
-  await expect(popup).toHaveCount(0);
-
-  // On the Lists tab the box is near the top, so suggestions stay below it.
-  await page.setViewportSize({ width: 375, height: 760 });
-  await goTab(page, 'Lists');
-  await page.getByLabel('Item to add').fill('oat');
-  await expect(page.locator('.suggestions.above')).toHaveCount(0);
-  const below = (await page.locator('.suggestions').first().boundingBox())!;
-  const box = (await page.getByLabel('Item to add').boundingBox())!;
-  expect(below.y).toBeGreaterThan(box.y);
+  expect(p.y).toBeGreaterThanOrEqual(box.y + box.height - 2);
+  await expect(page.locator('.suggestions .suggestion').first()).toContainText('Milk');
+  await page.locator('.suggestions .suggestion').first().getByRole('button', { name: 'Add to list' }).click();
+  await expect(page.locator('.suggestions')).toHaveCount(0);
 });
 
 test('the header keeps the list name whole beside the menu button, with progress under it', async ({ page }) => {
@@ -103,7 +85,8 @@ test('the header keeps the list name whole beside the menu button, with progress
     await add(page, ['milk', 'bread']);
     await page.evaluate(() => window.scrollTo(0, 0));
     const name = page.locator('.appbar-title');
-    await expect(name).toHaveText('Shopping list');
+    await expect(name).toHaveText('List: Shopping list');
+    await expect(page.locator('.appbar-store')).toContainText('Store: ');
     expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), `list name clipped at ${width}px`).toBe(true);
     // Progress is on the store line, under the title row.
     const prog = (await page.getByRole('progressbar', { name: 'Progress' }).boundingBox())!;
