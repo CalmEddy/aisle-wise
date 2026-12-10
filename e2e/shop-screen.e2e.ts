@@ -78,7 +78,7 @@ test('on Shop the add box sits right under the header and suggestions drop down 
   await expect(page.locator('.suggestions')).toHaveCount(0);
 });
 
-test('the header keeps the list name whole beside the menu button, with progress under it', async ({ page }) => {
+test('the header keeps the list name whole beside the menu button, with the counter beside it', async ({ page }) => {
   for (const width of [360, 375, 390]) {
     await page.setViewportSize({ width, height: 700 });
     await start(page);
@@ -88,10 +88,10 @@ test('the header keeps the list name whole beside the menu button, with progress
     await expect(name).toHaveText('List: Shopping list');
     await expect(page.locator('.appbar-store')).toContainText('Store: ');
     expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), `list name clipped at ${width}px`).toBe(true);
-    // Progress is on the store line, under the title row.
+    // The counter is at the left, level with the title.
     const prog = (await page.getByRole('progressbar', { name: 'Progress' }).boundingBox())!;
     const title = (await name.boundingBox())!;
-    expect(prog.y).toBeGreaterThan(title.y + title.height - 4);
+    expect(prog.x + prog.width).toBeLessThanOrEqual(title.x + 2);
     // The menu button fits on screen.
     const b = (await page.getByRole('button', { name: 'Menu', exact: true }).boundingBox())!;
     expect(b.x + b.width).toBeLessThanOrEqual(width);

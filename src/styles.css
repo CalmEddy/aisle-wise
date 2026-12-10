@@ -2041,18 +2041,24 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 
 /* ---- Top bar and the one menu ---- */
 .appbar {
-  position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  margin: 0 -16px 8px; padding: calc(env(safe-area-inset-top) + 6px) 16px 6px;
+  position: sticky; top: 0; z-index: 40; display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) 3.6rem; align-items: center; gap: 6px;
+  margin: 0 -16px 8px; padding: calc(env(safe-area-inset-top) + 4px) 16px 4px;
   background: var(--accent-soft); border-bottom: 1px solid var(--accent);
 }
-.appbar-ctx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.appbar-title { margin: 0; font-size: 1.15rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appbar-ctx { grid-column: 2; grid-row: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.2; }
+.appbar-adds { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 0 8px; border-radius: 99px; background: var(--accent); color: #fff; font-size: var(--text-min); font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appbar-title { margin: 0; max-width: 100%; font-size: 1.05rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .appbar-store { font-size: var(--text-min); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.appbar .progress { flex-basis: 100%; padding-top: 0; font-size: 0.95rem; }
+.appbar .progress { grid-column: 1; grid-row: 1; align-items: flex-start; padding-top: 0; gap: 2px; min-width: 0; font-size: 0.8rem; }
+.appbar .progress strong { font-size: 1.1rem; }
+.appbar .progress-bar { width: 100%; max-width: 74px; height: 5px; }
+.appbar .menu-btn { grid-column: 3; grid-row: 1; justify-self: end; }
 .menu-btn {
   display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 0 14px 0 10px;
   border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-weight: 700;
 }
+.menu-btn > span { display: none; }
+.menu-btn { padding: 0 10px; }
 .menu-btn.open, .menu-btn[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .main-menu-scrim { position: fixed; inset: 0; z-index: 41; background: #0006; }
 .main-menu {

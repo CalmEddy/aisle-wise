@@ -63,12 +63,12 @@ const VIEW_OPTIONS: { id: ViewPanel | 'map'; label: string; tabs: NavTab[] }[] =
 ];
 
 const ROW_OPTIONS: { id: Switch; label: string; tabs: NavTab[] }[] = [
-  { id: 'listCategories', label: 'Categories', tabs: ['shop'] },
+  { id: 'listCategories', label: 'Categories', tabs: ['shop', 'lists'] },
   { id: 'listQty', label: 'Quantity stepper', tabs: ['shop', 'lists', 'items'] },
   { id: 'listPrice', label: 'Prices', tabs: ['shop', 'lists', 'items'] },
   { id: 'listLocation', label: 'Place under name', tabs: ['shop'] },
   { id: 'listGroupByCategory', label: 'Group by category', tabs: ['shop'] },
-  { id: 'listColors', label: 'Colors', tabs: ['shop'] },
+  { id: 'listColors', label: 'Colors', tabs: ['shop', 'lists'] },
   { id: 'listIcons', label: 'Icons', tabs: ['shop', 'lists'] },
   { id: 'mapColors', label: 'Map colors', tabs: ['shop', 'stores'] },
   { id: 'mapIcons', label: 'Map icons', tabs: ['shop', 'stores'] },
