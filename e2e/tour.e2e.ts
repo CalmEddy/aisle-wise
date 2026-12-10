@@ -7,7 +7,7 @@ const clear = async (page: import('@playwright/test').Page) => {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
 };
-const selectedTab = (page: import('@playwright/test').Page) => page.getByRole('tab', { selected: true });
+const selectedTab = (page: import('@playwright/test').Page) => page.locator('.app-menu-bar button');
 
 test('Make a shopping list: starts on the Lists tab, teaches the list tools, then goes shopping', async ({ page }) => {
   await clear(page);

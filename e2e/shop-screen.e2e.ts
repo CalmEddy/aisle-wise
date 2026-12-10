@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { emptyMap } from './helpers';
+import { emptyMap, goTab } from './helpers';
 
 async function start(page: import('@playwright/test').Page) {
   await page.goto('/');
@@ -91,7 +91,7 @@ test('on Shop, suggestions pop up above the add box and stay on screen; on Lists
 
   // On the Lists tab the box is near the top, so suggestions stay below it.
   await page.setViewportSize({ width: 375, height: 760 });
-  await page.getByRole('tab', { name: 'Lists' }).click();
+  await goTab(page, 'Lists');
   await page.getByLabel('Item to add').fill('oat');
   await expect(page.locator('.suggestions.above')).toHaveCount(0);
   const below = (await page.locator('.suggestions').first().boundingBox())!;

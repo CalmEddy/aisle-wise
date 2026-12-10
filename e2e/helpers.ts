@@ -19,9 +19,11 @@ export async function toggleListOptions(page: Page) {
   await page.getByRole('button', { name: 'List options' }).click();
 }
 
-/** Opens one of the four bottom tabs. */
+/** Opens one of the four screens from the menu. */
 export async function goTab(page: Page, tab: 'Shop' | 'Lists' | 'Items' | 'Stores') {
-  await page.getByRole('tab', { name: tab, exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  if (!(await menu.isVisible())) await page.getByRole('button', { name: / menu$/ }).click();
+  await menu.getByRole('tab', { name: tab, exact: true }).click();
 }
 
 /** Turns on developer-only controls (e.g. the per-item "Forget where" button). */
@@ -185,7 +187,7 @@ export async function seedClue(page: Page, clue: object, itemName?: string) {
   }, { name, clue });
   if (!wrote) throw new Error(`could not seed a clue for ${name}`);
   await page.reload();
-  await page.getByRole('tab', { name: 'Shop' }).waitFor();
+  await page.getByRole('button', { name: / menu$/ }).waitFor();
 }
 
 /** Saves an aisle answer on the item the Where sheet is asking about. */

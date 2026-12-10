@@ -11,7 +11,7 @@ import { bestPrice, clearStorePrice, priceAt, priceCue, setStorePrice } from '..
 import type { Category, ListItem, Place, Product, StoreLayout } from '../core/types';
 import { withHoldings } from '../core/holdings';
 import { restockOffer } from '../core/stock';
-import { resolveItemsGroupByCategory, resolveItemsSort, type Display } from '../display';
+import { resolveItemsGroupByCategory, resolveItemsSort, screenChrome, type Display } from '../display';
 import { autoWhereText, whereText } from './whereText';
 import { SpotPicker } from './SpotPicker';
 import { withSavedPlace } from '../core/homes';
@@ -61,11 +61,22 @@ interface Props {
   undo: (s: Snapshot) => void;
   display: Display;
   setDisplay: (fn: (d: Display) => Display) => void;
+  /** When set, the app menu owns "add new items to the current list". */
+  alsoOnList?: boolean;
+  onAlsoOnList?: (on: boolean) => void;
+  /** When set, the app menu owns multi-select. */
+  selectingItems?: boolean;
+  onSelectingItems?: (on: boolean) => void;
+  /** When set, the app menu owns Manage categories. */
+  managing?: boolean;
+  onManaging?: (on: boolean) => void;
 }
 
 
 export function ItemsView(props: Props) {
-  const [managing, setManaging] = useState(false);
+  const [managingState, setManagingState] = useState(false);
+  const managing = props.onManaging ? !!props.managing : managingState;
+  const setManaging = (on: boolean) => { props.onManaging?.(on); setManagingState(on); };
 
   return (
     <>
@@ -108,10 +119,14 @@ interface ItemsToast {
 function ProductList({
   catalog, layouts, layout, setProducts, setCategories, onStock, onAddToList, onList, onAnyListIds, inCartIds,
   listItemOf, onPatchProduct, snapshot, undo, listName, display, setDisplay, onManage,
+  alsoOnList, onAlsoOnList, selectingItems, onSelectingItems,
 }: Props & { onManage: () => void }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ItemFilter>('all');
-  const [alsoList, setAlsoList] = useState(false);
+  const [alsoListState, setAlsoListState] = useState(false);
+  const alsoList = onAlsoOnList ? !!alsoOnList : alsoListState;
+  const setAlsoList = (on: boolean) => { onAlsoOnList?.(on); setAlsoListState(on); };
+  const itemChrome = screenChrome(display, 'items');
   // Open item (inline editor; "recent-" + id when opened under Just added) and expanded categories.
   const [openKey, setOpenKey] = useState<string>();
   /** An item being placed from its row (Not Placed): the map picker for the current store. */
@@ -122,7 +137,8 @@ function ProductList({
   const [toast, setToast] = useState<ItemsToast | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
   // Multi-select: pick several items, then act on them all.
-  const [selecting, setSelecting] = useState(false);
+  const [selectingState, setSelectingState] = useState(false);
+  const selecting = onSelectingItems ? !!selectingItems : selectingState;
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkCategory, setBulkCategory] = useState(false);
   /** Subcategory heading being edited (from a tap on the grey sub-head). */
@@ -331,7 +347,7 @@ function ProductList({
       clearTimeout(holdTimer.current);
       holdTimer.current = setTimeout(() => {
         holdFired.current = true;
-        setSelecting(true);
+        startSelecting(true);
         setSelected(new Set([p.id]));
         setOpenKey(undefined);
         navigator.vibrate?.(10);
@@ -362,7 +378,8 @@ function ProductList({
     return next;
   });
   function startSelecting(on: boolean) {
-    setSelecting(on);
+    onSelectingItems?.(on);
+    setSelectingState(on);
     setSelected(new Set());
     setOpenKey(undefined);
   }
@@ -561,7 +578,7 @@ function ProductList({
   return (
     <div className={`items-view${selecting ? ' selecting' : ''}`}>
       <div className="items-top" ref={topRef}>
-        <form className="add-row" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        {itemChrome.search && <form className="add-row" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <input
             value={query}
             onChange={(e) => { setQuery(e.target.value); voice.setError(undefined); }}
@@ -580,8 +597,8 @@ function ProductList({
             <Icon name={voice.listening ? 'square' : 'mic'} size="1.3rem" filled={voice.listening} />
           </button>
           <button type="submit" disabled={!q}>{q && !q.includes(',') && catalog.exact(q) && !alsoList ? 'Open' : 'Add'}</button>
-        </form>
-        {(voice.error || voice.listening || q) && (
+        </form>}
+        {itemChrome.search && (voice.error || voice.listening || q) && (
           <p className="muted small hint items-hint">
             {voice.error
               ? voice.error

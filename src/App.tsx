@@ -12,7 +12,8 @@ import { ListsManageView } from './components/ListsManageView';
 import { StoreSheet } from './components/StoreSheet';
 import { useDismiss } from './components/Dismiss';
 import { DisplayToggles, MapViewToggle } from './components/DisplayToggles';
-import { Icon, type IconName } from './components/Icon';
+import { AppMenu } from './components/AppMenu';
+import { Icon } from './components/Icon';
 import { storeHere } from './core/stores';
 import { Catalog, normalize } from './core/catalog';
 import { homeItems, settleShelves } from './core/shelf';
@@ -25,7 +26,7 @@ import { moveOnto, swapAlong } from './core/swap';
 import { endKey, extended, extensionsDue, withReach, type Extension } from './core/extend';
 import { buildHere, hereOptions, type HereOption } from './core/here';
 import { storeFromTemplate, storeModel, type FromTemplateOpts } from './core/templates';
-import { defaultDisplay, type Display, type SectionLook } from './display';
+import { defaultDisplay, screenChrome, type Display, type MenuPlace, type SectionLook } from './display';
 import { demoLayout } from './core/demoLayout';
 import { Floor } from './core/floor';
 import { hasOldAisles, migrateToShelves } from './core/migrate';
@@ -154,6 +155,13 @@ export default function App() {
   const [pos, setPos] = usePersistentState<{ layoutId: string; point: Point } | null>('aw.position.v2', null);
   /** Shop header: list options (row fields + more lists on this trip). */
   const [listOptsOpen, setListOptsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** The list open on the Lists screen. Independent of the trip list. */
+  const [listsEditId, setListsEditId] = useState(listId);
+  const [importOpen, setImportOpen] = useState(false);
+  const [alsoOnList, setAlsoOnList] = useState(false);
+  const [itemsSelecting, setItemsSelecting] = useState(false);
+  const [itemsManaging, setItemsManaging] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   useEffect(() => {
     if (savedView === 'layout') {
@@ -1720,6 +1728,8 @@ export default function App() {
   const navTab: NavTab = view === 'list' ? 'shop' : setupTab;
   const goTab = (id: NavTab) => {
     setListOptsOpen(false);
+    setMenuOpen(false);
+    setDisplay((d) => (d.buildMode ? { ...d, buildMode: false } : d));
     if (id === 'shop') {
       setView('list');
       return;
@@ -1727,18 +1737,10 @@ export default function App() {
     setView('setup');
     setSetupTab(id);
   };
-  const navItem = (id: NavTab, label: string, icon: IconName) => (
-    <button
-      key={id}
-      role="tab"
-      aria-selected={navTab === id}
-      className={navTab === id ? 'active' : ''}
-      onClick={() => goTab(id)}
-    >
-      <Icon name={icon} size="1.35rem" />
-      <span>{label}</span>
-    </button>
-  );
+  const menuPlace: MenuPlace = navTab;
+  const headerChrome = screenChrome(display, menuPlace);
+  const editingMap = menuPlace === 'stores' && !!display.buildMode;
+  const menuListId = menuPlace === 'lists' && lists.some((l) => l.id === listsEditId) ? listsEditId : listId;
 
   const listsApi = {
     all: lists, current: listId, counts: listCounts, doneCounts: listDoneCounts,
@@ -1896,6 +1898,7 @@ export default function App() {
           <>
             <div className="title">
               <div className="title-line">
+                {headerChrome.listName && (
                 <button
                   type="button"
                   className="list-pick-hero"
@@ -1905,6 +1908,7 @@ export default function App() {
                   <span className="list-pick-hero-name">{listName}</span>
                   <Icon name="chevron-down" className="chev" />
                 </button>
+                )}
                 <button
                   type="button"
                   className={`list-opts-btn${listOptsOpen ? ' open' : ''}`}
@@ -1919,9 +1923,11 @@ export default function App() {
                 <HelpButton onClick={() => setHelpOpen(true)} />
               </div>
               <div className="title-sub">
+                {headerChrome.storeName && (
                 <button className="store-pick quiet" onClick={openStores} aria-label={`Store: ${layout.name}. Change store`}>
                   {layout.name} <Icon name="chevron-down" className="chev" />
                 </button>
+                )}
                 {shopItems.length > 0 && (
                   <div className="progress" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={shopItems.length} aria-valuenow={done}>
                     <span className="progress-text"><strong>{done}</strong> of {shopItems.length}</span>
@@ -2050,9 +2056,11 @@ export default function App() {
           <>
             <div className="title">
               <div className="title-line">
+                {headerChrome.storeName && (
                 <button className="store-pick setup-store" onClick={openStores} aria-label={`Store: ${layout.name}. Change store`}>
                   {layout.name} <Icon name="chevron-down" className="chev" />
                 </button>
+                )}
                 <HelpButton onClick={() => setHelpOpen(true)} />
               </div>
             </div>
@@ -2108,6 +2116,10 @@ export default function App() {
           layout={layout}
           layouts={layouts}
           helpSlot={<HelpButton onClick={() => setHelpOpen(true)} />}
+          focusedId={listsEditId}
+          onEditId={setListsEditId}
+          importOpen={importOpen}
+          onImportOpen={setImportOpen}
           looks={looks}
           allItems={allItems}
           purchases={purchases}
@@ -2163,6 +2175,12 @@ export default function App() {
           undo={undo}
           display={display}
           setDisplay={setDisplay}
+          alsoOnList={alsoOnList}
+          onAlsoOnList={setAlsoOnList}
+          selectingItems={itemsSelecting}
+          onSelectingItems={setItemsSelecting}
+          managing={itemsManaging}
+          onManaging={setItemsManaging}
         />
       )}
       {view === 'setup' && setupTab === 'stores' && (
@@ -2172,14 +2190,61 @@ export default function App() {
           {...shoppingProps}
         />
       )}
-      <nav className="tabbar" role="tablist" aria-label="Main">
-        <div className="tabbar-inner">
-          {navItem('shop', 'Shop', 'shopping-cart')}
-          {navItem('lists', 'Lists', 'list-checks')}
-          {navItem('items', 'Items', 'tag')}
-          {navItem('stores', 'Stores', 'store')}
-        </div>
-      </nav>
+      <AppMenu
+        place={menuPlace}
+        editingMap={editingMap}
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        onNavigate={goTab}
+        stores={layouts.map((l) => ({ id: l.id, name: l.name }))}
+        storeId={layout.id}
+        onPickStore={setActiveId}
+        onNewStore={openStores}
+        onEditMap={() => {
+          setView('setup');
+          setSetupTab('stores');
+          setDisplay((d) => ({ ...d, buildMode: true }));
+        }}
+        lists={lists.map((l) => ({ id: l.id, name: l.name, count: listCounts.get(l.id) ?? 0, shared: l.shared }))}
+        listId={menuListId}
+        listName={lists.find((l) => l.id === menuListId)?.name ?? listName}
+        onPickList={(id) => { if (menuPlace === 'lists') setListsEditId(id); else setActiveListId(id); }}
+        onCreateList={(name) => {
+          const id = createList(name);
+          if (menuPlace === 'lists') setListsEditId(id);
+          else setActiveListId(id);
+        }}
+        onRenameList={(name) => renameList(menuListId, name)}
+        onDeleteList={() => { deleteList(menuListId); }}
+        onImportList={() => { setView('setup'); setSetupTab('lists'); setImportOpen(true); }}
+        canDeleteList={menuListId !== MAIN_LIST}
+        tripListIds={shopWith}
+        onTripLists={(ids) => setShopWith(() => cleanShopWith(ids, listId, lists))}
+        display={display}
+        setDisplay={setDisplay}
+        onShareList={() => openShare({ list: true, map: false, listId: menuPlace === 'lists' ? menuListId : undefined })}
+        onShareMap={() => openShare({ list: false, map: true })}
+        householdName={household.household?.name}
+        onHousehold={() => setHouseholdOpen(true)}
+        alsoOnList={alsoOnList}
+        onAlsoOnList={setAlsoOnList}
+        selecting={itemsSelecting}
+        onSelecting={setItemsSelecting}
+        onManageCategories={() => { setView('setup'); setSetupTab('items'); setItemsManaging(true); }}
+        onForget={() => {
+          const these = shopItems.filter((i) => {
+            const p = productFor(i, catalog);
+            return !!(p?.locations?.[layout.id] || p?.clues?.[layout.id]);
+          });
+          if (!these.length) {
+            setNotice(`Nothing on the list has a place at ${layout.name}.`);
+            return;
+          }
+          clearWhere(these);
+          setNotice(`Forgot where ${these.length} item${these.length === 1 ? ' is' : 's are'} at ${layout.name}.`);
+        }}
+        onHelp={() => setHelpOpen(true)}
+      />
       {helpOpen && (
         <HelpSheet
           onTour={beginTour}

@@ -6,7 +6,7 @@ async function goTabLists(page: import('@playwright/test').Page) {
 }
 
 async function goShop(page: import('@playwright/test').Page) {
-  await page.getByRole('tab', { name: 'Shop', exact: true }).click();
+  await goTab(page, 'Shop');
 }
 
 /** Select a list in the Setup → Lists pulldown by display name prefix. */

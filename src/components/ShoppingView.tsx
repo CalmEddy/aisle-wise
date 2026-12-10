@@ -22,6 +22,7 @@ import { groupVisits, planGroupedRoute } from '../core/route';
 import type { AisleLabel, Clue, Dept, ListItem, Orientation, Place, Placement, Point, Product, Rect, Shelf, ShelfReach, Stop, StoreLayout, Temp, Wall } from '../core/types';
 import { resolveListSort, resolveMapView, type Display, type SectionLook } from '../display';
 import { ListSortToggle } from './DisplayToggles';
+import { screenChrome } from '../display';
 import { EmptyArt } from './EmptyArt';
 import { ARROW_ICON, Icon } from './Icon';
 import { BrushPanel, ShopToolMenu, StoreSettings, ToolMenu, TOOLS, type BuildTool, type StoreApi } from './BuildTools';
@@ -1966,6 +1967,7 @@ export function ShoppingView(props: Props) {
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     window.setTimeout(() => el?.querySelector<HTMLInputElement>('input[aria-label="Item to add"]')?.focus(), 250);
   };
+  const shopChrome = screenChrome(props.display, 'shop');
   const mapView = resolveMapView(props.display);
   const mapOpen = mapForced || wideShop || mapView !== 'off';
   // While shopping the map is a strip showing you and your next stop (🗺 for the whole map); building shows it all.
@@ -2524,7 +2526,7 @@ export function ShoppingView(props: Props) {
             />
         </div>
       )}
-      {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && !toast && !placing && !props.tourAdding && (
+      {!building && role === 'shop' && shopChrome.search && !composeVisible && !wideShop && !whereBarFor && !setupKind && !toast && !placing && !props.tourAdding && (
         <button type="button" className="add-fab" onClick={showAddBar}><Icon name="plus" /> Add an item</button>
       )}
       {!building && mapTour && <MapTour step={tourStep} onStep={setTourStep} onClose={endMapTour} />}
@@ -2625,10 +2627,11 @@ export function ShoppingView(props: Props) {
           </div>
           <div className="shop-list-col">
             {listMain}
-            <div className="shop-compose" aria-label="Add items" ref={composeRef}>
+            {shopChrome.search && <div className="shop-compose" aria-label="Add items" ref={composeRef}>
               <AddItemsSheet
                 inline
                 suggestionsAbove
+                showBuyAgain={shopChrome.buyAgain}
                 listName={props.lists.all.find((l) => l.id === props.lists.current)?.name ?? 'Shopping list'}
                 catalog={catalog}
                 onList={onList}
@@ -2645,9 +2648,9 @@ export function ShoppingView(props: Props) {
                 onUndo={props.undo}
                 qtyOf={(pid) => items.find((i) => !i.done && productFor(i, catalog)?.id === pid)?.qty ?? 1}
                 onEdit={(pid) => { const it = items.find((i) => !i.done && productFor(i, catalog)?.id === pid); if (it) setMenuFor(it); }}
-                tools={<ListSortToggle display={props.display} setDisplay={props.setDisplay} />}
+                tools={shopChrome.sortBar ? <ListSortToggle display={props.display} setDisplay={props.setDisplay} /> : undefined}
               />
-            </div>
+            </div>}
           </div>
         </div>
       )}

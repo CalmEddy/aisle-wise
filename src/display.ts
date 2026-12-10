@@ -7,6 +7,23 @@ export type ItemsSort = 'category' | 'alpha';
 /** How Setup → Lists orders a list being edited (no nearest — not shopping). */
 export type ListsEditSort = 'category' | 'alpha' | 'entry' | 'walk';
 
+/** Which screen the menu is acting on. */
+export type MenuPlace = 'shop' | 'lists' | 'items' | 'stores';
+
+/** Bars and titles the menu can show or hide, remembered per screen. */
+export interface ScreenChrome {
+  /** The store name in the header. */
+  storeName?: boolean;
+  /** The list name in the header (or the list picker on Lists). */
+  listName?: boolean;
+  /** The search / add box. */
+  search?: boolean;
+  /** The Buy again block under search. */
+  buyAgain?: boolean;
+  /** The on-screen sort control. Sort in the menu still works when this is off. */
+  sortBar?: boolean;
+}
+
 /** Per-phone display choices. */
 export interface Display {
   mapColors: boolean;
@@ -69,6 +86,8 @@ export interface Display {
   askAtCheckout?: string[];
   /** The aisle brush's sides and walkway width. */
   brush?: { left: 'shelf' | 'wall' | 'gap'; right: 'shelf' | 'wall' | 'gap'; width: number; leftCategory?: string; rightCategory?: string; aisleLabel?: string };
+  /** What each screen shows. Missing keys stay on, matching the screen before the menu. */
+  chrome?: Partial<Record<MenuPlace, ScreenChrome>>;
 }
 
 export const defaultDisplay: Display = { mapColors: true, mapIcons: true, listColors: true, listIcons: true, buildMode: false };
@@ -103,6 +122,26 @@ export function resolveListsEditSort(d: Pick<Display, 'listsEditSort'>): ListsEd
 /** Whether the Items catalog shows category section headings (default on). */
 export function resolveItemsGroupByCategory(d: Pick<Display, 'itemsGroupByCategory'>): boolean {
   return d.itemsGroupByCategory ?? true;
+}
+
+const SCREEN_ON: Required<ScreenChrome> = {
+  storeName: true,
+  listName: true,
+  search: true,
+  buyAgain: true,
+  sortBar: true,
+};
+
+/** What this screen is showing. Unset choices stay on, so the menu starts from today's layout. */
+export function screenChrome(d: Pick<Display, 'chrome'>, place: MenuPlace): Required<ScreenChrome> {
+  const c = d.chrome?.[place];
+  return {
+    storeName: c?.storeName ?? SCREEN_ON.storeName,
+    listName: c?.listName ?? SCREEN_ON.listName,
+    search: c?.search ?? SCREEN_ON.search,
+    buyAgain: c?.buyAgain ?? SCREEN_ON.buyAgain,
+    sortBar: c?.sortBar ?? SCREEN_ON.sortBar,
+  };
 }
 
 /** How to colour and label category sections on the map. Leave a function out to hide that. */

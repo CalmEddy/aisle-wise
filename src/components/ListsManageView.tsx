@@ -11,7 +11,7 @@ import { withHoldings } from '../core/holdings';
 import { groupIntoStops, locateItem } from '../core/locate';
 import { planGroupedRoute } from '../core/route';
 import type { QuickAddResult, Snapshot } from '../App';
-import { resolveListsEditSort, type Display } from '../display';
+import { resolveListsEditSort, screenChrome, type Display } from '../display';
 import { AddItemsSheet } from './AddItemsSheet';
 import type { Purchase } from '../core/purchases';
 import { ListsEditSortToggle } from './DisplayToggles';
@@ -29,7 +29,7 @@ const NEW_LIST = '__new__';
  * (qty / rename / remove) without cart check-off.
  * Selecting a list here does not change the Shop trip list.
  */
-export function ListsManageView({ onShare, onImportItems, lists, catalog, layout, layouts, helpSlot, looks, allItems, purchases, setListItems, onListIds, inCartIds, onAnyListIds, quickAddTo, undo, snapshot, display, setDisplay }: {
+export function ListsManageView({ onShare, onImportItems, lists, catalog, layout, layouts, helpSlot, looks, allItems, purchases, setListItems, onListIds, inCartIds, onAnyListIds, quickAddTo, undo, snapshot, display, setDisplay, focusedId, onEditId, importOpen, onImportOpen }: {
   /** Opens the share sheet for the list being edited. */
   onShare: (listId: string) => void;
   /** Adds pasted items (e.g. from Listonic) to a list; returns counts. */
@@ -57,8 +57,16 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
   snapshot: () => Snapshot;
   display: Display;
   setDisplay: (fn: (d: Display) => Display) => void;
+  /** The list the app menu is editing. Falls back to local state when omitted. */
+  focusedId?: string;
+  onEditId?: (id: string) => void;
+  /** Import sheet, opened from the app menu. */
+  importOpen?: boolean;
+  onImportOpen?: (open: boolean) => void;
 }) {
-  const [editId, setEditId] = useState(lists.current);
+  const [editIdState, setEditIdState] = useState(focusedId ?? lists.current);
+  const editId = focusedId && lists.all.some((l) => l.id === focusedId) ? focusedId : editIdState;
+  const setEditId = (id: string) => { setEditIdState(id); onEditId?.(id); };
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [newShared, setNewShared] = useState(false);
@@ -66,7 +74,9 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
   const [renameText, setRenameText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [importing, setImporting] = useState(false);
+  const [importingState, setImportingState] = useState(false);
+  const importing = onImportOpen ? !!importOpen : importingState;
+  const setImporting = (open: boolean) => { if (onImportOpen) onImportOpen(open); else setImportingState(open); };
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -84,6 +94,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
 
   const current = lists.all.find((l) => l.id === editId) ?? lists.all[0]!;
   const items = useMemo(() => itemsOn(allItems, current.id), [allItems, current.id]);
+  const chrome = screenChrome(display, 'lists');
   const sort = resolveListsEditSort(display);
   const waiting = useMemo(() => items.filter((i) => !i.done), [items]);
 
@@ -182,7 +193,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
 
   return (
     <div className="lists-manage">
-      <div className="lists-manage-pick">
+      {chrome.listName && <div className="lists-manage-pick">
         <label className="lists-select-label">
           <span className="sr-only">Which list</span>
           <select
@@ -210,7 +221,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
           >⋯</button>
         )}
         {helpSlot}
-      </div>
+      </div>}
 
       {!creating && menuOpen && (
         <div className="lists-menu" role="menu" aria-label={`More for ${current.name}`}>
@@ -260,7 +271,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
         </form>
       )}
 
-      {!creating && !renaming && (
+      {!creating && !renaming && chrome.sortBar && (
         <div className="lists-manage-actions" role="group" aria-label={`Sort ${current.name}`}>
           <ListsEditSortToggle display={display} setDisplay={setDisplay} />
           {sort === 'walk' && (
@@ -293,9 +304,10 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
 
       {!creating && (
         <>
-          <AddItemsSheet
+          {chrome.search && <AddItemsSheet
             inline
             allowCart={false}
+            showBuyAgain={chrome.buyAgain}
             listName={current.name}
             catalog={catalog}
             onList={onListIds(current.id)}
@@ -311,7 +323,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
             }}
             onUndo={undo}
             qtyOf={(pid) => items.find((i) => !i.done && productFor(i, catalog)?.id === pid)?.qty ?? 1}
-          />
+          />}
 
           <main className="lists-manage-items">
             {sorted.length === 0 ? (

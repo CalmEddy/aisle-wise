@@ -16,7 +16,7 @@ import { EscClose } from './Dismiss';
  * Default docks as a sheet. `inline` embeds it on the Setup → Lists screen.
  * "Got it" (in the cart) is Shop-only — pass `allowCart={false}` when editing lists.
  */
-export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCart, purchases, hereLabel, whereText, iconOf, onAdd, onUndo, qtyOf, onEdit, onClose, allowCart = true, inline = false, suggestionsAbove = false, tools }: {
+export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCart, purchases, hereLabel, whereText, iconOf, onAdd, onUndo, qtyOf, onEdit, onClose, allowCart = true, inline = false, suggestionsAbove = false, tools, showBuyAgain = true }: {
   listName: string;
   catalog: Catalog;
   /** Master-list items already waiting on this target list. */
@@ -47,6 +47,8 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
   suggestionsAbove?: boolean;
   /** Shop: sort control beside the search row. */
   tools?: ReactNode;
+  /** Hide Buy again when the menu's View option is off. */
+  showBuyAgain?: boolean;
 }) {
   const cart = inCart ?? new Set<string>();
   const anywhere = listedAnywhere ?? onList;
@@ -162,7 +164,7 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
     return !id || (!anywhere.has(id) && !cart.has(id));
   });
 
-  const buyAgainSection = !typed && (
+  const buyAgainSection = showBuyAgain && !typed && (
     <details className="buy-again" open={buyAgainOpen} onToggle={(e) => setBuyAgainOpen(e.currentTarget.open)}>
       <summary>
         <Icon name="history" /> Buy again
