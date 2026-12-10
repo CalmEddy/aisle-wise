@@ -20,7 +20,7 @@ test('Change place puts the item in a section of its kind, with Undo', async ({ 
   expect(was).not.toContain('breakfast_cereal');
   await page.getByLabel('Item to add').first().fill('Cheerios');
   await page.getByLabel('Item to add').first().press('Enter');
-  await page.getByRole('button', { name: /More options for Cheerios/ }).first().click();
+  await page.getByRole('button', { name: /Options for Cheerios/ }).first().click();
   await page.getByRole('button', { name: /Change place on the map/ }).click();
   const dialog = page.getByRole('dialog', { name: /Where is Cheerios/ });
   const tap = async (t: number) => {

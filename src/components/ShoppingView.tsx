@@ -32,7 +32,7 @@ import { PlacePanel, clamp } from './PlacePanel';
 import { SectionEditor, type EditorItem } from './SectionEditor';
 import { SetupChecklist } from './SetupChecklist';
 import { StoreCard } from './StoreCard';
-import { useTabActions } from './MainMenu';
+import { useMenuOpener, useTabActions } from './MainMenu';
 import { setupSteps, type Step } from '../core/checklist';
 import { plusPlans, type PlusBlock, type PlusPlan } from '../core/plus';
 import { placeInSection, sectionOrder } from '../core/sections';
@@ -52,7 +52,7 @@ import { usePersistentState } from '../usePersistentState';
 import { ListsSheet, type ListsApi } from './ListsSheet';
 import { type Drag, type HoldDrag, ItemRows, type ItemPatch } from './ItemRows';
 import { type Toast, ToastBar } from './ToastBar';
-import { ItemMenu } from './ItemMenu';
+import { ItemMenuBody } from './ItemMenu';
 import { type BuildNote, BuildBanner } from './BuildPanel';
 import { locationTrust } from '../core/trust';
 import { noShelfText, typicalWhere, whereText } from './whereText';
@@ -275,6 +275,9 @@ export function ShoppingView(props: Props) {
   } | null>(null);
   const [picking, setPicking] = useState<{ productId?: string; item?: ListItem; name: string } | null>(null);
   const [menuFor, setMenuFor] = useState<ListItem | null>(null);
+  const openMenuRef = useMenuOpener();
+  /** Selects an item and opens its options in the main menu. */
+  const openItem = (item: ListItem) => { setMenuFor(item); openMenuRef.current?.('item'); };
   const [note, setNote] = useState<BuildNote | null>(null);
   const setupKind = layout.gen?.setup;
   useEffect(() => {
@@ -284,9 +287,6 @@ export function ShoppingView(props: Props) {
   const role = props.role ?? 'shop';
   // Map editing lives under Setup → Stores; Shop never shows the build screen.
   const building = role === 'stores' && props.display.buildMode;
-  useTabActions(role === 'stores' && !building
-    ? { copyStore: props.build.store.copyStore, deleteStore: () => props.build.store.deleteNow(), canDeleteStore: props.build.store.layouts.length > 1 }
-    : {});
   /** VIEW menu: the add box, and whether the sort bar / Buy again under it show. */
   const showSearch = panelShown(props.display, 'viewSearch');
   // Build-mode banners belong to build mode: leaving it clears them.
@@ -2228,7 +2228,7 @@ export function ShoppingView(props: Props) {
               items={nearestFirst.map((e) => e.item)}
               onToggle={toggle}
               onRemove={removeWithUndoOne}
-              onMenu={setMenuFor}
+              onMenu={openItem}
               onPatch={!building ? patchItem : undefined}
               simple={!building}
               showQty={showQty}
@@ -2263,7 +2263,7 @@ export function ShoppingView(props: Props) {
               items={flatSorted.map((e) => e.item)}
               onToggle={toggle}
               onRemove={removeWithUndoOne}
-              onMenu={setMenuFor}
+              onMenu={openItem}
               onPatch={!building ? patchItem : undefined}
               simple={!building}
               showQty={showQty}
@@ -2298,7 +2298,7 @@ export function ShoppingView(props: Props) {
               ).map((b) => b.item)}
               onToggle={toggle}
               onRemove={removeWithUndoOne}
-              onMenu={setMenuFor}
+              onMenu={openItem}
               onPatch={!building ? patchItem : undefined}
               simple={!building}
               showQty={showQty}
@@ -2347,10 +2347,9 @@ export function ShoppingView(props: Props) {
                 <label>
                   <input type="checkbox" checked={false} onChange={() => toggle(item)} aria-label={building ? `Got ${item.name} here` : `Got ${item.name}`} />
                   {iconOf(item) && <span className="item-icon" aria-hidden="true">{iconOf(item)}</span>}
-                  <span className="name">{item.name}</span>
+                  <button type="button" className="name name-edit" onClick={(e) => { e.preventDefault(); openItem(item); }} aria-label={`Options for ${item.name}`}>{item.name}</button>
                 </label>
                 <span className="row-actions">
-                  <button className="icon" onClick={() => setMenuFor(item)} aria-label={`More options for ${item.name}`}>⋯</button>
                   <button className="icon" onClick={() => removeWithUndo([item])} aria-label={`Remove ${item.name}`}><Icon name="x" /></button>
                 </span>
               </div>
@@ -2407,7 +2406,7 @@ export function ShoppingView(props: Props) {
               items={done}
               onToggle={toggle}
               onRemove={removeWithUndoOne}
-              onMenu={setMenuFor}
+              onMenu={openItem}
               onPatch={patchItem}
               iconOf={iconOf}
               simple
@@ -2436,6 +2435,75 @@ export function ShoppingView(props: Props) {
     const product = productFor(placingItem, catalog);
     editorItems.push({ item: placingItem, product, categoryId: product?.categoryId });
   }
+
+  const itemPanel = menuFor && role === 'shop' ? (
+<ItemMenuBody
+          item={menuFor}
+          where={(() => {
+            const p = productFor(menuFor, catalog);
+            if (!p) return 'No place yet';
+            const loc = locateProduct(p, layout, catalog);
+            if (loc.kind === 'not-sold') return `Not sold at ${layout.name}`;
+            return whereText(p, layout, catalog);
+          })()}
+          storeName={layout.name}
+          categoryId={productFor(menuFor, catalog)?.categoryId}
+          categories={catalog.categories}
+          looks={props.looks}
+          lists={props.lists.all}
+          currentList={props.lists.current}
+          onCategory={(id) => props.setItemCategory(menuFor, id)}
+          onChangePlace={() => {
+            setPicking({ productId: productFor(menuFor, catalog)?.id, item: menuFor, name: menuFor.name });
+            setMenuFor(null);
+          }}
+          onWhere={() => {
+            setWhereFor(menuFor);
+            setMenuFor(null);
+          }}
+          onAmount={(patch) => {
+            setItems((prev) => prev.map((i) => (i.id === menuFor.id ? { ...i, ...patch } : i)));
+            setMenuFor((m) => (m && m.id === menuFor.id ? { ...m, ...patch } : m));
+            learnPrice(menuFor, patch);
+          }}
+          pinned={pinned.has(menuFor.id)}
+          onPin={() => {
+            togglePin(menuFor);
+            setMenuFor(null);
+          }}
+          onNotAvailable={() => {
+            markAvailable(menuFor, false);
+            setMenuFor(null);
+          }}
+          onRemove={() => {
+            removeWithUndoOne(menuFor);
+            setMenuFor(null);
+          }}
+          onMoveTo={(to) => {
+            const name = props.lists.all.find((l) => l.id === to)?.name ?? 'list';
+            const r = props.moveItemTo(menuFor.id, to);
+            setMenuFor(null);
+            setToast({
+              snapshot: r.snapshot, added: [], mode: 'list',
+              note: r.moved ? `Moved ${menuFor.name} to “${name}”.` : r.skipped ? `${menuFor.name} is already on “${name}”.` : 'Couldn’t move that.',
+            });
+          }}
+          onCopyTo={(to) => {
+            const name = props.lists.all.find((l) => l.id === to)?.name ?? 'list';
+            const r = props.copyItemTo(menuFor.id, to);
+            setMenuFor(null);
+            setToast({
+              snapshot: r.snapshot, added: [], mode: 'list',
+              note: r.copied ? `Copied ${menuFor.name} to “${name}”.` : r.skipped ? `${menuFor.name} is already on “${name}”.` : 'Couldn’t copy that.',
+            });
+          }}
+        />
+  ) : null;
+  useTabActions(role === 'stores' && !building
+    ? { copyStore: props.build.store.copyStore, deleteStore: () => props.build.store.deleteNow(), canDeleteStore: props.build.store.layouts.length > 1 }
+    : role === 'shop' && menuFor && itemPanel
+      ? { item: { name: menuFor.name, panel: itemPanel, onDismiss: () => setMenuFor(null) } }
+      : {});
 
   return (
     <>
@@ -2623,7 +2691,7 @@ export function ShoppingView(props: Props) {
                 onAdd={addNames}
                 onUndo={props.undo}
                 qtyOf={(pid) => items.find((i) => !i.done && productFor(i, catalog)?.id === pid)?.qty ?? 1}
-                onEdit={(pid) => { const it = items.find((i) => !i.done && productFor(i, catalog)?.id === pid); if (it) setMenuFor(it); }}
+                onEdit={(pid) => { const it = items.find((i) => !i.done && productFor(i, catalog)?.id === pid); if (it) openItem(it); }}
                 showSearch={showSearch}
                 showBuyAgain={panelShown(props.display, 'viewBuyAgain')}
                 tools={panelShown(props.display, 'viewSortBar') ? <ListSortToggle display={props.display} setDisplay={props.setDisplay} /> : undefined}
@@ -3086,71 +3154,6 @@ export function ShoppingView(props: Props) {
             setToast(null);
           }}
           onClose={() => setToast(null)}
-        />
-      )}
-
-      {menuFor && (
-        <ItemMenu
-          item={menuFor}
-          where={(() => {
-            const p = productFor(menuFor, catalog);
-            if (!p) return 'No place yet';
-            const loc = locateProduct(p, layout, catalog);
-            if (loc.kind === 'not-sold') return `Not sold at ${layout.name}`;
-            return whereText(p, layout, catalog);
-          })()}
-          storeName={layout.name}
-          categoryId={productFor(menuFor, catalog)?.categoryId}
-          categories={catalog.categories}
-          looks={props.looks}
-          lists={props.lists.all}
-          currentList={props.lists.current}
-          onCategory={(id) => props.setItemCategory(menuFor, id)}
-          onChangePlace={() => {
-            setPicking({ productId: productFor(menuFor, catalog)?.id, item: menuFor, name: menuFor.name });
-            setMenuFor(null);
-          }}
-          onWhere={() => {
-            setWhereFor(menuFor);
-            setMenuFor(null);
-          }}
-          onAmount={(patch) => {
-            setItems((prev) => prev.map((i) => (i.id === menuFor.id ? { ...i, ...patch } : i)));
-            setMenuFor({ ...menuFor, ...patch });
-            learnPrice(menuFor, patch);
-          }}
-          pinned={pinned.has(menuFor.id)}
-          onPin={() => {
-            togglePin(menuFor);
-            setMenuFor(null);
-          }}
-          onNotAvailable={() => {
-            markAvailable(menuFor, false);
-            setMenuFor(null);
-          }}
-          onRemove={() => {
-            removeWithUndoOne(menuFor);
-            setMenuFor(null);
-          }}
-          onMoveTo={(to) => {
-            const name = props.lists.all.find((l) => l.id === to)?.name ?? 'list';
-            const r = props.moveItemTo(menuFor.id, to);
-            setMenuFor(null);
-            setToast({
-              snapshot: r.snapshot, added: [], mode: 'list',
-              note: r.moved ? `Moved ${menuFor.name} to “${name}”.` : r.skipped ? `${menuFor.name} is already on “${name}”.` : 'Couldn’t move that.',
-            });
-          }}
-          onCopyTo={(to) => {
-            const name = props.lists.all.find((l) => l.id === to)?.name ?? 'list';
-            const r = props.copyItemTo(menuFor.id, to);
-            setMenuFor(null);
-            setToast({
-              snapshot: r.snapshot, added: [], mode: 'list',
-              note: r.copied ? `Copied ${menuFor.name} to “${name}”.` : r.skipped ? `${menuFor.name} is already on “${name}”.` : 'Couldn’t copy that.',
-            });
-          }}
-          onCancel={() => setMenuFor(null)}
         />
       )}
 

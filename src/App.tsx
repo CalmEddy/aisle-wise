@@ -4,7 +4,7 @@ import { HouseholdRow, HouseholdSheet } from './components/HouseholdSheet';
 import { ListShareSheet } from './components/ListShareSheet';
 import { ImportSheet, ShareSheet } from './components/ShareSheets';
 import { ShoppingView } from './components/ShoppingView';
-import { MainMenu, TabActionsContext, TAB_NAMES, type NavTab, type TabActions } from './components/MainMenu';
+import { MainMenu, TabActionsContext, MenuOpenerContext, TAB_NAMES, type NavTab, type SectionId, type TabActions } from './components/MainMenu';
 import { ListsManageView } from './components/ListsManageView';
 import { StoreSheet } from './components/StoreSheet';
 import { panelShown } from './display';
@@ -112,6 +112,7 @@ export type BuildOutcome =
 
 export default function App() {
   const tabActions = useRef<TabActions>({});
+  const menuOpener = useRef<((s: SectionId) => void) | null>(null);
   const [layouts, setLayouts] = usePersistentState<StoreLayout[]>('aw.layouts', [demoLayout]);
   const [activeId, setActiveId] = usePersistentState('aw.activeLayout', demoLayout.id);
   const [savedView, setView] = usePersistentState<View | 'layout' | 'items'>('aw.view', 'list');
@@ -1820,6 +1821,7 @@ export default function App() {
 
   return (
     <TabActionsContext.Provider value={tabActions}>
+    <MenuOpenerContext.Provider value={menuOpener}>
     <div className="app">
       {/* The map editor is full screen with its own bar and Done; the menu returns when it closes. */}
       <header className="appbar" hidden={navTab === 'stores' && display.buildMode}>
@@ -2005,6 +2007,7 @@ export default function App() {
         </div>
       )}
     </div>
+    </MenuOpenerContext.Provider>
     </TabActionsContext.Provider>
   );
 }

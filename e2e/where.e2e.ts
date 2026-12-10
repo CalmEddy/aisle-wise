@@ -686,7 +686,7 @@ test('phone shows the whole map; placing keeps it; aisle tap is not open floor',
   await expect(page.getByRole('region', { name: 'Add to the map here' })).toHaveCount(0);
   // The row has one ⋯ button; Remove from list lives in its menu (and on swipe).
   await expect(page.getByRole('button', { name: 'Remove Crackers from list' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'More options for Crackers' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Options for Crackers' })).toBeVisible();
 
   await tick(page, 'Crackers');
   const sheet = placeSheet(page, 'Crackers');

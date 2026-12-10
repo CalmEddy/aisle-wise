@@ -175,7 +175,7 @@ test('move an item to another list from the item menu', async ({ page }) => {
     lists: [{ id: 'main', name: 'Shopping list' }, { id: 'l-party', name: 'Party' }],
   });
   const names = async () => (await page.locator('main .name').allInnerTexts()).map((t) => t.split('\n')[0].trim()).sort();
-  await page.getByRole('button', { name: 'More options for Apples' }).click();
+  await page.getByRole('button', { name: 'Options for Apples' }).click();
   await page.getByRole('button', { name: 'Move to another list…' }).click();
   await page.getByRole('button', { name: 'Party', exact: true }).click();
   await expect(page.locator('.toast')).toContainText('Moved Apples to “Party”');

@@ -1176,7 +1176,7 @@ main { padding-bottom: min(48vh, 22rem); }
 .row .name-meta { display: block; min-width: 0; overflow: hidden; }
 .row .name-edit {
   padding: 0; margin: 0; border: 0; background: none; color: inherit;
-  font: inherit; text-align: left; cursor: text; width: 100%;
+  font: inherit; text-align: left; cursor: pointer; width: 100%; min-height: 44px;
 }
 .row.checked .name-edit { text-decoration: line-through; color: var(--muted); }
 .row .inline-name {
@@ -2102,3 +2102,6 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 .menu-body.checks .menu-check { min-height: 40px; }
 .appbar[hidden] { display: none; }
 .menu-btn { position: relative; z-index: 43; }
+.item-menu { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.item-menu .note-input { min-height: var(--hit); padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font: inherit; }
+.item-menu .small { margin: 0; }

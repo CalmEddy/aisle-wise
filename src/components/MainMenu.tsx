@@ -19,6 +19,8 @@ export interface TabActions {
   copyStore?: () => void;
   deleteStore?: () => void;
   canDeleteStore?: boolean;
+  /** The item picked on Shop (tap its name): its options, shown in the ITEM section. */
+  item?: { name: string; panel: ReactNode; onDismiss: () => void };
 }
 export const TabActionsContext = createContext<MutableRefObject<TabActions>>({ current: {} });
 export function useTabActions(actions: TabActions) {
@@ -26,8 +28,18 @@ export function useTabActions(actions: TabActions) {
   const mine = useRef(actions);
   mine.current = actions;
   reg.current = actions;
-  useEffect(() => () => { if (reg.current === mine.current) reg.current = {}; }, [reg]);
+  useEffect(() => () => { if (reg.current === mine.current) { reg.current = {}; menuRefresh?.(); } }, [reg]);
+  // The menu reads the registry when it renders, so tell it when what's offered changes.
+  const sig = `${Object.entries(actions).filter(([, v]) => v !== undefined && v !== false).map(([k]) => k).join()}|${actions.item?.name ?? ''}|${actions.selecting ?? ''}`;
+  useEffect(() => { menuRefresh?.(); }, [sig]);
+  // An open item panel is rebuilt on every change (its fields show the item's current values).
+  useEffect(() => { if (actions.item) menuRefresh?.(); });
 }
+let menuRefresh: (() => void) | null = null;
+
+/** Lets a tab open the menu at a section (tapping an item's name opens ITEM). */
+export const MenuOpenerContext = createContext<MutableRefObject<((s: SectionId) => void) | null>>({ current: null });
+export function useMenuOpener() { return useContext(MenuOpenerContext); }
 
 export type NavTab = 'shop' | 'lists' | 'items' | 'stores';
 
@@ -77,7 +89,7 @@ const ITEM_SORTS: { id: 'grouped' | 'alpha'; label: string }[] = [
   { id: 'alpha', label: 'A–Z' },
 ];
 
-export type SectionId = 'store' | 'list' | 'items' | 'view' | 'sort' | 'share' | 'more';
+export type SectionId = 'item' | 'store' | 'list' | 'items' | 'view' | 'sort' | 'share' | 'more';
 
 /**
  * The one menu: where to go (Lists, Shop, Items, Stores) and every setting that used to sit in a
@@ -122,8 +134,12 @@ export function MainMenu({
   const [confirmForget, setConfirmForget] = useState(false);
   const [confirmStore, setConfirmStore] = useState(false);
   const reg = useContext(TabActionsContext);
+  const [, setTick] = useState(0);
+  menuRefresh = () => setTick((t) => t + 1);
   const act = reg.current;
-  const close = () => { setOpen(false); setSection(null); setConfirmForget(false); setConfirmStore(false); };
+  const opener = useContext(MenuOpenerContext);
+  opener.current = (id) => { setOpen(true); setSection(id); };
+  const close = () => { if (reg.current.item) (document.activeElement as HTMLElement | null)?.blur?.(); reg.current.item?.onDismiss(); setOpen(false); setSection(null); setConfirmForget(false); setConfirmStore(false); };
   useDismiss(close, open);
 
   const toggle = (id: SectionId) => setSection((s) => { if (s !== id) onSection?.(id); return s === id ? null : id; });
@@ -289,6 +305,14 @@ export function MainMenu({
                       }))}
                     </>
                   )}
+                </div>
+              )}
+
+              {/* ITEM: the item whose name was tapped */}
+              {sectionHead('item', 'pencil', 'Item', !!act.item, act.item?.name)}
+              {section === 'item' && act.item && (
+                <div className="menu-body" onClick={(e) => { if ((e.target as HTMLElement).closest('button.pick:not([data-keep])')) close(); }}>
+                  {act.item.panel}
                 </div>
               )}
 

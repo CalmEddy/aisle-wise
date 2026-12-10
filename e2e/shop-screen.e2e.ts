@@ -44,7 +44,7 @@ test('an item already on the list offers "Add one more" and "Edit" in the search
   expect(qty).toBe(2);
   await page.getByLabel('Item to add').fill('milk');
   await page.getByRole('button', { name: 'Edit Milk' }).click();
-  await expect(page.getByRole('dialog').first()).toBeVisible();
+  await expect(page.getByRole('group', { name: /Options for Milk/ })).toBeVisible();
 });
 
 test('an item the map has no shelf for yet is under "Drop these items on the map", with no Tap-where-it-is button', async ({ page }) => {

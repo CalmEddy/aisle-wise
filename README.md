@@ -123,6 +123,7 @@ tab stays visible but greyed out (for example *List name* on Stores):
 | **VIEW** | show/hide **Map**, **Store name**, **List name**, **Search / add box**, **Buy again**, **Sort bar**; the per-row options (categories, quantity stepper, prices, place, grouping, colours, icons); *Also add new items to the list* | per option (see greying) |
 | **SORT** | Shop: nearest / category / A–Z; Lists: order added / category / A–Z / walking order (with the store); Items: by category / A–Z | Shop, Lists, Items |
 | **SHARE** | share the list, share the store map, Household | list: Shop/Lists; map: Shop/Stores |
+| **ITEM** | tap an item’s name on Shop: rename, how many, unit, price, note, category, show / change place, not sold here, move / copy to another list, remove (there is no ⋯ on rows) | Shop |
 | **ITEM TOOLS** | Select items, Manage categories | Items |
 | **MAP & PLACES** | **Edit map**; **Forget where items are** (asks first) | Shop, Stores |
 

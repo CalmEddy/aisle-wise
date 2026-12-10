@@ -144,13 +144,14 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, h
   onRemove: (i: ListItem) => void;
   /** Show a Remove button on each row (Setup → Lists, where rows have no ⋯ menu or cart). */
   removable?: boolean;
+  /** Tapping the name opens the item's options in the main menu. */
   onMenu?: (i: ListItem) => void;
   drag?: DragHandlers;
   /** Long-press a shopping row to drag it onto the map (a short press still checks it off). */
   holdDrag?: HoldDrag;
   dragging?: string;
   iconOf?: (i: ListItem) => string | undefined;
-  /** Items pinpointed on the map (toggled from the ⋯ menu). */
+  /** Items pinpointed on the map (toggled from the menu's Item section). */
   pinned?: Set<string>;
   /** A second line under the name (where it is). */
   subOf?: (i: ListItem) => string | undefined;
@@ -164,7 +165,7 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, h
   firstIsNearest?: boolean;
   big?: boolean;
   /**
-   * Shopping rows: checkbox, icon, editable name, qty stepper, ⋯.
+   * Shopping rows: checkbox, icon, name (tap for options), qty stepper.
    * Swipe right to check off, left for Not sold here / Remove.
    */
   simple?: boolean;
@@ -274,7 +275,9 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, h
                   )}
                   {iconOf?.(item) && <span className="item-icon" aria-hidden="true">{iconOf(item)}</span>}
                   <span className="name">
-                    {onPatch
+                    {onMenu
+                      ? <button type="button" className="name-edit" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onMenu(item); }} aria-label={`Options for ${item.name}`}>{item.name}</button>
+                      : onPatch
                       ? <InlineName item={item} onRename={(name) => onPatch(item, { name })} />
                       : <span className="name-text">{item.name}</span>}
                     {meta(item)}
@@ -287,9 +290,6 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, h
                 {removable && (
                   <button type="button" className="icon remove-from-list" onClick={() => onRemove(item)} aria-label={`Remove ${item.name} from list`}><Icon name="trash-2" /></button>
                 )}
-                {onMenu && (
-                  <button className="icon" onClick={() => onMenu(item)} aria-label={`More options for ${item.name}`}>⋯</button>
-                )}
               </div>
             </SwipeRow>
           ) : (<>
@@ -300,7 +300,9 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, h
             <input type="checkbox" checked={item.done} onChange={() => onToggle(item)} />
             {iconOf?.(item) && <span className="item-icon" aria-hidden="true">{iconOf(item)}</span>}
             <span className="name">
-              <span className="name-text">{item.name}</span>
+              {onMenu
+                ? <button type="button" className="name-edit" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onMenu(item); }} aria-label={`Options for ${item.name}`}>{item.name}</button>
+                : <span className="name-text">{item.name}</span>}
               {showQty && item.qty && item.qty > 1 && <span className="qty"> ×{item.qty}</span>}
               {!showQty && qtyUnitPriceText(item, { price: showPrice }) && <span className="qty"> {qtyUnitPriceText(item, { price: showPrice })}</span>}
               {showQty && showPrice && !onPatch && qtyUnitPriceText(item, { qty: false, price: true }) && (
@@ -312,9 +314,6 @@ export function ItemRows({ removable, items, onToggle, onRemove, onMenu, drag, h
           </label>
           <span className="row-actions">
           {clearBtn(item)}
-          {onMenu && (
-            <button className="icon" onClick={() => onMenu(item)} aria-label={`More options for ${item.name}`}>⋯</button>
-          )}
           </span>
           </>)}
         </li>
