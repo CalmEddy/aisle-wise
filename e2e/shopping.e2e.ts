@@ -131,14 +131,13 @@ test('Shop: Buy again starts empty and collapsed; list sits under the map', asyn
   await expect(page.locator('.buy-again-scroll')).toContainText('Nothing yet');
   await expect(page.locator('.empty')).toContainText('Your list is empty');
   await addItems(page, 'apples');
-  // With map open, the shopping list follows the map slot; add compose is after the list.
+  // With map open, the shopping list follows the map slot; add compose is above both.
   const order = await page.locator('.shop-columns > *').evaluateAll((els) => els.map((e) => e.className));
   expect(order[0]).toContain('shop-map-slot');
   expect(order[1]).toContain('shop-list-col');
-  const colKids = await page.locator('.shop-list-col > *').evaluateAll((els) => els.map((e) => e.tagName + '.' + e.className));
-  expect(colKids[0]).toMatch(/^MAIN\b/i);
-  expect(colKids.some((c) => c.includes('shop-compose'))).toBe(true);
-  expect(colKids.findIndex((c) => c.includes('shop-compose'))).toBeGreaterThan(colKids.findIndex((c) => /^MAIN\b/i.test(c)));
+  // The add box sits right under the header, before the map and the list.
+  const top = await page.locator('.shop-compose').evaluate((e) => e.nextElementSibling?.className ?? '');
+  expect(top).toContain('shop-columns');
 });
 
 test('sort sits by the search box; the phone map is the whole map, and one switch hides it', async ({ page }) => {

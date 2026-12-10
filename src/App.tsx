@@ -1825,6 +1825,12 @@ export default function App() {
     <div className="app">
       {/* The map editor is full screen with its own bar and Done; the menu returns when it closes. */}
       <header className="appbar" hidden={navTab === 'stores' && display.buildMode}>
+        <div className="appbar-ctx">
+          <h1 className="appbar-title">
+            {navTab === 'lists' ? listName : navTab === 'shop' && panelShown(display, 'viewListName') ? `List: ${listName}` : TAB_NAMES[navTab]}
+          </h1>
+          {(navTab === 'shop' || navTab === 'stores') && panelShown(display, 'viewStore') && <span className="appbar-store">Store: {layout.name}</span>}
+        </div>
         <MainMenu
           tab={navTab}
           onGo={goTab}
@@ -1854,11 +1860,7 @@ export default function App() {
             },
           }}
         />
-        <div className="appbar-ctx">
-          <h1 className="appbar-title">{navTab === 'shop' && panelShown(display, 'viewListName') ? listName : TAB_NAMES[navTab]}</h1>
-          {(navTab === 'shop' || navTab === 'stores') && panelShown(display, 'viewStore') && <span className="appbar-store">{layout.name}</span>}
-        </div>
-        {navTab === 'shop' && shopItems.length > 0 && (
+        {navTab === 'shop' && shopItems.length > 0 && panelShown(display, 'viewProgress') && (
           <div className="progress" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={shopItems.length} aria-valuenow={done}>
             <span className="progress-text"><strong>{done}</strong> of {shopItems.length}</span>
             <span className="progress-bar" aria-hidden="true"><span style={{ width: `${Math.round((done / shopItems.length) * 100)}%` }} /></span>

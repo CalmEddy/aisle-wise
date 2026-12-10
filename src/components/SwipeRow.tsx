@@ -10,7 +10,7 @@ import { SWIPE_REVEAL, SWIPE_TRIGGER, swipeDirection, swipeRelease } from '../co
  */
 const HOLD_MS = 450;
 
-export function SwipeRow({ children, onSwipeRight, rightLabel, leftActions, disabled, hint, hold }: {
+export function SwipeRow({ children, onSwipeRight, rightLabel, leftActions, disabled, hint, hold, onLongPress }: {
   children: ReactNode;
   onSwipeRight?: () => void;
   rightLabel: ReactNode;
@@ -23,6 +23,8 @@ export function SwipeRow({ children, onSwipeRight, rightLabel, leftActions, disa
    * A still finger for a moment starts a drag (drop the row on the map).
    * A move before that is still a swipe or a scroll.
    */
+  /** Pressing and holding without moving opens the row's options (before any drag starts). */
+  onLongPress?: () => void;
   hold?: {
     onStart: (p: { x: number; y: number }) => void;
     onMove: (p: { x: number; y: number }) => void;
@@ -39,6 +41,8 @@ export function SwipeRow({ children, onSwipeRight, rightLabel, leftActions, disa
   const topRef = useRef<HTMLDivElement>(null);
   const holdRef = useRef(hold);
   holdRef.current = hold;
+  const longRef = useRef(onLongPress);
+  longRef.current = onLongPress;
   const clearHold = () => { if (holdTimer.current) window.clearTimeout(holdTimer.current); holdTimer.current = undefined; };
   const base = revealed ? -SWIPE_REVEAL : 0;
   const close = () => { setRevealed(false); setOffset(0); };
@@ -58,7 +62,7 @@ export function SwipeRow({ children, onSwipeRight, rightLabel, leftActions, disa
         ref={topRef}
         className={`swipe-top${hint && !dragging && offset === 0 && !revealed ? ' swipe-hint' : ''}`}
         onAnimationEnd={() => markSwipeHintSeen()}
-        onContextMenu={(e) => { if (holdRef.current) e.preventDefault(); }}
+        onContextMenu={(e) => { if (holdRef.current || longRef.current) e.preventDefault(); }}
         style={{ transform: `translateX(${offset}px)` }}
         onPointerDown={(e) => {
           if (disabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -66,7 +70,7 @@ export function SwipeRow({ children, onSwipeRight, rightLabel, leftActions, disa
           clearHold();
           start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, mode: 'undecided' };
           const target = e.target as Element | null;
-          if (holdRef.current && !target?.closest('button:not(.name-edit), input, a, .stepper')) {
+          if ((holdRef.current || longRef.current) && !target?.closest('button:not(.name-edit), input, a, .stepper')) {
             const id = e.pointerId;
             holdTimer.current = window.setTimeout(() => {
               const s = start.current;
@@ -74,7 +78,8 @@ export function SwipeRow({ children, onSwipeRight, rightLabel, leftActions, disa
               s.mode = 'hold';
               topRef.current?.setPointerCapture(id);
               swallowNextClick();
-              holdRef.current?.onStart({ x: s.x, y: s.y });
+              if (holdRef.current) holdRef.current.onStart({ x: s.x, y: s.y });
+              else { start.current = null; longRef.current?.(); }
             }, HOLD_MS);
           }
         }}
@@ -103,7 +108,10 @@ export function SwipeRow({ children, onSwipeRight, rightLabel, leftActions, disa
           const s = start.current;
           start.current = null;
           if (s?.mode === 'hold') {
-            holdRef.current?.onEnd({ x: e.clientX, y: e.clientY });
+            if (longRef.current && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 10) {
+              holdRef.current?.onCancel();
+              longRef.current();
+            } else holdRef.current?.onEnd({ x: e.clientX, y: e.clientY });
             return;
           }
           if (!s || s.mode !== 'swipe') {

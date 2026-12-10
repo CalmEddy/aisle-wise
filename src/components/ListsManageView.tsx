@@ -110,6 +110,7 @@ export function ListsManageView({ onImportItems, lists, catalog, layout, layouts
   }, [waiting, sort, catalog, walkLayout]);
 
   const showCatHeads = sort === 'category';
+  const subs = panelShown(display, 'viewSubcategories');
   const catsOf = useMemo(() => {
     if (!showCatHeads) return undefined;
     return (item: ListItem) => {
@@ -117,11 +118,11 @@ export function ListsManageView({ onImportItems, lists, catalog, layout, layouts
       const id = p?.categoryId ?? '';
       const cat = id ? catalog.categoryById.get(id) : undefined;
       const parent = cat?.parent ? catalog.categoryById.get(cat.parent) : undefined;
-      if (parent) return { top: parent.name, sub: cat?.name };
+      if (parent) return { top: parent.name, sub: subs ? cat?.name : undefined };
       if (cat) return { top: cat.name };
       return { top: 'Uncategorized' };
     };
-  }, [showCatHeads, catalog]);
+  }, [showCatHeads, catalog, subs]);
 
   function note(text: string, snap: Snapshot) {
     setToast({ snapshot: snap, added: [], mode: 'list', note: text });
@@ -203,7 +204,7 @@ export function ListsManageView({ onImportItems, lists, catalog, layout, layouts
             }}
             onUndo={undo}
             qtyOf={(pid) => items.find((i) => !i.done && productFor(i, catalog)?.id === pid)?.qty ?? 1}
-            showSearch={panelShown(display, 'viewSearch')}
+            showSearch
             showBuyAgain={panelShown(display, 'viewBuyAgain')}
           />
 
@@ -227,8 +228,8 @@ export function ListsManageView({ onImportItems, lists, catalog, layout, layouts
                   onRemove={removeItem}
                   removable
                   onPatch={patchItem}
-                  showQty
-                  showPrice={!!display.listPrice}
+                  showQty={display.listQty ?? true}
+                  showPrice={display.listPrice ?? false}
                   showLocation={false}
                   iconOf={iconOf}
                   headingOf={catsOf}
