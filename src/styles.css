@@ -19,8 +19,8 @@
   --c-warn: #8a5a00;
   --c-danger: var(--danger);
   --hit: 44px;
-  --tabbar-h: 64px;
-  /* How far floating bottom panels sit above the tab bar (0 while the keyboard hides it). */
+  /* There is no bottom bar any more (navigation lives in the menu); floating panels still read these. */
+  --tabbar-h: 0px;
   --tabbar-offset: var(--tabbar-h);
   --text-min: 0.8rem;
   color-scheme: light dark;
@@ -66,24 +66,6 @@ button { cursor: pointer; }
 .top h1 { font-size: 1.25rem; margin: 0; white-space: nowrap; }
 .top .title { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .title-line, .title-sub { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.list-pick-hero {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
-  padding: 8px 12px; text-align: left; color: var(--text);
-  font: inherit; font-weight: 800; font-size: 1.15rem; min-height: 44px;
-}
-.list-pick-hero-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.list-opts-btn {
-  flex: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line);
-  background: var(--surface); font-size: 1.15rem; line-height: 1; padding: 0;
-}
-.list-opts-btn.open { border-color: var(--accent); background: var(--accent-soft); }
-.list-opts-menu {
-  display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 10px; margin-top: 4px;
-  border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
-}
-.list-opts-menu .toggles { flex-wrap: wrap; }
-.list-opts-menu .trip-include.in-header { margin-top: 6px; border: 0; padding: 0; background: none; border-radius: 0; }
 .store-pick { font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
 .top p { margin: 0; font-size: 0.85rem; }
 .store-pick { border: 0; background: none; padding: 0; color: var(--muted); font-size: 0.85rem; }
@@ -106,11 +88,6 @@ button { cursor: pointer; }
 .lists-manage { margin-top: 4px; }
 .lists-manage-lead { margin: 0 0 10px; }
 .lists-manage-pick { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-.lists-select-label { flex: 1; min-width: 0; }
-.lists-select {
-  width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
-  background: var(--surface); color: var(--text); font-size: 16px; font-weight: 600; min-height: 44px;
-}
 .lists-manage-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
 .lists-manage .list-confirm { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 4px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 10px; }
 .lists-manage .rename-list { display: flex; gap: 6px; flex: 1; padding: 6px 0; flex-wrap: wrap; margin-bottom: 8px; }
@@ -1272,13 +1249,6 @@ main { padding-bottom: min(48vh, 22rem); }
 .aisle-group-outline { fill: color-mix(in srgb, var(--you) 8%, transparent); stroke: var(--you); stroke-width: 0.22; stroke-dasharray: 0.6 0.35; pointer-events: none; }
 
 /* ---- Intro ---- */
-.intro-sheet h2 { margin: 0 0 4px; }
-.intro-steps { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 10px; }
-.intro-steps li { display: flex; gap: 10px; align-items: flex-start; }
-.intro-icon { flex: 0 0 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
-.intro-tips { margin: 0 0 12px; }
-.intro-actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
-.intro-actions .link { align-self: center; margin-top: 4px; }
 
 /* ---- Controls on the map ---- */
 .map-wrap { position: relative; }
@@ -1510,8 +1480,6 @@ svg.map { -webkit-user-select: none; user-select: none; -webkit-touch-callout: n
 .progress-bar { width: 74px; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .progress-bar > span { display: block; height: 100%; border-radius: 99px; background: var(--c-cart); transition: width 0.25s ease; }
 .store-pick.quiet { display: inline-flex; align-items: center; gap: 4px; min-height: var(--hit); padding: 0 4px; }
-.list-opts-btn { display: grid; place-items: center; color: var(--text); }
-.list-opts-btn .icon-svg { width: 1.3rem; height: 1.3rem; }
 
 /* List options menu: sections, the Edit map row, the danger zone */
 .menu-section { margin: 8px 0 2px; font-size: var(--text-min); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
@@ -1561,38 +1529,10 @@ svg.map { -webkit-user-select: none; user-select: none; -webkit-touch-callout: n
 .status-pill .icon-svg { width: 0.9em; height: 0.9em; margin-right: 3px; vertical-align: -0.12em; }
 .s-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
 .s-btn .icon-svg { width: 1em; height: 1em; }
-.got-it-hint {
-  display: flex; align-items: center; gap: 8px; margin: 6px 0 0; padding: 8px 10px; border-radius: 10px;
-  background: var(--accent-soft); font-size: var(--text-min); line-height: 1.35;
-}
-.got-it-hint > span { flex: 1; }
-.got-it-hint .icon-svg { flex: none; color: var(--c-cart); }
-.got-it-hint .link { min-height: 36px; padding: 0 8px; font-weight: 700; }
 
 /* Item menu: icon + label rows */
 .pick .icon-svg { margin-right: 10px; vertical-align: -0.2em; color: var(--muted); }
 .pick.danger .icon-svg { color: inherit; }
-
-/* ---- Bottom tab bar: Shop / Lists / Items / Stores ---- */
-.tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 18;
-  background: var(--surface); border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.tabbar-inner { display: flex; max-width: 560px; margin: 0 auto; }
-@media (min-width: 640px) { .tabbar-inner { max-width: 960px; } }
-.tabbar button {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  min-height: var(--tabbar-h); padding: 6px 2px; border: 0; background: none; color: var(--muted);
-  font-size: var(--text-min); font-weight: 600;
-}
-.tabbar button.active { color: var(--accent); }
-.tabbar button.active .icon-svg { stroke-width: 2.4; }
-/* Short touch screens (on-screen keyboard up, or a phone on its side): the bar would eat the view, so hide it. */
-@media (pointer: coarse) and (max-height: 520px) {
-  .tabbar { display: none; }
-  :root { --tabbar-h: 0px; --tabbar-offset: 0px; }
-}
 
 /* Edit map: warnings as a badge on the Store tab; one disclosure chevron for every <details> */
 .tab-badge {
@@ -1713,33 +1653,15 @@ details[open] > summary::before { transform: rotate(90deg); }
 .trip-optional > p { margin: 0; }
 
 /* Getting started: coach card and checklist */
-.tour-card { border: 2px solid var(--accent); }
-.tour-card h3 { margin: 2px 0 4px; font-size: 1.05rem; }
-.tour-step { margin: 0; }
-.tour-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.tour-chips .chip { min-height: 44px; padding: 0 16px; font-weight: 700; }
-.tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
-.checklist-card h3 { margin: 0; font-size: 1rem; }
 .checklist-head { display: flex; align-items: center; justify-content: space-between; }
 .checklist { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .checklist li { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .checklist li.done { color: var(--muted); text-decoration: line-through; }
 .checklist li.done .icon-svg { color: var(--accent); }
-.tour-body p { margin: 0 0 4px; }
-.tour-tools { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
-.tour-tools .icon-svg { vertical-align: -0.2em; }
 .checklist-bar { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 8px 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-weight: 600; font-size: 0.9rem; }
 .checklist-bar span { flex: 1; text-align: left; }
 
 /* Help */
-.help-btn { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); }
-.help-btn .icon-svg { width: 1.3rem; height: 1.3rem; }
-.tab-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
-.tab-title h1 { margin: 0; font-size: 1.15rem; }
-.help-sheet { max-height: 90vh; overflow-y: auto; }
-.help-sheet h3 { margin: 14px 0 4px; font-size: 0.95rem; }
-.help-actions { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
-.help-tips { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
 
 /* Shop: suggestions pop up above the box, nearest match next to it, clear of the keyboard. */
 .add-compose.above { position: relative; }
@@ -1970,13 +1892,6 @@ details[open] > summary::before { transform: rotate(90deg); }
 .store-delete { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text); }
 
 /* Shop: one switch for the map (on = the whole map as large as fits, off = just the list) */
-.map-switch { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0 0 6px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-weight: 700; font-size: 0.9rem; }
-.map-switch .switch-track { margin-left: auto; width: 40px; height: 24px; border-radius: 999px; background: var(--line); position: relative; transition: background 0.15s; }
-.map-switch .switch-knob { position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 30%); transition: transform 0.15s; }
-.map-switch[aria-checked="true"] .switch-track { background: var(--accent); }
-.map-switch[aria-checked="true"] .switch-knob { transform: translateX(16px); }
-@media (min-width: 640px) { .map-switch { display: none; } }
-@media (prefers-reduced-motion: reduce) { .map-switch .switch-track, .map-switch .switch-knob { transition: none; } }
 
 /* Lists screen: the ⋯ menu, and the store picker for walking order */
 .lists-menu { display: flex; flex-direction: column; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
@@ -2028,9 +1943,7 @@ details[open] > summary::before { transform: rotate(90deg); }
 .cat-options .cat-item { padding-left: 20px; }
 
 /* Stocking tour: what the current step is about, and the tray's Kinds / Your list switch */
-.tour-focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
 .stock-tabs { margin-bottom: 6px; }
-.map-tour .tour-nav { display: flex; gap: 6px; }
 .stock-editor .fix-head h3 { flex: 1; }
 
 /* What is on the selected shelf, each with its own × */
@@ -2145,3 +2058,67 @@ button, [role="button"], summary, label, select { touch-action: manipulation; }
 .where-row:has(.radio-check) { gap: 4px 14px; }
 .where-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 10px; }
 .where-extra .where-stop { margin: 0; }
+
+/* ---- Top bar and the one menu ---- */
+.appbar {
+  position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 -16px 8px; padding: calc(env(safe-area-inset-top) + 6px) 16px 6px;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.appbar-ctx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.appbar-title { margin: 0; font-size: 1.15rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appbar-store { font-size: var(--text-min); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.appbar .progress { flex-basis: 100%; padding-top: 0; font-size: 0.95rem; }
+.menu-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); padding: 0 14px 0 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-weight: 700;
+}
+.menu-btn.open, .menu-btn[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.main-menu-scrim { position: fixed; inset: 0; z-index: 41; background: #0006; }
+.main-menu {
+  position: absolute; z-index: 42; left: 8px; right: 8px; top: calc(100% + 2px);
+  max-width: 544px; margin: 0 auto; max-height: calc(100dvh - 110px); overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 36px #0005;
+  padding: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+/* Where to go: big filled buttons, clearly not settings */
+.menu-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.menu-nav-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px;
+  border: 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.78rem;
+}
+.menu-nav-btn.current { background: var(--accent-soft); color: var(--accent); outline: 2px solid var(--accent); }
+.menu-sections { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.menu-head {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--hit); padding: 6px 4px; border: 0; border-bottom: 1px solid var(--line);
+  background: none; text-align: left; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.85rem;
+}
+.menu-head-label { flex: none; }
+.menu-head-sum { flex: 1; min-width: 0; margin: 0; text-align: right; text-transform: none; letter-spacing: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-head:not([aria-disabled="true"]) .menu-head-label { flex: 0 0 auto; }
+.menu-head .chev { margin-left: auto; transition: transform 0.15s; }
+.menu-head-sum + .chev { margin-left: 0; }
+.menu-head[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.menu-head:disabled { opacity: 0.4; cursor: not-allowed; }
+.menu-body { display: flex; flex-direction: column; gap: 2px; padding: 6px 4px 10px 8px; border-bottom: 1px solid var(--line); }
+.menu-sub { margin: 8px 0 2px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.menu-check { display: flex; align-items: center; gap: 10px; min-height: var(--hit); }
+.menu-check input { width: 20px; height: 20px; flex: none; }
+.menu-check.is-off { opacity: 0.4; cursor: not-allowed; }
+.menu-radios { display: flex; flex-direction: column; }
+.menu-radio { display: flex; align-items: center; gap: 10px; min-height: var(--hit); border: 0; background: none; text-align: left; padding: 0 2px; }
+.menu-radio.on { font-weight: 700; color: var(--accent); }
+.menu-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.menu-inline-form { display: flex; gap: 8px; margin: 6px 0; }
+.menu-inline-form input { flex: 1; min-width: 0; min-height: var(--hit); padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.menu-select { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.menu-select select { min-height: var(--hit); }
+.main-menu .menu-row:disabled { opacity: 0.4; cursor: not-allowed; }
+.lists-current { flex: 1; min-width: 0; margin: 0; font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.items-sort-bar { margin: 6px 0; }
+.menu-nav { position: sticky; top: -10px; z-index: 1; margin: -10px -10px 0; padding: 10px; background: var(--surface); }
+.menu-body.checks { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+.menu-body.checks .menu-sub, .menu-body.checks .menu-wide { grid-column: 1 / -1; }
+.menu-body.checks .menu-check { min-height: 40px; }
+.appbar[hidden] { display: none; }
+.menu-btn { position: relative; z-index: 43; }

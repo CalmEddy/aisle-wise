@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fresh, goTab, noPageErrors, saved } from './helpers';
+import { fresh, goTab, menuSection, noPageErrors, saved } from './helpers';
 
 const two = () => ({
   layouts: [
@@ -65,6 +65,6 @@ test('store card: copy makes another store, and the address shows in the store p
   await goTab(page, 'Stores');
   await page.getByRole('region', { name: 'Store details' }).getByRole('button', { name: 'Copy' }).click();
   await expect.poll(async () => (await saved<any[]>(page, 'layouts')).length).toBe(3);
-  await page.getByRole('button', { name: 'Change store' }).first().click();
-  await expect(page.getByRole('dialog', { name: 'Stores' })).toContainText('12 Elm St');
+  await menuSection(page, 'Store');
+  await expect(page.getByRole('radiogroup', { name: 'Active store' })).toContainText('12 Elm St');
 });

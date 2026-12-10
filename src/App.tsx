@@ -4,15 +4,11 @@ import { HouseholdRow, HouseholdSheet } from './components/HouseholdSheet';
 import { ListShareSheet } from './components/ListShareSheet';
 import { ImportSheet, ShareSheet } from './components/ShareSheets';
 import { ShoppingView } from './components/ShoppingView';
-import { IntroSheet } from './components/IntroSheet';
-import { ChecklistCard, TourCard } from './components/TourCard';
-import { HelpButton, HelpSheet } from './components/HelpSheet';
-import { advance, endTour, initialTour, isFirstVisit, LISTS_STEPS, nextStep, showSharing, startTour, type TourState, type TourTrack } from './core/tour';
+import { MainMenu, TAB_NAMES, type NavTab } from './components/MainMenu';
 import { ListsManageView } from './components/ListsManageView';
 import { StoreSheet } from './components/StoreSheet';
-import { useDismiss } from './components/Dismiss';
-import { DisplayToggles, MapViewToggle } from './components/DisplayToggles';
-import { Icon, type IconName } from './components/Icon';
+import { panelShown } from './display';
+import { Icon } from './components/Icon';
 import { storeHere } from './core/stores';
 import { Catalog, normalize } from './core/catalog';
 import { homeItems, settleShelves } from './core/shelf';
@@ -35,7 +31,9 @@ import { addAisle, clipAisles, numberWalkways, syncAisles, removeAisle, renameAi
 import { addPurchases, purchasesFromCart, type Purchase } from './core/purchases';
 import { recordPick, startTrip, TRIP_GAP, unrecordPick, type Trip } from './core/trips';
 import { parseAmount } from './core/items';
-import { clearStorePrice, listTotals, pricedHere, setStorePrice } from './core/prices';
+import { cheapestStoreTotal, clearStorePrice, listTotals, pricedHere, setStorePrice } from './core/prices';
+import { formatPrice } from './core/items';
+import { AT_STORE_METRES, distanceText, storesByDistance } from './core/stores';
 import { cutAisles, cutUnder, renumberAisles, type CutNumbers } from './core/cut';
 import { planOpenArea } from './core/openArea';
 import { parseLabel, type LabelStyle } from './core/labels';
@@ -113,9 +111,6 @@ export type BuildOutcome =
   | { kind: 'blocked'; itemName: string; snapshot: Snapshot };
 
 export default function App() {
-  // A first visit (nothing saved yet) gets the welcome and the tour; read before anything is saved.
-  const [firstVisit] = useState(() => { try { return isFirstVisit((k) => !!localStorage.getItem(k)); } catch { return false; } });
-  const [tour, setTour] = usePersistentState<TourState>('aw.tour', initialTour(firstVisit));
   const [layouts, setLayouts] = usePersistentState<StoreLayout[]>('aw.layouts', [demoLayout]);
   const [activeId, setActiveId] = usePersistentState('aw.activeLayout', demoLayout.id);
   const [savedView, setView] = usePersistentState<View | 'layout' | 'items'>('aw.view', 'list');
@@ -152,9 +147,6 @@ export default function App() {
   const [categories, setCategories] = usePersistentState<Category[]>('aw.categories', defaultCategories);
   const [display, setDisplay] = usePersistentState<Display>('aw.display', defaultDisplay);
   const [pos, setPos] = usePersistentState<{ layoutId: string; point: Point } | null>('aw.position.v2', null);
-  /** Shop header: list options (row fields + more lists on this trip). */
-  const [listOptsOpen, setListOptsOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   useEffect(() => {
     if (savedView === 'layout') {
       setView('setup');
@@ -211,18 +203,6 @@ export default function App() {
   });
   const [householdOpen, setHouseholdOpen] = useState(false);
   const [listsOpen, setListsOpen] = useState(false);
-  // The intro: on the very first visit (nothing saved yet), and from ⓘ.
-  const [introOpen, setIntroOpen] = useState(() => {
-    try {
-      return !localStorage.getItem('aw.welcomed') && !['aw.items', 'aw.products', 'aw.layouts'].some((k) => localStorage.getItem(k));
-    } catch {
-      return false;
-    }
-  });
-  const closeIntro = () => {
-    setIntroOpen(false);
-    try { localStorage.setItem('aw.welcomed', '1'); } catch { /* private mode: it'll show again, that's fine */ }
-  };
   const [joinCode, setJoinCode] = useState<string>();
   // Arriving from a password-reset (or expired) email link opens the household sheet.
   useEffect(() => {
@@ -237,9 +217,6 @@ export default function App() {
   const [notice, setNotice] = useState('');
   /** A store just deleted, so Undo can bring it back (the Stores screen remounts when the store changes, so this lives here). */
   const [deletedStore, setDeletedStore] = useState<{ id: string; name: string; snapshot: Snapshot }>();
-  const [confirmClearWhere, setConfirmClearWhere] = useState(false);
-  useEffect(() => { if (!listOptsOpen) setConfirmClearWhere(false); }, [listOptsOpen]);
-  useDismiss(() => setListOptsOpen(false), listOptsOpen);
   useEffect(() => {
     const check = () => {
       const join = /^#join=([A-Za-z0-9]+)$/.exec(location.hash)?.[1];
@@ -1298,29 +1275,21 @@ export default function App() {
   // ---- Which store: by location ----
   const [storesOpen, setStoresOpen] = useState(false);
   const [here, setHere] = useState<GeoPoint>();
-  const [locating, setLocating] = useState<'finding' | 'off' | 'ok'>('off');
   /** Asks the phone where we are (it may ask permission the first time). */
   function locate(then?: (p: GeoPoint) => void, fail?: () => void) {
     if (!('geolocation' in navigator)) {
-      setLocating('off');
       fail?.();
       return;
     }
-    setLocating('finding');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const p = { lat: pos.coords.latitude, lon: pos.coords.longitude };
         setHere(p);
-        setLocating('ok');
         then?.(p);
       },
-      () => { setLocating('off'); fail?.(); },
+      () => { fail?.(); },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     );
-  }
-  function openStores() {
-    setStoresOpen(true);
-    locate();
   }
   // Walking into a store you've shopped at: pick it automatically (only if location is already allowed – never asks on its own).
   useEffect(() => {
@@ -1350,12 +1319,6 @@ export default function App() {
     setActiveId(fresh.id);
     setPos({ layoutId: fresh.id, point: fresh.entrance });
     setView('list');
-  }
-
-  function saveStoreHere() {
-    if (!here) return;
-    setLayouts((prev) => prev.map((l) => (l.id === layout.id ? { ...l, geo: here } : l)));
-    setNotice(`${layout.name} will be picked when you’re here.`);
   }
 
   function startStore(templateId = DEFAULT_TEMPLATE_ID, aisles?: number, opts?: FromTemplateOpts) {
@@ -1715,11 +1678,9 @@ export default function App() {
     setNotice(`${storeBit}. Added ${r.added} item${r.added === 1 ? '' : 's'} to “${listLabel}”${r.skipped ? ` (${r.skipped} already on it)` : ''}.`);
   }
 
-  /** The four places you can be: Shop, Lists, Items, Stores (Lists/Items/Stores are the old Setup sub-tabs). */
-  type NavTab = 'shop' | SetupTab;
+  /** The four places you can be: Lists, Shop, Items, Stores (Lists/Items/Stores are the old Setup sub-tabs). */
   const navTab: NavTab = view === 'list' ? 'shop' : setupTab;
   const goTab = (id: NavTab) => {
-    setListOptsOpen(false);
     if (id === 'shop') {
       setView('list');
       return;
@@ -1727,18 +1688,6 @@ export default function App() {
     setView('setup');
     setSetupTab(id);
   };
-  const navItem = (id: NavTab, label: string, icon: IconName) => (
-    <button
-      key={id}
-      role="tab"
-      aria-selected={navTab === id}
-      className={navTab === id ? 'active' : ''}
-      onClick={() => goTab(id)}
-    >
-      <Icon name={icon} size="1.35rem" />
-      <span>{label}</span>
-    </button>
-  );
 
   const listsApi = {
     all: lists, current: listId, counts: listCounts, doneCounts: listDoneCounts,
@@ -1749,20 +1698,11 @@ export default function App() {
     shopWith, setShopWith: (ids: string[]) => setShopWith(() => cleanShopWith(ids, listId, lists)),
   };
 
-  // The tour cards show on Shop and on the Lists tab (the list-making steps are about the Lists tab's tools).
-  const onShopTab = view === 'list';
-  const onListsTab = view === 'setup' && setupTab === 'lists';
-  const tourCardShown = !!tour.step && !layout.gen?.setup
-    && (onShopTab || (onListsTab && (tour.step === 'add' || LISTS_STEPS.includes(tour.step))));
-  const checklistShown = !tour.step && !!tour.started && !layout.gen?.setup && (onShopTab || onListsTab);
   const shoppingProps = {
     listsOpen,
     mapChanges: mapChanges[layout.id] ?? [],
     onSeenChange: seenChange,
     onListsClose: () => setListsOpen(false),
-    onOpenLists: () => setListsOpen(true),
-    onOpenStores: openStores,
-    tourAdding: tourCardShown && tour.step === 'add',
     lists: listsApi,
     listSnapshot: listsSnapshot,
     purchases,
@@ -1852,252 +1792,82 @@ export default function App() {
   };
 
   const listName = lists.find((l) => l.id === listId)?.name ?? 'Shopping list';
-  const otherLists = lists.filter((l) => l.id !== listId);
-  // Getting started: the tour moves on by itself as things get done; sharing tools wait for a first trip.
-  const tourContext = { toBuy: items.filter((i) => !i.done).length, inCart: items.filter((i) => i.done).length };
-  useEffect(() => {
-    const next = advance(tour.step, tour.track, tourContext);
-    if (next !== tour.step) setTour((s) => ({ ...s, step: next }));
-  }, [tour.step, tour.track, tourContext.toBuy, tourContext.inCart]);
-  const checklistContext = {
-    ownStore: layouts.some((l) => l.id !== demoLayout.id),
-    itemsAdded: Math.max(allItems.length, purchases.length),
-    trips: purchases.length > 0 ? 1 : 0,
-    placesKnown: products.filter((p) => p.locations?.[layout.id] || p.clues?.[layout.id]).length,
-    inHousehold: !!household.household,
-    householdAvailable: household.configured,
-  };
-  const sharingShown = showSharing(tour, purchases.length > 0 ? 1 : 0);
-  /** Starts the tour: making a list begins on the Lists tab, shopping on Shop. */
-  function beginTour(track: TourTrack) {
-    setTour((s) => startTour(s, track));
-    if (track === 'make') { setView('setup'); setSetupTab('lists'); } else setView('list');
-  }
-  /** Next on a tour card; "Start shopping" (after the list tools) goes to Shop. */
-  function tourNext() {
-    const step = tour.step;
-    if (!step) return;
-    if (step === 'done') { setTour(endTour); return; }
-    const next = nextStep(step, tour.track ?? 'make');
-    setTour((s) => ({ ...s, step: next }));
-    if (step === 'tools') setView('list');
-  }
-  function focusAddBox() {
-    const el = document.querySelector<HTMLInputElement>('input[aria-label="Item to add"]');
-    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    window.setTimeout(() => el?.focus(), 250);
-  }
+  const storeOptions = (() => {
+    const totals = new Map(listTotals(items, catalog, layouts).map((t) => [t.layoutId, t]));
+    const best = cheapestStoreTotal([...totals.values()]);
+    const priced = [...totals.values()].some((t) => t.itemCount > 0 && t.missingCount < t.itemCount);
+    return storesByDistance(layouts, here).map(({ layout: l, metres }) => {
+      const t = totals.get(l.id);
+      const bits = [
+        l.address ?? '',
+        metres !== undefined ? (metres <= AT_STORE_METRES ? 'You’re here' : distanceText(metres)) : '',
+        priced && t && t.itemCount > 0
+          ? (t.missingCount < t.itemCount ? `${formatPrice(t.knownTotal) ?? `$${t.knownTotal}`}${t.missingCount ? ` · ${t.missingCount} no price` : ''}` : 'no prices yet')
+          : '',
+      ].filter(Boolean);
+      return { id: l.id, name: l.name, detail: bits.join(' · ') || undefined, best: !!(priced && best && best.layoutId === l.id) };
+    });
+  })();
+  const forgetThese = shopItems.filter((i) => {
+    const p = productFor(i, catalog);
+    return !!(p?.locations?.[layout.id] || p?.clues?.[layout.id]);
+  });
+  const rememberStoreHere = () => locate((p) => {
+    setLayouts((prev) => prev.map((l) => (l.id === layout.id ? { ...l, geo: p } : l)));
+    setNotice(`${layout.name} will be picked when you’re here.`);
+  }, () => setNotice('Location is off, so this store can’t be remembered.'));
 
   return (
     <div className="app">
-      {(view === 'list' || setupTab === 'stores') && (
-      <header className="top">
-        {view === 'list' ? (
-          <>
-            <div className="title">
-              <div className="title-line">
-                <button
-                  type="button"
-                  className="list-pick-hero"
-                  onClick={() => { setListOptsOpen(false); setListsOpen(true); }}
-                  aria-label={`List: ${listName}. Change list`}
-                >
-                  <span className="list-pick-hero-name">{listName}</span>
-                  <Icon name="chevron-down" className="chev" />
-                </button>
-                <button
-                  type="button"
-                  className={`list-opts-btn${listOptsOpen ? ' open' : ''}`}
-                  aria-pressed={listOptsOpen}
-                  aria-expanded={listOptsOpen}
-                  aria-label="List options"
-                  title="List options · more lists on this trip"
-                  onClick={() => setListOptsOpen((v) => !v)}
-                >
-                  <Icon name="sliders-horizontal" />
-                </button>
-                <HelpButton onClick={() => setHelpOpen(true)} />
-              </div>
-              <div className="title-sub">
-                <button className="store-pick quiet" onClick={openStores} aria-label={`Store: ${layout.name}. Change store`}>
-                  {layout.name} <Icon name="chevron-down" className="chev" />
-                </button>
-                {shopItems.length > 0 && (
-                  <div className="progress" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={shopItems.length} aria-valuenow={done}>
-                    <span className="progress-text"><strong>{done}</strong> of {shopItems.length}</span>
-                    <span className="progress-bar" aria-hidden="true"><span style={{ width: `${Math.round((done / shopItems.length) * 100)}%` }} /></span>
-                  </div>
-                )}
-              </div>
-              {listOptsOpen && (
-                <div className="list-opts-menu" role="group" aria-label="List options">
-                  <button
-                    type="button"
-                    className="menu-row"
-                    onClick={() => {
-                      setListOptsOpen(false);
-                      setView('setup');
-                      setSetupTab('stores');
-                      setDisplay((d) => ({ ...d, buildMode: true }));
-                    }}
-                    aria-label="Edit map"
-                    title="Edit the store map"
-                  >
-                    <Icon name="map" />
-                    <span>Edit map</span>
-                    <Icon name="chevron-right" className="chev" />
-                  </button>
-                  <p className="menu-section">Show on each row</p>
-                  <DisplayToggles
-                    display={display}
-                    setDisplay={setDisplay}
-                    show={['listCategories', 'listQty', 'listPrice', 'listLocation']}
-                    offByDefault={['listPrice']}
-                  />
-                  <p className="menu-section">Map &amp; list look</p>
-                  <div className="toggles"><MapViewToggle display={display} setDisplay={setDisplay} /></div>
-                  <DisplayToggles
-                    display={display}
-                    setDisplay={setDisplay}
-                    show={['listGroupByCategory', 'listColors', 'listIcons', 'mapColors', 'mapIcons']}
-                    offByDefault={['listGroupByCategory', 'listPrice']}
-                  />
-                  <p className="menu-section">Share &amp; help</p>
-                  {sharingShown && (
-                  <button type="button" className="menu-row" onClick={() => { setListOptsOpen(false); openShare({ list: true, map: false }); }}>
-                    <Icon name="share-2" /><span>Share this list</span>
-                  </button>
-                  )}
-                  {sharingShown && household.configured && (
-                    <HouseholdRow api={household} onClick={() => { setListOptsOpen(false); setHouseholdOpen(true); }} />
-                  )}
-                  <button type="button" className="menu-row" onClick={() => { setListOptsOpen(false); setHelpOpen(true); }}>
-                    <Icon name="circle-help" /><span>Help and getting started</span>
-                  </button>
-                  <div className="danger-zone">
-                    <p className="menu-section">Danger zone</p>
-                    {confirmClearWhere ? (
-                      <div className="danger-confirm">
-                        <p className="small">Forget where everything on this list is at {layout.name}? Items will ask for their place again.</p>
-                        <div className="row-btns">
-                          <button type="button" className="btn" onClick={() => setConfirmClearWhere(false)}>Cancel</button>
-                          <button
-                            type="button"
-                            className="btn danger-solid"
-                            onClick={() => {
-                              setConfirmClearWhere(false);
-                              const these = shopItems.filter((i) => {
-                                const p = productFor(i, catalog);
-                                return !!(p?.locations?.[layout.id] || p?.clues?.[layout.id]);
-                              });
-                              if (!these.length) {
-                                setNotice(`Nothing on the list has a place at ${layout.name}.`);
-                                return;
-                              }
-                              clearWhere(these);
-                              setListOptsOpen(false);
-                              setNotice(`Forgot where ${these.length} item${these.length === 1 ? ' is' : 's are'} at ${layout.name}.`);
-                            }}
-                          >Forget all</button>
-                        </div>
-                      </div>
-                    ) : (
-                      <button type="button" className="link danger-link" onClick={() => setConfirmClearWhere(true)}>
-                        <Icon name="trash-2" />
-                        Forget where items are at this store
-                      </button>
-                    )}
-                  </div>
-                  {otherLists.length > 0 && (
-                    <div className="trip-include in-header">
-                      <p className="menu-section">More lists on this trip</p>
-                      <p className="muted small">Show another list’s to-buy here without copying it onto “{listName}”.</p>
-                      <ul className="trip-include-list">
-                        {otherLists.map((l) => {
-                          const on = shopWith.includes(l.id);
-                          const n = listsApi.counts.get(l.id) ?? 0;
-                          return (
-                            <li key={l.id}>
-                              <label className="also-shop">
-                                <input
-                                  type="checkbox"
-                                  checked={on}
-                                  onChange={(e) => {
-                                    const next = e.target.checked
-                                      ? [...shopWith.filter((x) => x !== l.id), l.id]
-                                      : shopWith.filter((x) => x !== l.id);
-                                    setShopWith(() => cleanShopWith(next, listId, lists));
-                                  }}
-                                  aria-label={`Include ${l.name} on this trip`}
-                                />
-                                <span>{l.name}</span>
-                                <span className="muted small">{n ? `${n} to buy` : 'Empty'}</span>
-                              </label>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  )}
-                  <div className="menu-done">
-                    <button type="button" className="btn primary" onClick={() => setListOptsOpen(false)}>Done</button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="title">
-              <div className="title-line">
-                <button className="store-pick setup-store" onClick={openStores} aria-label={`Store: ${layout.name}. Change store`}>
-                  {layout.name} <Icon name="chevron-down" className="chev" />
-                </button>
-                <HelpButton onClick={() => setHelpOpen(true)} />
-              </div>
-            </div>
-          </>
-        )}
-      </header>
-      )}
-
-      {tourCardShown && tour.step && (
-        <TourCard
-          step={tour.step}
-          track={tour.track ?? 'make'}
-          onAddNames={(names) => { quickAdd(names, 'list'); }}
-          onType={focusAddBox}
-          onNext={tourNext}
-          onSkip={() => setTour(endTour)}
-        />
-      )}
-      {checklistShown && (
-        <ChecklistCard
-          context={checklistContext}
-          showAfterTrip={purchases.length > 0}
-          folded={!!tour.checklistDismissed}
-          onFold={() => setTour((s) => ({ ...s, checklistDismissed: true }))}
-          onUnfold={() => setTour((s) => ({ ...s, checklistDismissed: false }))}
-          onAction={(id) => {
-            if (id === 'store') openStores();
-            else if (id === 'items') focusAddBox();
-            else if (id === 'household') setHouseholdOpen(true);
-            else if (id === 'confirm') { setView('setup'); setSetupTab('stores'); }
+      {/* The map editor is full screen with its own bar and Done; the menu returns when it closes. */}
+      <header className="appbar" hidden={navTab === 'stores' && display.buildMode}>
+        <MainMenu
+          tab={navTab}
+          onGo={goTab}
+          display={display}
+          setDisplay={setDisplay}
+          stores={storeOptions}
+          onSection={(id) => { if (id === 'store') locate(); }}
+          activeStoreId={layout.id}
+          onPickStore={(id) => setActiveId(id)}
+          onNewStore={() => setStoresOpen(true)}
+          onRememberStore={rememberStoreHere}
+          lists={listsApi}
+          listLabel={listName}
+          layoutsForWalk={layouts.map((l) => ({ id: l.id, name: l.name }))}
+          onCombine={() => setListsOpen(true)}
+          onShareList={() => openShare({ list: true, map: false })}
+          onShareMap={() => openShare({ list: false, map: true })}
+          householdRow={household.configured ? <HouseholdRow api={household} onClick={() => setHouseholdOpen(true)} /> : undefined}
+          onEditMap={() => { setView('setup'); setSetupTab('stores'); setDisplay((d) => ({ ...d, buildMode: true })); }}
+          forget={{
+            storeName: layout.name,
+            count: forgetThese.length,
+            onForget: () => {
+              if (!forgetThese.length) { setNotice(`Nothing on the list has a place at ${layout.name}.`); return; }
+              clearWhere(forgetThese);
+              setNotice(`Forgot where ${forgetThese.length} item${forgetThese.length === 1 ? ' is' : 's are'} at ${layout.name}.`);
+            },
           }}
         />
-      )}
+        <div className="appbar-ctx">
+          <h1 className="appbar-title">{navTab === 'shop' && panelShown(display, 'viewListName') ? listName : TAB_NAMES[navTab]}</h1>
+          {(navTab === 'shop' || navTab === 'stores') && panelShown(display, 'viewStore') && <span className="appbar-store">{layout.name}</span>}
+        </div>
+        {navTab === 'shop' && shopItems.length > 0 && (
+          <div className="progress" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={shopItems.length} aria-valuenow={done}>
+            <span className="progress-text"><strong>{done}</strong> of {shopItems.length}</span>
+            <span className="progress-bar" aria-hidden="true"><span style={{ width: `${Math.round((done / shopItems.length) * 100)}%` }} /></span>
+          </div>
+        )}
+      </header>
+
       {view === 'list' && (
         <ShoppingView
           key={listId}
           role="shop"
           {...shoppingProps}
         />
-      )}
-      {view === 'setup' && setupTab === 'items' && (
-        <div className="tab-title">
-          <h1>Items</h1>
-          <HelpButton onClick={() => setHelpOpen(true)} />
-        </div>
       )}
       {view === 'setup' && setupTab === 'lists' && (
         <ListsManageView
@@ -2107,7 +1877,6 @@ export default function App() {
           catalog={catalog}
           layout={layout}
           layouts={layouts}
-          helpSlot={<HelpButton onClick={() => setHelpOpen(true)} />}
           looks={looks}
           allItems={allItems}
           purchases={purchases}
@@ -2172,43 +1941,7 @@ export default function App() {
           {...shoppingProps}
         />
       )}
-      <nav className="tabbar" role="tablist" aria-label="Main">
-        <div className="tabbar-inner">
-          {navItem('shop', 'Shop', 'shopping-cart')}
-          {navItem('lists', 'Lists', 'list-checks')}
-          {navItem('items', 'Items', 'tag')}
-          {navItem('stores', 'Stores', 'store')}
-        </div>
-      </nav>
-      {helpOpen && (
-        <HelpSheet
-          onTour={beginTour}
-          checklist={{ folded: !!tour.checklistDismissed || !tour.started, onShow: () => setTour((s) => ({ ...s, started: true, checklistDismissed: false })) }}
-          onClose={() => setHelpOpen(false)}
-        />
-      )}
-      {introOpen && (
-        <IntroSheet
-          onList={() => { closeIntro(); beginTour('make'); }}
-          onShopping={() => { closeIntro(); beginTour('shop'); openStores(); }}
-          onPractice={() => { closeIntro(); beginTour('shop'); }}
-          onClose={closeIntro}
-        />
-      )}
-      {storesOpen && (
-        <StoreSheet
-          layouts={layouts}
-          activeId={layout.id}
-          here={here}
-          locating={locating}
-          listTotals={listTotals(items, catalog, layouts)}
-          hasList={items.length > 0}
-          onPick={(id) => setActiveId(id)}
-          onNew={newStoreHere}
-          onSaveHere={saveStoreHere}
-          onClose={() => setStoresOpen(false)}
-        />
-      )}
+      {storesOpen && <StoreSheet hasList={items.length > 0} onNew={newStoreHere} onClose={() => setStoresOpen(false)} />}
       {householdOpen && (
         <HouseholdSheet
           api={household}

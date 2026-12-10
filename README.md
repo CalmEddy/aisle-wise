@@ -65,7 +65,7 @@ have anything on a list) draws the aisles and an empty run of shelving on each o
 none of the layout's guessed categories. **Typical aisles** is the older start, with the layout's
 guesses drawn dashed.
 
-Once you've set the door you land on the **Shop** tab with a short, skippable **Map tour**: stock the
+Once you've set the door you land on the **Shop** tab, where you stock the
 shelves right on the map. Press and hold a shelf and choose **Sections** to say what it holds (drag
 kinds onto it, or tap one); under the map, **Drop these items on the map** lists things on your list
 with no spot yet, and dragging one onto the exact place it is saves that place (the shelf takes its
@@ -84,7 +84,7 @@ stores later. Clearing a price forgets it for that store only. Price boxes work 
 decimal point is assumed, so typing 1, 1, 1 gives $0.01, $0.11, $1.11. Type a "." yourself to enter
 the amount literally.
 
-**Edit map** (the “Edit store map” row in Shop’s **List options** menu) is for drawing shelves by
+**Edit map** (menu → **Map & places**, or the Stores tab) is for drawing shelves by
 hand while you walk. Check items off or tap 🛒 Cart where you stand; the map
 grows around you (`src/core/build.ts`). Nearby shelves extend automatically;
 only a **Keep / Move here** conflict still asks. Tap a shelf or area to edit
@@ -106,40 +106,26 @@ The **Items** tab holds the master list of grocery items (about 290 to start).
 Switches under the map turn **colours on the map**, **icons on the map** and
 **colours in the list** on or off (remembered per phone).
 
-## Getting started (first visit)
+## The menu
 
-A first-time user sees a short welcome with two ways in, plus **Practice with the
-sample store**:
+There are no tour cards, welcome screens, checklists or tips to dismiss. Everything that used to
+be a pull-down, a row of checkboxes or a bottom tab bar is in **one menu** (the **Menu** button
+at the top-left of every tab).
 
-- **Make a shopping list** opens the **Lists** tab and teaches the list tools:
-  add three things (tap a starter chip, or **Type my own**), say how many
-  (`2 milk`, `flour (big bag)`, several at once with commas, with a **Try it**
-  button), and the handy tools (− / +, remove, voice, Buy again, more lists).
-  **Start shopping** then goes to Shop: see the list in walking order (and what
-  **≈** means) and how to tick things off.
-- **I'm shopping now** picks a store and does the Shop steps.
+At the top, four big filled buttons go to a tab: **LISTS**, **SHOP**, **ITEMS**, **STORES**.
+Below them, sections change settings. A section or option that means nothing on the current
+tab stays visible but greyed out (for example *List name* on Stores):
 
-Every card has a **Next**; the "add three things" and "tick one off" cards also
-move on by themselves when you do them. **Skip the tour** ends it.
+| Section | What it holds | Where it applies |
+|---|---|---|
+| **STORE** | pick the active store (nearest first, with list totals and the best price marked); **New store…**; **Remember this store is here** | every tab |
+| **LIST** | pick or create the active list; **Add items from other lists…**; tick other lists to shop on the same trip | Shop, Lists, Items |
+| **VIEW** | show/hide **Map**, **Store name**, **List name**, **Search / add box**, **Buy again**, **Sort bar**; the per-row options (categories, quantity stepper, prices, place, grouping, colours, icons); *Also add new items to the list* | per option (see greying) |
+| **SORT** | Shop: nearest / category / A–Z; Lists: order added / category / A–Z / walking order (with the store); Items: by category / A–Z | Shop, Lists, Items |
+| **SHARE** | share the list, share the store map, Household | list: Shop/Lists; map: Shop/Stores |
+| **MAP & PLACES** | **Edit map**; **Forget where items are** (asks first) | Shop, Stores |
 
-A **Getting started** checklist stays on Shop and Lists until it's done: add your
-own store, add three things, finish a trip, and, after a first trip, confirm a
-few places and share with your household. **Hide** folds it into one line
-("Getting started · 3 to go") that opens it again.
-
-**Help (?)** is at the top of every tab. It replays either tour, brings the
-checklist back, and has short tips for making a list, shopping and the map.
-
-- **Share this list** and **Household** stay out of List options for a new user
-  until the first trip is done (or the checklist is folded away).
-- People who already had data never see the tour or the checklist unless they ask
-  for them from Help, and keep their sharing tools.
-- While you type in the add box, matching things come first and "Add “…” as a new
-  item" is last; the sort control and hints step aside. On Shop the suggestions pop
-  up **above** the box (best match nearest it), so the keyboard can't cover them;
-  on the Lists tab, where the box is near the top, they stay below it.
-- Progress is kept on the phone under `aw.tour`; the steps are in
-  `src/core/tour.ts`.
+Hiding the *Sort bar* only hides the quick buttons; the SORT section still sets the order.
 
 ## Setting up a new store
 
@@ -166,7 +152,7 @@ is a fine start; the number of aisles is under **Adjust**). Then:
 - **List / Map** at the top switches between the list with a small map near you
   and the whole store map.
 - The add box sits under the list. On a long list, a slim **Add an item** bar
-  above the tab bar takes you back to it.
+  at the bottom of the screen takes you back to it.
 - Searching for something already on the list offers **+1** (one more) and
   **Edit** (the same ⋯ details as on the list row).
 - An item the map has no shelf for yet shows **Tap where it is**, which opens
@@ -320,7 +306,7 @@ Leaving a household (or signing out) makes all your lists private again. When
 you join or create a household you're asked which of your lists to share, and
 none are ticked to start with. The default **Shopping list** joins the
 household's one, combining the items. Manage everything else (members, invite
-code, which lists are shared, leaving) under **Household** in the list options.
+code, which lists are shared, leaving) under **Share → Household** in the menu.
 
 How it works: the shared data is split into small documents stored in
 Supabase (`docs` table), one per list item, grocery item, category, named
@@ -434,7 +420,7 @@ src/components/ShoppingView.tsx   Shopping list with suggestions and drag-and-dr
 src/components/ItemsView.tsx      Grocery items and categories editor
 src/components/LayoutEditor.tsx   Store layout editor
 src/components/StoreMap.tsx       Store map used by both
-src/components/MapTour.tsx        The skippable tour of stocking a new store from the Shop map
+src/components/MainMenu.tsx       The one menu: navigation, store, list, view, sort, share
 src/components/ListShareSheet.tsx Sharing one list: household switch or a copy
 src/components/ShareSheets.tsx    Copy-link and import screens
 src/core/share.ts                 Packing lists/stores into links, and importing them

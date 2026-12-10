@@ -20,7 +20,7 @@ import { OrientationCard } from './OrientationCard';
 import { groupIntoStops, locateItem, locateProduct, productFor, resolveSpot } from '../core/locate';
 import { groupVisits, planGroupedRoute } from '../core/route';
 import type { AisleLabel, Clue, Dept, ListItem, Orientation, Place, Placement, Point, Product, Rect, Shelf, ShelfReach, Stop, StoreLayout, Temp, Wall } from '../core/types';
-import { resolveListSort, resolveMapView, type Display, type SectionLook } from '../display';
+import { panelShown, resolveListSort, resolveMapView, type Display, type SectionLook } from '../display';
 import { ListSortToggle } from './DisplayToggles';
 import { EmptyArt } from './EmptyArt';
 import { ARROW_ICON, Icon } from './Icon';
@@ -29,7 +29,6 @@ import { BRUSH_LENGTH, DEFAULT_BRUSH, brushArea, brushSegments, segmentRect, typ
 import { isAisleFloor, nextAisleLabel, type RunEnd } from '../core/aisles';
 import { shopTarget, shopTools, type ShopHit, type ShopToolId } from '../core/shopTools';
 import { PlacePanel, clamp } from './PlacePanel';
-import { MapTour } from './MapTour';
 import { SectionEditor, type EditorItem } from './SectionEditor';
 import { SetupChecklist } from './SetupChecklist';
 import { StoreCard } from './StoreCard';
@@ -86,12 +85,6 @@ interface Props {
   /** The lists sheet (opened from the list picker / trip title). */
   listsOpen: boolean;
   onListsClose: () => void;
-  /** Open the Shop trip list picker (select / combine). */
-  onOpenLists?: () => void;
-  /** Open the store picker sheet. */
-  onOpenStores?: () => void;
-  /** The tour's "add three things" card is showing its own add buttons, so the other add prompts step aside. */
-  tourAdding?: boolean;
   /** Full undo snapshot (every list's items). */
   listSnapshot: () => Snapshot;
   /** Past purchases (for Buy again), and saving the cart as a purchase when it is cleared. */
@@ -290,6 +283,8 @@ export function ShoppingView(props: Props) {
   const role = props.role ?? 'shop';
   // Map editing lives under Setup → Stores; Shop never shows the build screen.
   const building = role === 'stores' && props.display.buildMode;
+  /** VIEW menu: the add box, and whether the sort bar / Buy again under it show. */
+  const showSearch = panelShown(props.display, 'viewSearch');
   // Build-mode banners belong to build mode: leaving it clears them.
   useEffect(() => {
     if (!building) setNote(null);
@@ -314,9 +309,6 @@ export function ShoppingView(props: Props) {
   /** The map settings card (size, numbering, walls, trips) is open over the map. */
   const [mapCardOpen, setMapCardOpen] = useState(false);
   /** A new blank store teaches stocking the shelves from this map (once, skippable). */
-  const mapTour = role === 'shop' && !layout.gen?.setup && !!layout.gen?.stockFirst && layout.places.length > 0;
-  const [tourStep, setTourStep] = useState(0);
-  const endMapTour = () => { setTourStep(0); props.build.store.setGen({ stockFirst: undefined }); };
   const fixing = role === 'stores' && !building ? layout.places.find((p) => p.id === fixId) : undefined;
   // Build mode: the aisle label being edited.
   const [editingAisleId, setEditingAisleId] = useState<string>();
@@ -2209,7 +2201,7 @@ export function ShoppingView(props: Props) {
             <p className="muted">
               Type below to add what you need. The list sorts itself into the shortest walk through the store and re-sorts as you move.
             </p>
-            {!props.tourAdding && (
+            {showSearch && (
               <button
                 type="button"
                 className="btn primary"
@@ -2471,7 +2463,7 @@ export function ShoppingView(props: Props) {
       )}
       {!building && role === 'stores' && (
         <div className="stores-setup">
-          {layout.places.length > 0 ? (
+          {resolveMapView(props.display) === 'off' ? null : layout.places.length > 0 ? (
             <div className="map-wrap shop-map store-preview">{storeMap}</div>
           ) : (
             <EmptyArt name="map" />
@@ -2510,7 +2502,6 @@ export function ShoppingView(props: Props) {
           <div className="stores-setup-actions">
             <button type="button" className="btn" onClick={() => props.setDisplay((d) => ({ ...d, buildMode: true }))}
               aria-label="Edit map"><Icon name="map" /> Edit map</button>
-            <button type="button" className="btn" onClick={() => props.onOpenStores?.()}>Change store</button>
           </div>
           <StoreCard
               layout={layout}
@@ -2524,19 +2515,12 @@ export function ShoppingView(props: Props) {
             />
         </div>
       )}
-      {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && !toast && !placing && !props.tourAdding && (
+      {!building && role === 'shop' && !composeVisible && !wideShop && !whereBarFor && !setupKind && !toast && !placing && showSearch && (
         <button type="button" className="add-fab" onClick={showAddBar}><Icon name="plus" /> Add an item</button>
       )}
-      {!building && mapTour && <MapTour step={tourStep} onStep={setTourStep} onClose={endMapTour} />}
       {!building && role === 'shop' && (
         <div className="shop-columns">
           <div className="shop-map-slot is-open">
-            {!wideShop && !mapForced && items.length > 0 && layout.places.length > 0 && (
-              <button type="button" role="switch" aria-checked={mapView !== 'off'} className="map-switch"
-                onClick={() => props.setDisplay((d) => ({ ...d, mapView: mapView === 'off' ? 'full' : 'off' }))}>
-                <Icon name="map" /> <span>Map</span> <span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span>
-              </button>
-            )}
             {setupKind !== 'direction' && setupKind !== 'departments' && (items.length > 0 || !!setupKind || !!shopFit || !!shopAisle || !!renumberMode) && (layout.places.length > 0 || !!setupKind || !!shopFit || !!shopAisle || !!renumberMode) && (
               mapOpen ? (
                 <div ref={shopMapRef} className={`map-wrap shop-map${setupKind ? ' setup-map' : ''}${!building && (mapTools || shopFit || shopAction || shopAisle || renumberMode || setupKind === 'entrance') ? ' touch-edit' : ''}`}
@@ -2645,7 +2629,9 @@ export function ShoppingView(props: Props) {
                 onUndo={props.undo}
                 qtyOf={(pid) => items.find((i) => !i.done && productFor(i, catalog)?.id === pid)?.qty ?? 1}
                 onEdit={(pid) => { const it = items.find((i) => !i.done && productFor(i, catalog)?.id === pid); if (it) setMenuFor(it); }}
-                tools={<ListSortToggle display={props.display} setDisplay={props.setDisplay} />}
+                showSearch={showSearch}
+                showBuyAgain={panelShown(props.display, 'viewBuyAgain')}
+                tools={panelShown(props.display, 'viewSortBar') ? <ListSortToggle display={props.display} setDisplay={props.setDisplay} /> : undefined}
               />
             </div>
           </div>

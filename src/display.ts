@@ -49,6 +49,14 @@ export interface Display {
   listPrice?: boolean;
   /** Show where-it-is under each item name (aisle / place line; default on). */
   listLocation?: boolean;
+  /** Panels the VIEW menu can hide. Each is shown unless set to false. */
+  viewStore?: boolean;
+  viewListName?: boolean;
+  viewSearch?: boolean;
+  viewBuyAgain?: boolean;
+  viewSortBar?: boolean;
+  /** Items tab: tapping an item name also puts it on the list. */
+  itemsAlsoList?: boolean;
   /** Build the store map from where you pick things up. */
   buildMode: boolean;
   /** In build mode, what picking up on open floor makes. */
@@ -74,6 +82,14 @@ export interface Display {
 export const defaultDisplay: Display = { mapColors: true, mapIcons: true, listColors: true, listIcons: true, buildMode: false };
 
 export type MapView = 'strip' | 'full' | 'off';
+
+/** The panels the VIEW menu toggles. */
+export type ViewPanel = 'viewStore' | 'viewListName' | 'viewSearch' | 'viewBuyAgain' | 'viewSortBar';
+
+/** Whether a panel is shown (all are, until switched off). */
+export function panelShown(d: Pick<Display, ViewPanel>, k: ViewPanel): boolean {
+  return d[k] !== false;
+}
 
 /** Resolve the Shop map setting (older saves only have `mapFull`). */
 export function resolveMapView(d: Pick<Display, 'mapView' | 'mapFull'>): MapView {

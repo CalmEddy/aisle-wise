@@ -1,43 +1,39 @@
 import { expect, test } from '@playwright/test';
-import { addItems, fresh, row, saved, tick } from './helpers';
+import { addItems, fresh, menuSection, pickStore, row, saved, tick, openNewStore } from './helpers';
 
 test.use({ geolocation: { latitude: 39.1, longitude: -84.5 }, permissions: ['geolocation'] });
 
 test('a new store where you stand is picked again when you come back', async ({ page, context }) => {
   await fresh(page);
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.getByRole('button', { name: 'Add a store' }).click();
+  await openNewStore(page);
   await page.getByLabel('New store name').fill('Kroger Main St');
   await page.getByRole('button', { name: 'Create typical store' }).click();
   const skipSetup = page.getByRole('button', { name: 'Skip for now' });
   if (await skipSetup.count()) await skipSetup.click();
-  await expect(page.locator('.store-pick')).toContainText('Kroger Main St');
+  await expect(page.locator('.appbar-store')).toContainText('Kroger Main St');
   const kroger = (await saved<any[]>(page, 'layouts')).find((l) => l.name === 'Kroger Main St');
   expect(kroger.geo).toEqual({ lat: 39.1, lon: -84.5 });
 
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.locator('.store-row-btn', { hasText: 'Sample store' }).click();
-  await expect(page.locator('.store-pick')).toContainText('Sample store');
+  await pickStore(page, /^Sample store/);
+  await expect(page.locator('.appbar-store')).toContainText('Sample store');
   await page.reload();
-  await expect(page.locator('.store-pick')).toContainText('Kroger Main St');
+  await expect(page.locator('.appbar-store')).toContainText('Kroger Main St');
 
   // Somewhere else: no switch.
   await context.setGeolocation({ latitude: 39.2, longitude: -84.5 });
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.locator('.store-row-btn', { hasText: 'Sample store' }).click();
+  await pickStore(page, /^Sample store/);
   await page.reload();
   await page.waitForTimeout(800);
-  await expect(page.locator('.store-pick')).toContainText('Sample store');
+  await expect(page.locator('.appbar-store')).toContainText('Sample store');
 });
 
 test('store picker shows list price totals and marks the cheapest store', async ({ page }) => {
   await fresh(page);
   // Second store so comparison has somewhere else to go.
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.getByRole('button', { name: 'Add a store' }).click();
+  await openNewStore(page);
   await page.getByLabel('New store name').fill('Aldi');
   await page.getByRole('button', { name: 'Create typical store' }).click();
-  await expect(page.locator('.store-pick')).toContainText('Aldi');
+  await expect(page.locator('.appbar-store')).toContainText('Aldi');
 
   // Remember Milk cheaper at Demo than Aldi.
   const products = await saved<any[]>(page, 'products');
@@ -50,18 +46,16 @@ test('store picker shows list price totals and marks the cheapest store', async 
   await page.evaluate((ps) => localStorage.setItem('aw.products', JSON.stringify(ps)), next);
   await page.reload();
   await addItems(page, 'Milk');
-  await page.getByRole('button', { name: /Change store/ }).click();
-  const sheet = page.getByRole('dialog', { name: 'Stores' });
-  await expect(sheet).toContainText(/List totals use remembered prices/);
-  await expect(sheet.locator('.store-row-btn', { hasText: 'Sample store' })).toContainText(/best price/);
-  await expect(sheet.locator('.store-row-btn', { hasText: 'Sample store' })).toContainText(/\$2\.50/);
-  await expect(sheet.locator('.store-row-btn', { hasText: 'Aldi' })).toContainText(/\$3\.50/);
+  await menuSection(page, 'Store');
+  const sheet = page.getByRole('radiogroup', { name: 'Active store' });
+  await expect(sheet.getByRole('radio', { name: /Sample store/ })).toContainText(/best price/);
+  await expect(sheet.getByRole('radio', { name: /Sample store/ })).toContainText(/\$2\.50/);
+  await expect(sheet.getByRole('radio', { name: /Aldi/ })).toContainText(/\$3\.50/);
 });
 
 test('a new store starts from a default map: pick the kind, see a preview, set the aisles', async ({ page }) => {
   await fresh(page);
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.getByRole('button', { name: 'Add a store' }).click();
+  await openNewStore(page);
   await page.getByLabel('New store name').fill('Corner');
   const sheet = page.getByRole('dialog', { name: 'Start the map' });
   await expect(sheet.getByRole('radio', { name: /Typical supermarket/ })).toHaveAttribute('aria-checked', 'true');

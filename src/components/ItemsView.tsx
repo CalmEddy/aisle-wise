@@ -11,7 +11,7 @@ import { bestPrice, clearStorePrice, priceAt, priceCue, setStorePrice } from '..
 import type { Category, ListItem, Place, Product, StoreLayout } from '../core/types';
 import { withHoldings } from '../core/holdings';
 import { restockOffer } from '../core/stock';
-import { resolveItemsGroupByCategory, resolveItemsSort, type Display } from '../display';
+import { panelShown, resolveItemsGroupByCategory, resolveItemsSort, type Display } from '../display';
 import { autoWhereText, whereText } from './whereText';
 import { SpotPicker } from './SpotPicker';
 import { withSavedPlace } from '../core/homes';
@@ -111,7 +111,7 @@ function ProductList({
 }: Props & { onManage: () => void }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ItemFilter>('all');
-  const [alsoList, setAlsoList] = useState(false);
+  const alsoList = !!display.itemsAlsoList;
   // Open item (inline editor; "recent-" + id when opened under Just added) and expanded categories.
   const [openKey, setOpenKey] = useState<string>();
   /** An item being placed from its row (Not Placed): the map picker for the current store. */
@@ -561,7 +561,7 @@ function ProductList({
   return (
     <div className={`items-view${selecting ? ' selecting' : ''}`}>
       <div className="items-top" ref={topRef}>
-        <form className="add-row" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        {panelShown(display, 'viewSearch') && <form className="add-row" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <input
             value={query}
             onChange={(e) => { setQuery(e.target.value); voice.setError(undefined); }}
@@ -580,7 +580,8 @@ function ProductList({
             <Icon name={voice.listening ? 'square' : 'mic'} size="1.3rem" filled={voice.listening} />
           </button>
           <button type="submit" disabled={!q}>{q && !q.includes(',') && catalog.exact(q) && !alsoList ? 'Open' : 'Add'}</button>
-        </form>
+        </form>}
+        {panelShown(display, 'viewSortBar') && <div className="add-tools items-sort-bar"><ItemsViewToggle display={display} setDisplay={setDisplay} /></div>}
         {(voice.error || voice.listening || q) && (
           <p className="muted small hint items-hint">
             {voice.error
@@ -617,11 +618,6 @@ function ProductList({
               <>
                 <div className="menu-scrim" onClick={() => setMenuOpen(false)} />
                 <div className="items-menu" role="menu" aria-label="Items options">
-                  <label className="also-list">
-                    <input type="checkbox" checked={alsoList} onChange={(e) => setAlsoList(e.target.checked)} />
-                    <span>Add to “{listName}”</span>
-                  </label>
-                  <ItemsViewToggle display={display} setDisplay={setDisplay} />
                   <button type="button" className="menu-item" role="menuitem" onClick={() => { startSelecting(!selecting); setMenuOpen(false); }}>
                     <Icon name="square-check-big" /> {selecting ? 'Stop selecting' : 'Select items'}
                   </button>

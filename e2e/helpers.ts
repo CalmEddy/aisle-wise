@@ -6,7 +6,6 @@ export async function fresh(page: Page, data: Record<string, unknown> = {}) {
   await page.evaluate((d) => {
     localStorage.clear();
     localStorage.setItem('aw.view', JSON.stringify('list'));
-    localStorage.setItem('aw.welcomed', '1');
     localStorage.setItem('aw.swipeHintSeen', 'true');
     localStorage.setItem('aw.gotItHintSeen', 'true');
     for (const [k, v] of Object.entries(d)) localStorage.setItem(`aw.${k}`, JSON.stringify(v));
@@ -14,14 +13,22 @@ export async function fresh(page: Page, data: Record<string, unknown> = {}) {
   await page.reload();
 }
 
-/** Opens the ⚙ List options menu on Shop (toggle: call again to close it). */
-export async function toggleListOptions(page: Page) {
-  await page.getByRole('button', { name: 'List options' }).click();
+/** Opens the main menu (toggle: call again to close it). */
+export async function toggleMenu(page: Page) {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
 }
 
-/** Opens one of the four bottom tabs. */
+/** Opens the menu and expands one section (Store, List, View, Sort, Share). The menu stays open. */
+export async function menuSection(page: Page, name: 'Store' | 'List' | 'View' | 'Sort' | 'Share' | 'Map & places') {
+  if (!(await page.getByRole('region', { name: 'Menu' }).isVisible())) await toggleMenu(page);
+  const head = page.locator('.main-menu .menu-head', { hasText: name }).first();
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+}
+
+/** Goes to one of the four places, through the menu. */
 export async function goTab(page: Page, tab: 'Shop' | 'Lists' | 'Items' | 'Stores') {
-  await page.getByRole('tab', { name: tab, exact: true }).click();
+  await toggleMenu(page);
+  await page.getByRole('navigation', { name: 'Go to' }).getByRole('button', { name: tab, exact: true }).click();
 }
 
 /** Turns on developer-only controls (e.g. the per-item "Forget where" button). */
@@ -95,8 +102,7 @@ export async function emptyMap(page: Page, storeName: string) {
 
 /** Starts a new store right here from the typical supermarket, then empties its map (see emptyMap). */
 export async function newStore(page: Page, name: string) {
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.getByRole('button', { name: 'Add a store' }).click();
+  await openNewStore(page);
   await page.getByLabel('New store name').fill(name);
   await page.getByRole('button', { name: 'Create typical store' }).click();
   await emptyMap(page, name);
@@ -185,7 +191,7 @@ export async function seedClue(page: Page, clue: object, itemName?: string) {
   }, { name, clue });
   if (!wrote) throw new Error(`could not seed a clue for ${name}`);
   await page.reload();
-  await page.getByRole('tab', { name: 'Shop' }).waitFor();
+  await page.locator('.app').waitFor();
 }
 
 /** Saves an aisle answer on the item the Where sheet is asking about. */
@@ -243,4 +249,52 @@ export function cornerStore() {
     items: products.map((p, i) => ({ id: `i${i}`, name: p.name, productId: p.id, done: false })),
     display: { mapFull: true },
   };
+}
+
+/** Menu → Store → New store…: leaves the "Start the map" window open. */
+export async function openNewStore(page: Page) {
+  await menuSection(page, 'Store');
+  await page.getByRole('button', { name: 'New store…' }).click();
+}
+
+/** Menu → Store → picks a store by name (the menu closes). */
+export async function pickStore(page: Page, name: string | RegExp) {
+  await menuSection(page, 'Store');
+  await page.getByRole('radio', { name }).click();
+  await closeMenu(page);
+}
+
+/** Closes the menu if it is open. */
+export async function closeMenu(page: Page) {
+  if (await page.getByRole('region', { name: 'Menu' }).isVisible()) await page.keyboard.press('Escape');
+}
+
+/** Menu → View: sets one checkbox (e.g. "Prices") and closes the menu. */
+export async function setView(page: Page, label: string, on: boolean) {
+  await menuSection(page, 'View');
+  const box = page.getByRole('region', { name: 'Menu' }).getByLabel(label, { exact: true });
+  if ((await box.isChecked()) !== on) await box.click();
+  await closeMenu(page);
+}
+
+/** Menu → List → makes a list and makes it the active one (the menu closes). */
+export async function createList(page: Page, name: string) {
+  await menuSection(page, 'List');
+  await page.getByLabel('New list name').fill(name);
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await closeMenu(page);
+}
+
+/** Menu → List → makes the list whose name starts with `name` the active one (the menu closes). */
+export async function selectList(page: Page, name: string) {
+  await menuSection(page, 'List');
+  await page.getByRole('region', { name: 'Menu' }).getByRole('radio', { name: new RegExp(`^${name}`) }).click();
+  await closeMenu(page);
+}
+
+/** Menu → List → ticks "also shop" for another list on the Shop tab. */
+export async function shopAlso(page: Page, name: string) {
+  await menuSection(page, 'List');
+  await page.getByRole('region', { name: 'Menu' }).getByLabel(new RegExp(`^${name}`)).check();
+  await closeMenu(page);
 }

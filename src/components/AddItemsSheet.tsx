@@ -16,7 +16,7 @@ import { EscClose } from './Dismiss';
  * Default docks as a sheet. `inline` embeds it on the Setup → Lists screen.
  * "Got it" (in the cart) is Shop-only — pass `allowCart={false}` when editing lists.
  */
-export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCart, purchases, hereLabel, whereText, iconOf, onAdd, onUndo, qtyOf, onEdit, onClose, allowCart = true, inline = false, suggestionsAbove = false, tools }: {
+export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCart, purchases, hereLabel, whereText, iconOf, onAdd, onUndo, qtyOf, onEdit, onClose, allowCart = true, inline = false, suggestionsAbove = false, tools, showSearch = true, showBuyAgain = true }: {
   listName: string;
   catalog: Catalog;
   /** Master-list items already waiting on this target list. */
@@ -47,6 +47,10 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
   suggestionsAbove?: boolean;
   /** Shop: sort control beside the search row. */
   tools?: ReactNode;
+  /** VIEW menu: show the search / add box (default yes). */
+  showSearch?: boolean;
+  /** VIEW menu: show the Buy again section (default yes). */
+  showBuyAgain?: boolean;
 }) {
   const cart = inCart ?? new Set<string>();
   const anywhere = listedAnywhere ?? onList;
@@ -239,7 +243,7 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
           <h2>Add to “{listName}”</h2>
         </div>
       )}
-      <div className={`add-compose${above ? ' above' : ''}`}>
+      {showSearch && <div className={`add-compose${above ? ' above' : ''}`}>
         {typed && above ? suggestionList : null}
         <form className="add-row" onSubmit={(e) => { e.preventDefault(); addFromBox(typed, 'list'); }}>
           <input
@@ -262,9 +266,9 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
           </button>
           <button type="submit" className="add-submit" disabled={!typed} aria-label="Add to list">Add</button>
         </form>
-      </div>
+      </div>}
       {tools && !typed && <div className="add-tools add-tools-row" role="group" aria-label="List tools">{tools}</div>}
-      {(voice.error || voice.listening || !inline) && (
+      {showSearch && (voice.error || voice.listening || !inline) && (
         <p className="muted small add-sheet-hint">
           {voice.error
             ? voice.error
@@ -280,7 +284,7 @@ export function AddItemsSheet({ listName, catalog, onList, listedAnywhere, inCar
         </p>
       )}
 
-      {buyAgainSection}
+      {showBuyAgain && buyAgainSection}
 
       {typed && !above ? suggestionList : null}
 

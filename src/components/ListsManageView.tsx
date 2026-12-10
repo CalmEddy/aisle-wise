@@ -11,7 +11,7 @@ import { withHoldings } from '../core/holdings';
 import { groupIntoStops, locateItem } from '../core/locate';
 import { planGroupedRoute } from '../core/route';
 import type { QuickAddResult, Snapshot } from '../App';
-import { resolveListsEditSort, type Display } from '../display';
+import { panelShown, resolveListsEditSort, type Display } from '../display';
 import { AddItemsSheet } from './AddItemsSheet';
 import type { Purchase } from '../core/purchases';
 import { ListsEditSortToggle } from './DisplayToggles';
@@ -22,14 +22,11 @@ import type { SharedItem } from '../core/share';
 import { ToastBar, type Toast } from './ToastBar';
 import { whereText } from './whereText';
 
-const NEW_LIST = '__new__';
-
 /**
- * Setup → Lists: pick/create a list, add items inline, edit like Shop
+ * Lists tab: the active list (picked from the menu), add items inline, edit like Shop
  * (qty / rename / remove) without cart check-off.
- * Selecting a list here does not change the Shop trip list.
  */
-export function ListsManageView({ onShare, onImportItems, lists, catalog, layout, layouts, helpSlot, looks, allItems, purchases, setListItems, onListIds, inCartIds, onAnyListIds, quickAddTo, undo, snapshot, display, setDisplay }: {
+export function ListsManageView({ onShare, onImportItems, lists, catalog, layout, layouts, looks, allItems, purchases, setListItems, onListIds, inCartIds, onAnyListIds, quickAddTo, undo, snapshot, display, setDisplay }: {
   /** Opens the share sheet for the list being edited. */
   onShare: (listId: string) => void;
   /** Adds pasted items (e.g. from Listonic) to a list; returns counts. */
@@ -39,8 +36,6 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
   layout: StoreLayout;
   /** Every store, for sorting in a store's walking order. */
   layouts: StoreLayout[];
-  /** A help button, kept beside the list picker. */
-  helpSlot?: React.ReactNode;
   looks: Map<string, { icon?: string; color?: string }>;
   allItems: ListItem[];
   /** Past purchases (for Buy again). */
@@ -58,10 +53,6 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
   display: Display;
   setDisplay: (fn: (d: Display) => Display) => void;
 }) {
-  const [editId, setEditId] = useState(lists.current);
-  const [creating, setCreating] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newShared, setNewShared] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameText, setRenameText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -75,14 +66,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
     return () => clearTimeout(t);
   }, [toast]);
 
-  // If the focused list was deleted (or first mount with stale id), fall back.
-  useEffect(() => {
-    if (!lists.all.some((l) => l.id === editId)) {
-      setEditId(lists.all[0]?.id ?? MAIN_LIST);
-    }
-  }, [lists.all, editId]);
-
-  const current = lists.all.find((l) => l.id === editId) ?? lists.all[0]!;
+  const current = lists.all.find((l) => l.id === lists.current) ?? lists.all[0]!;
   const items = useMemo(() => itemsOn(allItems, current.id), [allItems, current.id]);
   const sort = resolveListsEditSort(display);
   const waiting = useMemo(() => items.filter((i) => !i.done), [items]);
@@ -135,33 +119,8 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
     };
   }, [showCatHeads, catalog]);
 
-  const nameTaken = (n: string, except?: string) =>
-    lists.all.some((l) => l.id !== except && l.name.trim().toLowerCase() === n.trim().toLowerCase());
-
   function note(text: string, snap: Snapshot) {
     setToast({ snapshot: snap, added: [], mode: 'list', note: text });
-  }
-
-  function onSelectChange(value: string) {
-    if (value === NEW_LIST) {
-      setCreating(true);
-      setNewName('');
-      return;
-    }
-    setCreating(false);
-    setConfirmDelete(false);
-    setRenaming(false);
-    setEditId(value);
-  }
-
-  function createList() {
-    const n = newName.trim();
-    if (!n || nameTaken(n)) return;
-    const id = lists.create(n, lists.household ? newShared : false);
-    setEditId(id);
-    setCreating(false);
-    setNewName('');
-    setNewShared(false);
   }
 
   function patchItem(item: ListItem, patch: ItemPatch) {
@@ -183,36 +142,18 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
   return (
     <div className="lists-manage">
       <div className="lists-manage-pick">
-        <label className="lists-select-label">
-          <span className="sr-only">Which list</span>
-          <select
-            className="lists-select"
-            aria-label="Which list"
-            value={creating ? NEW_LIST : current.id}
-            onChange={(e) => onSelectChange(e.target.value)}
-          >
-            {lists.all.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}{l.shared ? ' · shared' : ''}{(lists.counts.get(l.id) ?? 0) > 0 ? ` · ${lists.counts.get(l.id)} to buy` : ''}
-              </option>
-            ))}
-            <option value={NEW_LIST}>＋ New list…</option>
-          </select>
-        </label>
-        {!creating && (
-          <button
-            type="button"
-            className="icon"
-            aria-label={`More for ${current.name}`}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={() => { setConfirmDelete(false); setRenaming(false); setMenuOpen((v) => !v); }}
-          >⋯</button>
-        )}
-        {helpSlot}
+        <h2 className="lists-current">{current.name}{current.shared && <Icon name="users" className="shared-mark" title="Shared with household" />}</h2>
+        <button
+          type="button"
+          className="icon"
+          aria-label={`More for ${current.name}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => { setConfirmDelete(false); setRenaming(false); setMenuOpen((v) => !v); }}
+        >⋯</button>
       </div>
 
-      {!creating && menuOpen && (
+      {menuOpen && (
         <div className="lists-menu" role="menu" aria-label={`More for ${current.name}`}>
           <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setRenaming(true); setRenameText(current.name); }}>Rename</button>
           <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onShare(current.id); }}><Icon name={current.shared ? 'users' : 'share-2'} /> {current.shared ? 'Shared' : 'Share'}</button>
@@ -223,32 +164,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
         </div>
       )}
 
-      {creating && (
-        <form className="lists-create-form" onSubmit={(e) => { e.preventDefault(); createList(); }}>
-        <div className="add-row lists-create">
-          <input
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="New list, e.g. Taco night"
-            aria-label="New list name"
-            autoFocus
-          />
-          <button type="submit" disabled={!newName.trim() || nameTaken(newName)}>+ Create</button>
-          <button type="button" className="btn" onClick={() => setCreating(false)}>Cancel</button>
-        </div>
-        {lists.household && (
-          <label className="check share-option">
-            <input type="checkbox" checked={newShared} onChange={(e) => setNewShared(e.target.checked)} />
-            <span className="muted small">Share with {lists.household}</span>
-          </label>
-        )}
-        </form>
-      )}
-      {creating && newName.trim() && nameTaken(newName) && (
-        <p className="muted small list-warn">You already have a list with that name.</p>
-      )}
-
-      {!creating && renaming && (
+      {renaming && (
         <form className="rename-list" onSubmit={(e) => {
           e.preventDefault();
           if (renameText.trim()) lists.rename(current.id, renameText.trim());
@@ -260,18 +176,9 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
         </form>
       )}
 
-      {!creating && !renaming && (
+      {!renaming && panelShown(display, 'viewSortBar') && (
         <div className="lists-manage-actions" role="group" aria-label={`Sort ${current.name}`}>
           <ListsEditSortToggle display={display} setDisplay={setDisplay} />
-          {sort === 'walk' && (
-            <label className="walk-store">
-              <span className="muted small">Walk</span>
-              <select aria-label="Store for walking order" value={walkId}
-                onChange={(e) => setDisplay((d) => ({ ...d, listsWalkStore: e.target.value }))}>
-                {layouts.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            </label>
-          )}
         </div>
       )}
 
@@ -291,7 +198,7 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
         </div>
       )}
 
-      {!creating && (
+      {(
         <>
           <AddItemsSheet
             inline
@@ -311,6 +218,8 @@ export function ListsManageView({ onShare, onImportItems, lists, catalog, layout
             }}
             onUndo={undo}
             qtyOf={(pid) => items.find((i) => !i.done && productFor(i, catalog)?.id === pid)?.qty ?? 1}
+            showSearch={panelShown(display, 'viewSearch')}
+            showBuyAgain={panelShown(display, 'viewBuyAgain')}
           />
 
           <main className="lists-manage-items">

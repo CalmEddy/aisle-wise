@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { emptyMap } from './helpers';
+import { emptyMap, setView, goTab, openNewStore } from './helpers';
 
 async function start(page: import('@playwright/test').Page) {
   await page.goto('/');
@@ -14,14 +14,12 @@ async function add(page: import('@playwright/test').Page, names: string[]) {
 test('Map switch: the whole map is on by default, and the switch hides and shows it', async ({ page }) => {
   await start(page);
   await add(page, ['milk']);
-  const sw = page.getByRole('switch', { name: 'Map' });
-  await expect(sw).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.map-wrap svg.map')).toBeVisible();
   await expect(page.locator('.map-wrap svg.map.strip')).toHaveCount(0);
-  await sw.click();
-  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await setView(page, 'Map', false);
   await expect(page.locator('.map-wrap svg.map')).toHaveCount(0);
-  await sw.click();
+  await setView(page, 'Map', true);
+  await expect(page.locator('.map-wrap svg.map')).toBeVisible();
   await expect(page.locator('.map-wrap svg.map')).toBeVisible();
 });
 
@@ -51,8 +49,7 @@ test('an item already on the list offers "Add one more" and "Edit" in the search
 
 test('an item the map has no shelf for yet is under "Drop these items on the map", with no Tap-where-it-is button', async ({ page }) => {
   await start(page);
-  await page.getByRole('button', { name: /Sample store/ }).click();
-  await page.getByRole('button', { name: 'Add a store' }).click();
+  await openNewStore(page);
   await page.getByLabel('New store name').fill('Corner');
   await page.getByRole('button', { name: 'Create typical store' }).click();
   await emptyMap(page, 'Corner');
@@ -91,7 +88,7 @@ test('on Shop, suggestions pop up above the add box and stay on screen; on Lists
 
   // On the Lists tab the box is near the top, so suggestions stay below it.
   await page.setViewportSize({ width: 375, height: 760 });
-  await page.getByRole('tab', { name: 'Lists' }).click();
+  await goTab(page, 'Lists');
   await page.getByLabel('Item to add').fill('oat');
   await expect(page.locator('.suggestions.above')).toHaveCount(0);
   const below = (await page.locator('.suggestions').first().boundingBox())!;
@@ -99,23 +96,21 @@ test('on Shop, suggestions pop up above the add box and stay on screen; on Lists
   expect(below.y).toBeGreaterThan(box.y);
 });
 
-test('the header keeps the list name whole beside the options and help buttons, with progress on the store line', async ({ page }) => {
+test('the header keeps the list name whole beside the menu button, with progress under it', async ({ page }) => {
   for (const width of [360, 375, 390]) {
     await page.setViewportSize({ width, height: 700 });
     await start(page);
     await add(page, ['milk', 'bread']);
     await page.evaluate(() => window.scrollTo(0, 0));
-    const name = page.locator('.list-pick-hero-name');
+    const name = page.locator('.appbar-title');
     await expect(name).toHaveText('Shopping list');
     expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), `list name clipped at ${width}px`).toBe(true);
     // Progress is on the store line, under the title row.
     const prog = (await page.getByRole('progressbar', { name: 'Progress' }).boundingBox())!;
     const title = (await name.boundingBox())!;
     expect(prog.y).toBeGreaterThan(title.y + title.height - 4);
-    // The three controls fit on one row.
-    for (const label of ['List options', 'Help']) {
-      const b = (await page.getByRole('button', { name: label, exact: true }).first().boundingBox())!;
-      expect(b.x + b.width).toBeLessThanOrEqual(width);
-    }
+    // The menu button fits on screen.
+    const b = (await page.getByRole('button', { name: 'Menu', exact: true }).boundingBox())!;
+    expect(b.x + b.width).toBeLessThanOrEqual(width);
   }
 });
