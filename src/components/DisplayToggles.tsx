@@ -1,45 +1,6 @@
 import type { Display, ListSort, ListsEditSort } from '../display';
-import { resolveItemsGroupByCategory, resolveListSort, resolveListsEditSort, resolveMapView } from '../display';
+import { resolveItemsGroupByCategory, resolveListSort, resolveListsEditSort } from '../display';
 import { Icon, type IconName } from './Icon';
-
-/** Display settings that are on/off switches. */
-type Switch = Exclude<
-  { [K in keyof Display]-?: NonNullable<Display[K]> extends boolean ? K : never }[keyof Display],
-  // Map editing and the old grouping flag are set elsewhere, not from these chips.
-  'buildMode' | 'buildArea' | 'buildDouble' | 'buildMoreTools' | 'groupList' | 'itemsGroupByCategory' | 'mapFull'
->;
-
-/** Full names, for screen readers and tooltips. */
-const LABELS: Record<Switch, string> = {
-  mapColors: 'Colors on map',
-  mapIcons: 'Icons on map',
-  listCategories: 'Categories in list',
-  listGroupByCategory: 'Group by category',
-  listQty: 'Quantity stepper',
-  listPrice: 'Prices',
-  listLocation: 'Place under name',
-  listColors: 'Colors in list',
-  listIcons: 'Icons in list',
-};
-
-/** What each switch shows: an icon and a short word (the full name is its accessible name). */
-const CHIPS: Record<Switch, { icon: IconName; word: string }> = {
-  listCategories: { icon: 'tag', word: 'Category' },
-  listGroupByCategory: { icon: 'layers', word: 'Group' },
-  listQty: { icon: 'hash', word: 'Qty' },
-  listPrice: { icon: 'dollar-sign', word: 'Price' },
-  listLocation: { icon: 'map-pin', word: 'Place' },
-  mapColors: { icon: 'palette', word: 'Colors' },
-  mapIcons: { icon: 'smile', word: 'Icons' },
-  listColors: { icon: 'palette', word: 'Colors' },
-  listIcons: { icon: 'smile', word: 'Icons' },
-};
-
-/** Switches shown together under a heading ("List: Colors, Icons"). Field toggles (Category, Qty, Place) stay individual. */
-const GROUPS: { name: string; keys: Switch[] }[] = [
-  { name: 'List', keys: ['listColors', 'listIcons'] },
-  { name: 'Map', keys: ['mapColors', 'mapIcons'] },
-];
 
 type SortOption<T extends string> = { id: T; icon: IconName; word: string; label: string };
 
@@ -111,24 +72,6 @@ export function ItemsViewToggle({ display, setDisplay }: {
   );
 }
 
-/** Shop map on a phone: shown (the whole store) or hidden. */
-export function MapViewToggle({ display, setDisplay }: {
-  display: Display;
-  setDisplay: (fn: (d: Display) => Display) => void;
-}) {
-  return (
-    <label className="check toggle-check map-view-toggle">
-      <input
-        type="checkbox"
-        checked={resolveMapView(display) !== 'off'}
-        aria-label="Show the map"
-        onChange={(e) => setDisplay((d) => ({ ...d, mapView: e.target.checked ? 'full' : 'off' }))}
-      />
-      <span>Show map</span>
-    </label>
-  );
-}
-
 const LISTS_EDIT_SORTS: SortOption<ListsEditSort>[] = [
   { id: 'entry', icon: 'list-ordered', word: 'Added', label: 'Sort by order of entry' },
   { id: 'category', icon: 'tag', word: 'Category', label: 'Sort by category' },
@@ -142,45 +85,4 @@ export function ListsEditSortToggle({ display, setDisplay }: {
   setDisplay: (fn: (d: Display) => Display) => void;
 }) {
   return <SortSegment options={LISTS_EDIT_SORTS} value={resolveListsEditSort(display)} onPick={(id) => setDisplay((d) => ({ ...d, listsEditSort: id }))} />;
-}
-
-/**
- * On/off switches as checkboxes (full names for screen readers and tooltips). The colour/icon pairs are
- * grouped under "Map" and "List".
- */
-export function DisplayToggles({ display, setDisplay, show, offByDefault = [] }: {
-  display: Display;
-  setDisplay: (fn: (d: Display) => Display) => void;
-  show: Switch[];
-  /** Switches that start off when never set. */
-  offByDefault?: Switch[];
-}) {
-  const on = (k: Switch) => display[k] ?? !offByDefault.includes(k);
-  const button = (k: Switch) => (
-    <label key={k} className="check toggle-check" title={LABELS[k]}>
-      <input
-        type="checkbox"
-        checked={on(k)}
-        aria-label={LABELS[k]}
-        onChange={() => setDisplay((d) => ({ ...d, [k]: !(d[k] ?? !offByDefault.includes(k)) }))}
-      />
-      <span>{CHIPS[k].word}</span>
-    </label>
-  );
-  const grouped = new Set(GROUPS.flatMap((g) => g.keys));
-  return (
-    <div className="toggles" role="group" aria-label="Display">
-      {show.filter((k) => !grouped.has(k)).map(button)}
-      {GROUPS.map((g) => {
-        const keys = g.keys.filter((k) => show.includes(k));
-        if (!keys.length) return null;
-        return (
-          <span key={g.name} className="toggle-group" role="group" aria-label={g.name}>
-            <span className="toggle-group-name">{g.name}</span>
-            {keys.map(button)}
-          </span>
-        );
-      })}
-    </div>
-  );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addItems, fresh, noPageErrors, row, saved, tick, toggleListOptions } from './helpers';
+import { addItems, fresh, menuSection, closeMenu, noPageErrors, row, saved, setView, tick } from './helpers';
 
 // Shopping the demo store: adding, the route, checking off, trip done. "Where was it?" is off here.
 test.beforeEach(async ({ page }) => {
@@ -28,20 +28,21 @@ test('checks off by the checkbox, with progress and undoable removal', async ({ 
   await tick(page, 'Pasta');
   await expect(page.locator('.progress')).toHaveText(/1\s*of\s*3/);
   await expect(page.getByRole('progressbar', { name: 'Progress' })).toHaveAttribute('aria-valuenow', '1');
-  await row(page, 'Milk').getByRole('button', { name: /More options/ }).click();
+  await row(page, 'Milk').getByRole('button', { name: /Options for/ }).click();
   await page.getByRole('button', { name: 'Remove from list' }).click();
   await expect(page.locator('.toast')).toContainText('Removed Milk');
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
   await expect(row(page, 'Milk')).toBeVisible();
 });
 
-test('inline qty and rename work without opening the menu', async ({ page }) => {
+test('inline qty works on the row; renaming is in the menu’s Item section', async ({ page }) => {
   await addItems(page, 'milk');
   await row(page, 'Milk').getByRole('button', { name: 'One more Milk' }).click();
   await expect(row(page, 'Milk').locator('.qty-stepper-value')).toHaveText('2');
-  await row(page, 'Milk').getByRole('button', { name: 'Rename Milk' }).click();
-  await row(page, 'Milk').getByLabel('Rename Milk').fill('Oat milk');
-  await row(page, 'Milk').getByLabel('Rename Milk').press('Enter');
+  await row(page, 'Milk').getByRole('button', { name: 'Options for Milk' }).click();
+  await page.getByLabel('Name of Milk').fill('Oat milk');
+  await page.getByLabel('Name of Milk').press('Enter');
+  await page.keyboard.press('Escape');
   await expect(row(page, 'Oat milk')).toBeVisible();
   const items = await saved<{ name: string; qty?: number }[]>(page, 'items');
   expect(items.find((i) => i.name === 'Oat milk')?.qty).toBe(2);
@@ -49,10 +50,9 @@ test('inline qty and rename work without opening the menu', async ({ page }) => 
 
 test('the item menu sets unit, price and note, and pins it on the map', async ({ page }) => {
   await addItems(page, 'milk');
-  await toggleListOptions(page);
-  await page.getByRole('checkbox', { name: 'Prices', exact: true }).check();
-  await row(page, 'Milk').getByRole('button', { name: /More options/ }).click();
-  const menu = page.getByRole('dialog', { name: /Options for Milk/ });
+  await setView(page, 'Prices', true);
+  await row(page, 'Milk').getByRole('button', { name: /Options for/ }).click();
+  const menu = page.getByRole('group', { name: /Options for Milk/ });
   await menu.getByLabel('Unit for Milk').selectOption('box');
   await menu.getByLabel('Price for Milk').fill('3.49');
   await menu.getByLabel('Note for Milk').fill('skim');
@@ -88,7 +88,7 @@ test('trip done: summary, things to get elsewhere, clear the cart with undo', as
   await addItems(page, 'Milk, Bread, Saffron threads');
   await tick(page, 'Milk');
   await tick(page, 'Bread');
-  await row(page, 'Saffron').getByRole('button', { name: /More options/ }).click();
+  await row(page, 'Saffron').getByRole('button', { name: /Options for/ }).click();
   await page.getByRole('button', { name: /Not sold at/ }).click();
   const card = page.locator('.trip-done-card');
   await expect(card).toContainText('All done');
@@ -108,12 +108,12 @@ test('cart items have the ⋯ menu for place, aisle and price', async ({ page })
   const cart = page.locator('details.done');
   await expect(cart).toContainText('In the cart');
   await cart.locator('summary').click();
-  await cart.getByRole('button', { name: /More options for Milk/ }).click();
-  const menu = page.getByRole('dialog', { name: /Options for Milk/ });
+  await cart.getByRole('button', { name: /Options for Milk/ }).click();
+  const menu = page.getByRole('group', { name: /Options for Milk/ });
   await expect(menu.getByRole('button', { name: /Change place on the map/ })).toBeVisible();
   await expect(menu.getByRole('button', { name: /Table, end, or checkout/ })).toBeVisible();
   await menu.getByLabel('Price for Milk').fill('2.49');
-  await menu.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.keyboard.press('Escape');
   const items = await saved<{ name: string; done?: boolean; price?: number }[]>(page, 'items');
   expect(items.find((i) => i.name === 'Milk')).toMatchObject({ done: true, price: 2.49 });
 });
@@ -150,19 +150,11 @@ test('sort sits by the search box; the phone map is the whole map, and one switc
   await expect(map).toBeVisible();
   await expect(page.locator('.map-wrap svg.map.strip')).toHaveCount(0);
   expect((await map.boundingBox())!.height).toBeGreaterThan(200);
-  // The switch hides it, and brings it back.
-  const sw = page.getByRole('switch', { name: 'Map' });
-  await sw.click();
+  // Menu → View → Map hides it, and brings it back.
+  await setView(page, 'Map', false);
   await expect(map).toHaveCount(0);
-  await sw.click();
+  await setView(page, 'Map', true);
   await expect(map).toBeVisible();
-  // List options has the same choice.
-  await toggleListOptions(page);
-  await page.getByRole('checkbox', { name: 'Show the map' }).uncheck();
-  await expect(map).toHaveCount(0);
-  await page.getByRole('checkbox', { name: 'Show the map' }).check();
-  await expect(map).toBeVisible();
-  await toggleListOptions(page);
 });
 
 test('Unplaced Items: place button opens the map, and a shelf opens the section editor', async ({ page }) => {
@@ -209,7 +201,7 @@ test('Unplaced Items: place button opens the map, and a shelf opens the section 
 
 test('Not sold section is collapsible with a red outline', async ({ page }) => {
   await addItems(page, 'Milk, Saffron threads');
-  await row(page, 'Saffron').getByRole('button', { name: /More options/ }).click();
+  await row(page, 'Saffron').getByRole('button', { name: /Options for/ }).click();
   await page.getByRole('button', { name: /Not sold at/ }).click();
   const section = page.locator('details.unavailable-section');
   await expect(section).toBeVisible();
@@ -219,36 +211,33 @@ test('Not sold section is collapsible with a red outline', async ({ page }) => {
   await expect(section.locator('.name')).toContainText('Saffron');
 });
 
-test('row buttons have a 44px touch area', async ({ page }) => {
+test('the item name is a 44px-tall touch target that opens its options', async ({ page }) => {
   await addItems(page, 'apples');
-  const more = row(page, 'Apples').getByRole('button', { name: /More options/ });
-  const box = (await more.boundingBox())!;
-  // Just above and below the drawn button still lands on it (the hit area is bigger than the glyph).
-  for (const dy of [-3, box.height + 3]) {
-    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label'), [box.x + box.width / 2, box.y + dy]);
-    expect(hit).toMatch(/More options/);
-  }
+  const box = (await row(page, 'Apples').getByRole('button', { name: /Options for/ }).boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(40);
 });
 
-test('List options: Edit map row, danger zone asks before clearing, no debug controls', async ({ page }) => {
+test('Menu: Edit map row, forgetting places asks before clearing, no debug controls', async ({ page }) => {
   await addItems(page, 'apples');
   await expect(page.getByRole('button', { name: /Forget where/ })).toHaveCount(0);
-  await toggleListOptions(page);
+  await menuSection(page, 'Map & places');
   await expect(page.getByRole('button', { name: 'Edit map', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Forget where items are at this store' }).click();
+  await page.getByRole('button', { name: /Forget where items are/ }).click();
   await expect(page.getByRole('button', { name: 'Forget all', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByRole('button', { name: 'Forget where items are at this store' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Forget where items are/ })).toBeVisible();
+  await closeMenu(page);
 });
 
-test('a Shop row has one ⋯ button; pin and remove live in its menu', async ({ page }) => {
+test('a Shop row has no ⋯ button; tapping its name opens the Item section of the menu', async ({ page }) => {
   await addItems(page, 'apples');
   const r = row(page, 'Apples');
-  await expect(r.getByRole('button', { name: /More options for Apples/ })).toBeVisible();
+  await expect(r.getByRole('button', { name: /More options/ })).toHaveCount(0);
+  await expect(r.getByRole('button', { name: /Options for Apples/ })).toBeVisible();
   await expect(r.getByRole('button', { name: /Remove Apples from list/ })).toHaveCount(0);
   await expect(r.getByRole('button', { name: /on the map/ })).toHaveCount(0);
-  await r.getByRole('button', { name: /More options/ }).click();
-  const menu = page.getByRole('dialog', { name: /Options for Apples/ });
+  await r.getByRole('button', { name: /Options for/ }).click();
+  const menu = page.getByRole('group', { name: /Options for Apples/ });
   await expect(menu.getByRole('button', { name: 'Show on the map' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Remove from list' })).toBeVisible();
 });

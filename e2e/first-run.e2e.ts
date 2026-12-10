@@ -1,11 +1,11 @@
+import { openNewStore } from './helpers';
 import { expect, test } from '@playwright/test';
 
 test('a new store: name and map on one screen, tap the door, pick the picture, shop with a working map', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aw.welcomed', '1'); });
   await page.reload();
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.getByRole('button', { name: 'Add a store' }).click();
+  await openNewStore(page);
   const sheet = page.getByRole('dialog', { name: 'Start the map' });
   await sheet.getByLabel('New store name').fill('Kroger Main St');
   // No "Mirror" checkbox any more, and the aisle count is tucked under Adjust.

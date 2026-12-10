@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fresh, goTab, noPageErrors, saved } from './helpers';
+import { fresh, goTab, noPageErrors, saved, menuSection } from './helpers';
 
 const data = {
   products: [
@@ -11,7 +11,7 @@ const data = {
 const cat = async (page: Page, id: string) => (await saved<any[]>(page, 'products')).find((p) => p.id === id)?.categoryId;
 
 async function menu(page: Page) {
-  await page.getByRole('button', { name: 'More options' }).click();
+  await menuSection(page, 'Item tools');
 }
 
 test('Sort: one item at a time, tap a category, next appears; Skip and Undo work', async ({ page }) => {
@@ -95,7 +95,7 @@ test('select several, then one window with chips and a search box files them all
   await fresh(page, data);
   await goTab(page, 'Items');
   await menu(page);
-  await page.getByRole('menuitem', { name: 'Select items' }).click();
+  await page.getByRole('button', { name: /Select items|Stop selecting/ }).click();
   await page.getByRole('button', { name: 'Show all items' }).click();
   await page.getByLabel('Select Zorp').check();
   await page.getByLabel('Select Blarg').check();
@@ -120,7 +120,7 @@ test('filters end with Not Placed; no select hint', async ({ page }) => {
   expect(texts[1]).toBe('No category');
   expect(texts[texts.length - 1]).toBe('Not Placed');
   await menu(page);
-  await page.getByRole('menuitem', { name: 'Select items' }).click();
+  await page.getByRole('button', { name: /Select items|Stop selecting/ }).click();
   await expect(page.getByText('Tap items to select.')).toHaveCount(0);
   ok();
 });
@@ -146,7 +146,7 @@ test('Manage categories opens full screen, takes a pasted list, and ✓ Done clo
   await goTab(page, 'Items');
   await expect(page.getByRole('tab', { name: 'Categories' })).toHaveCount(0);
   await menu(page);
-  await page.getByRole('menuitem', { name: 'Manage categories' }).click();
+  await page.getByRole('button', { name: 'Manage categories' }).click();
   const screen = page.getByRole('region', { name: 'Manage categories' });
   await expect(screen).toBeVisible();
   await screen.getByText('Paste a list').click();

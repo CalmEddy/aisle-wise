@@ -1,11 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addItems, fresh, saved, tapMap, tick } from './helpers';
+import { addItems, fresh, saved, tapMap, tick, openNewStore, setView } from './helpers';
 
 /** A new typical store (its dairy is a clear guess), with Milk on the list, ready to tick. */
 async function cornerStoreWithMilk(page: Page) {
   await fresh(page);
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.getByRole('button', { name: 'Add a store' }).click();
+  await openNewStore(page);
   await page.getByLabel('New store name').fill('Corner');
   await page.getByRole('button', { name: 'Create typical store' }).click();
   const skip = page.getByRole('button', { name: 'Skip for now' });
@@ -101,7 +100,7 @@ test('tapping another shelf moves the item there', async ({ page }) => {
 
 test('with the map hidden, the old one-line message is used instead (nothing is lost)', async ({ page }) => {
   await cornerStoreWithMilk(page);
-  await page.getByRole('switch', { name: 'Map' }).click();
+  await setView(page, 'Map', false);
   await tick(page, 'Milk');
   await expect(caption(page)).toHaveCount(0);
   await expect(page.locator('.toast')).toContainText(/Milk: saved at/i);
@@ -125,7 +124,7 @@ const twoAreas = () => ({
 async function gotItAt(page: Page, gx: number, gy: number, name: string, opts: { hideMap?: boolean } = {}) {
   // (Something is already on the list, so the View switch is there.)
   await tapMap(page, gx, gy);
-  if (opts.hideMap) await page.getByRole('switch', { name: 'Map' }).click();
+  if (opts.hideMap) await setView(page, 'Map', false);
   await page.getByLabel('Item to add').fill(name);
   await page.locator('.suggestions .suggestion', { hasText: name }).first().locator('.s-btn.cart').click();
 }

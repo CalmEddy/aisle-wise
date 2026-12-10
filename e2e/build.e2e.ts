@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { cornerStore, dragMap, emptyMap, enterBuildMode, fresh, goTab, noPageErrors, pickTool, saved, tapMap } from './helpers';
+import { cornerStore, dragMap, emptyMap, enterBuildMode, fresh, goTab, noPageErrors, pickTool, saved, tapMap, openNewStore, menuAction } from './helpers';
 
 const layout = async (page: Page, name?: string) => {
   const all = await saved<any[]>(page, 'layouts');
@@ -20,7 +20,7 @@ async function openSections(page: Page) {
 /** A new store, made from the Stores screen's store card (the typical map), then opened in the editor. */
 async function newStoreFromCard(page: Page) {
   await goTab(page, 'Stores');
-  await page.getByRole('region', { name: 'Store details' }).getByRole('button', { name: 'New store' }).click();
+  await openNewStore(page);
 }
 
 async function blankStore(page: Page) {
@@ -433,6 +433,7 @@ test('a new store from the store card starts from a default map too', async ({ p
   await fresh(page);
   await newStoreFromCard(page);
   const sheet = page.getByRole('dialog', { name: 'Start the map' });
+  await sheet.getByLabel('New store name').fill('New store');
   await sheet.getByRole('radio', { name: /Hard discount|Discount/ }).click();
   await sheet.getByText('Adjust', { exact: true }).click();
   await sheet.getByRole('button', { name: 'Less Aisles' }).click();
@@ -443,6 +444,7 @@ test('a new store from the store card starts from a default map too', async ({ p
   const l = await layout(page, 'New store');
   expect(l.gen.template).toBe('discount');
   expect(l.aisles).toHaveLength(5);
+  await goTab(page, 'Stores');
   await expect(page.locator('svg.map .aisle-label text').first()).toBeAttached();
   ok();
 });
@@ -507,18 +509,15 @@ test('stamped shelf block stays grouped: tap one selects all; drag moves them to
 
 test('Stores tab is a normal screen: the map as a picture, the editor only on Edit map', async ({ page }) => {
   await fresh(page);
-  await page.getByRole('tab', { name: 'Stores', exact: true }).click();
+  await goTab(page, 'Stores');
   await expect(page.getByRole('region', { name: 'Edit map' })).toHaveCount(0);
   await expect(page.locator('.store-preview svg.map')).toBeVisible();
   // Tabs stay reachable and the map ignores taps (no "you are here" marker).
-  await expect(page.getByRole('tablist', { name: 'Main' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
   await expect(page.locator('.store-preview .you, .store-preview [data-you]')).toHaveCount(0);
-  for (const name of ['Edit map', 'Change store']) {
-    await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
-  }
-  // The store's own details and actions are in the store card.
-  await expect(page.getByRole('region', { name: 'Store details' }).getByRole('button', { name: 'Share', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Edit map', exact: true }).click();
+  // The store's own details are in the store card; Edit map, copy, share and delete are in the menu.
+  await expect(page.getByRole('region', { name: 'Store details' })).toBeVisible();
+  await menuAction(page, 'Map & places', 'Edit map');
   await expect(page.getByRole('region', { name: 'Edit map' })).toBeVisible();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Edit map' })).toHaveCount(0);

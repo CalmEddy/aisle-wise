@@ -1,32 +1,24 @@
 import { expect, test } from '@playwright/test';
-import { fresh, saved, toggleListOptions, goTab } from './helpers';
+import { menuSection, createList, fresh, saved, selectList, shopAlso, goTab, setView, openNewStore, menuAction, closeMenu } from './helpers';
 
 async function goTabLists(page: import('@playwright/test').Page) {
   await goTab(page, 'Lists');
 }
 
 async function goShop(page: import('@playwright/test').Page) {
-  await page.getByRole('tab', { name: 'Shop', exact: true }).click();
+  await goTab(page, 'Shop');
 }
 
-/** Select a list in the Setup → Lists pulldown by display name prefix. */
+/** Makes the list whose name starts with `name` the active one (menu → List). */
 async function selectSetupList(page: import('@playwright/test').Page, name: string) {
-  const sel = page.getByLabel('Which list');
-  const value = await sel.locator('option').evaluateAll((opts, n) => {
-    const hit = opts.find((o) => (o.textContent ?? '').startsWith(n));
-    return hit ? (hit as HTMLOptionElement).value : null;
-  }, name);
-  expect(value).toBeTruthy();
-  await sel.selectOption(value!);
+  await selectList(page, name);
 }
 
-/** Create a list from the Setup → Lists pulldown (does not change the Shop trip). */
+/** Creates a list from the menu (it becomes the active list). */
 async function createListInSetup(page: import('@playwright/test').Page, name: string) {
+  await createList(page, name);
   await goTabLists(page);
-  await page.getByLabel('Which list').selectOption({ value: '__new__' });
-  await page.getByLabel('New list name').fill(name);
-  await page.getByRole('button', { name: '+ Create' }).click();
-  await expect(page.locator('.lists-select option:checked')).toContainText(name);
+  await expect(page.locator('.lists-current')).toContainText(name);
 }
 
 async function addInlineOnSetup(page: import('@playwright/test').Page, ...ns: string[]) {
@@ -45,9 +37,10 @@ async function addOnShop(page: import('@playwright/test').Page, ...ns: string[])
   }
 }
 
-/** Open the Shop list picker sheet. */
+/** Open the "add items from other lists" window (menu → List). */
 async function openTripLists(page: import('@playwright/test').Page) {
-  await page.locator('.list-pick-hero').click();
+  await menuSection(page, 'List');
+  await page.getByRole('button', { name: 'Add items from other lists…' }).click();
 }
 
 test('several lists: make, switch, combine into one (with undo), rename, delete', async ({ page }) => {
@@ -56,18 +49,16 @@ test('several lists: make, switch, combine into one (with undo), rename, delete'
   const newListAndShop = async (n: string) => {
     await createListInSetup(page, n);
     await goShop(page);
-    await openTripLists(page);
-    await page.locator('.list-pick', { hasText: n }).click();
+    await selectList(page, n);
   };
-  await expect(page.locator('.list-pick-hero-name')).toHaveText('Shopping list');
+  await expect(page.locator('.appbar-title')).toHaveText('Shopping list');
   await newListAndShop('Weekly staples');
   await addOnShop(page, 'Milk', 'Eggs');
   await newListAndShop('Taco night');
   await addOnShop(page, 'Tortillas', 'Eggs');
   expect(await names()).toEqual(['Eggs', 'Tortillas']);
 
-  await openTripLists(page);
-  await page.locator('.list-pick', { hasText: 'Shopping list' }).click();
+  await selectList(page, 'Shopping list');
   expect(await names()).toEqual(['Apples']);
   await openTripLists(page);
   await page.locator('.lists-sheet .check', { hasText: 'Weekly staples' }).locator('input').check();
@@ -79,27 +70,26 @@ test('several lists: make, switch, combine into one (with undo), rename, delete'
 
   await goTabLists(page);
   await selectSetupList(page, 'Taco night');
-  await page.getByRole('button', { name: 'More for Taco night' }).click();
-  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await menuAction(page, 'List', 'Rename list…');
   await page.getByLabel('List name', { exact: true }).fill('Taco Tuesday');
   await page.getByRole('button', { name: 'Save' }).click();
   await selectSetupList(page, 'Weekly staples');
-  await page.getByRole('button', { name: 'More for Weekly staples' }).click();
-  await page.getByRole('menuitem', { name: 'Delete…' }).click();
+  await menuAction(page, 'List', 'Delete list…');
   await page.locator('.list-confirm').getByRole('button', { name: 'Delete' }).click();
   await expect(page.locator('.toast')).toContainText('Deleted');
-  await expect(page.locator('.lists-select option').filter({ hasNotText: 'New list' })).toHaveText([
+  await menuSection(page, 'List');
+  await expect(page.getByRole('radiogroup', { name: 'Active list' }).getByRole('radio')).toHaveText([
     /Shopping list/,
     /Taco Tuesday/,
   ]);
   await selectSetupList(page, 'Taco Tuesday');
-  await expect(page.getByRole('button', { name: 'More for Taco Tuesday' })).toHaveCount(1);
+  await expect(page.locator('.lists-current')).toHaveText('Taco Tuesday');
   const lists = await saved<{ name: string }[]>(page, 'lists');
   expect(lists.map((l) => l.name)).toContain('Taco Tuesday');
   expect(lists.map((l) => l.name)).not.toContain('Weekly staples');
 });
 
-test('create in Lists does not change the Shop trip; add onto another list', async ({ page }) => {
+test('a list made from the menu becomes the active one; add onto another list', async ({ page }) => {
   await fresh(page, { items: [{ id: 'a', name: 'Apples', done: false }] });
   const names = async () => (await page.locator('main .name').allInnerTexts()).map((t) => t.split('\n')[0].trim()).sort();
   await createListInSetup(page, 'Party');
@@ -108,13 +98,11 @@ test('create in Lists does not change the Shop trip; add onto another list', asy
   // No cart control while editing lists.
   await expect(page.locator('.add-inline .s-btn.cart')).toHaveCount(0);
   await goShop(page);
-  await expect(page.locator('.list-pick-hero-name')).toHaveText('Shopping list');
-  expect(await names()).toEqual(['Apples']);
-
-  await goShop(page);
-  await openTripLists(page);
-  await page.locator('.list-pick', { has: page.locator('.name', { hasText: /^Party$/ }) }).click();
+  await expect(page.locator('.appbar-title')).toHaveText('Party');
   expect(await names()).toEqual(['Chips']);
+
+  await selectList(page, 'Shopping list');
+  expect(await names()).toEqual(['Apples']);
 });
 
 test('Setup Lists: sort cycles and search badges show List / Cart', async ({ page }) => {
@@ -187,13 +175,12 @@ test('move an item to another list from the item menu', async ({ page }) => {
     lists: [{ id: 'main', name: 'Shopping list' }, { id: 'l-party', name: 'Party' }],
   });
   const names = async () => (await page.locator('main .name').allInnerTexts()).map((t) => t.split('\n')[0].trim()).sort();
-  await page.getByRole('button', { name: 'More options for Apples' }).click();
+  await page.getByRole('button', { name: 'Options for Apples' }).click();
   await page.getByRole('button', { name: 'Move to another list…' }).click();
   await page.getByRole('button', { name: 'Party', exact: true }).click();
   await expect(page.locator('.toast')).toContainText('Moved Apples to “Party”');
   expect(await names()).toEqual([]);
-  await openTripLists(page);
-  await page.locator('.list-pick', { hasText: 'Party' }).click();
+  await selectList(page, 'Party');
   expect(await names()).toEqual(['Apples']);
 });
 
@@ -230,10 +217,9 @@ test('Include other lists on this trip without copying onto the active list', as
   expect(await toBuyNames()).toEqual(['Apples', 'Bread']);
   expect((await mainItems()).length).toBe(2);
 
-  await toggleListOptions(page);
-  await page.getByLabel('Include Weekly staples on this trip').check();
+  await shopAlso(page, 'Weekly staples');
 
-  await expect(page.locator('.list-pick-hero-name')).toHaveText('Shopping list');
+  await expect(page.locator('.appbar-title')).toHaveText('Shopping list');
   // Union + dedupe: Bread once (on both lists), plus Milk from staples.
   expect(await toBuyNames()).toEqual(['Apples', 'Bread', 'Milk']);
   await expect(page.locator('main .row', { hasText: 'Bread' }).locator('.source-badge')).toHaveText(['Shopping list', 'Weekly staples']);
@@ -274,16 +260,17 @@ test('Lists screen: no title or lead line; ⋯ holds Share, Import and Delete; W
     ],
   });
   await goTabLists(page);
-  await expect(page.getByRole('heading', { name: 'Lists', exact: true })).toHaveCount(0);
   await expect(page.getByText('Build lists here')).toHaveCount(0);
   for (const name of ['Share', 'Import', 'Delete']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: /^More for / }).click();
-  await expect(page.getByRole('menuitem', { name: 'Share' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Import' })).toBeVisible();
-  await page.getByRole('button', { name: /^More for / }).click();
+  await expect(page.getByRole('button', { name: /^More for / })).toHaveCount(0);
+  await menuSection(page, 'List');
+  await expect(page.getByRole('button', { name: 'Import items…' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Rename list…' })).toBeEnabled();
+  await closeMenu(page);
 
   const names = () => page.locator('.lists-manage-items .row-inner .name, .lists-manage-items .item-name').allTextContents();
   await page.getByRole('radio', { name: /walking order/ }).click();
+  await menuSection(page, 'Sort');
   const store1 = page.getByLabel('Store for walking order');
   await expect(store1).toHaveValue('s1');
   await expect.poll(async () => (await names()).map((n) => n.trim()).filter((n) => /Apples|Milk/.test(n))).toEqual(['Apples', 'Milk']);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { emptyMap, enterBuildMode, fresh, noPageErrors, pickTool, saved } from './helpers';
+import { emptyMap, enterBuildMode, fresh, noPageErrors, pickTool, saved, openNewStore } from './helpers';
 
 const layouts = (page: Page) => saved<any[]>(page, 'layouts');
 const ghosts = (page: Page) => page.locator('svg.map .map-ghost.next.tappable');
@@ -7,8 +7,7 @@ const ghosts = (page: Page) => page.locator('svg.map .map-ghost.next.tappable');
 /** A store with an empty map (no guide), ready to draw on. */
 async function blankStore(page: Page, name = 'Corner') {
   await fresh(page);
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.getByRole('button', { name: 'Add a store' }).click();
+  await openNewStore(page);
   await page.getByLabel('New store name').fill(name);
   await page.getByRole('button', { name: 'Create typical store' }).click();
   await emptyMap(page, name);

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addItems, describeAisle, describeDept, describeWall, enterBuildMode, fresh, newStore, noPageErrors, openDescribe, pickTool, placeSheet, row, saved, seedClue, tapMap, tick, toggleListOptions, enableDebug } from './helpers';
+import { addItems, describeAisle, describeDept, describeWall, enterBuildMode, fresh, newStore, noPageErrors, openDescribe, pickTool, placeSheet, row, saved, seedClue, tapMap, tick, menuSection, enableDebug } from './helpers';
 
 const clues = async (page: import('@playwright/test').Page) => {
   const products = await saved<{ name: string; clues?: Record<string, unknown> }[]>(page, 'products');
@@ -249,8 +249,8 @@ test('(testing) forget where one item is, or every item on the list, with Undo',
   }
   const places = async () => JSON.stringify((await saved<any[]>(page, 'layouts')).find((x) => x.name === 'Corner').places);
   const before = await places();
-  await toggleListOptions(page);
-  await page.getByRole('button', { name: 'Forget where items are at this store' }).click();
+  await menuSection(page, 'Map & places');
+  await page.getByRole('button', { name: /Forget where items are/ }).click();
   await page.getByRole('button', { name: 'Forget all', exact: true }).click();
   await expect(page.locator('.toast.top')).toContainText('Forgot where');
   await expect.poll(answered).toEqual([]);
@@ -686,7 +686,7 @@ test('phone shows the whole map; placing keeps it; aisle tap is not open floor',
   await expect(page.getByRole('region', { name: 'Add to the map here' })).toHaveCount(0);
   // The row has one ⋯ button; Remove from list lives in its menu (and on swipe).
   await expect(page.getByRole('button', { name: 'Remove Crackers from list' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'More options for Crackers' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Options for Crackers' })).toBeVisible();
 
   await tick(page, 'Crackers');
   const sheet = placeSheet(page, 'Crackers');

@@ -68,7 +68,7 @@ test('the place picker numbers the shelves for the item’s own kind at once', a
 
 test('the same picker on Shop (Change place on the map) numbers the item’s kind too', async ({ page }) => {
   await fresh(page, { ...store(), items: [{ id: 'i1', name: 'Corn chips', done: false, productId: 'chips' }] });
-  await page.locator('main li', { hasText: 'Corn chips' }).getByRole('button', { name: /More options/ }).click();
+  await page.locator('main li', { hasText: 'Corn chips' }).getByRole('button', { name: /Options for/ }).click();
   await page.getByRole('button', { name: 'Change place on the map' }).click();
   await expect(picker(page, 'Where is Corn chips?')).toContainText('Where Snacks & Candy goes');
   await expect(ghosts(page)).toHaveCount(2);

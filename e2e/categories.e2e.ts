@@ -26,7 +26,7 @@ test('brands get a category; the list shows categories and subcategories, and th
   await expect(page.locator('main .flat-list')).toContainText(/A–Z/);
   await expect(page.locator('main .flat-list .list-cat-head')).toHaveCount(0);
   // The picker: categories in walking order, subcategories under each.
-  await row(page, 'Cheerios').getByRole('button', { name: 'More options for Cheerios' }).click();
+  await row(page, 'Cheerios').getByRole('button', { name: 'Options for Cheerios' }).click();
   const picker = page.getByRole('combobox', { name: 'Category of Cheerios' });
   await expect(picker).toHaveValue(/Cold Cereal & Granola · Breakfast & Cereal/);
   await picker.click();

@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ItemUnit, ListItem, ShoppingList } from '../core/types';
 import { ITEM_UNITS } from '../core/types';
 import { formatPrice } from '../core/items';
 import { CategoryPicker } from './CategoryPicker';
 import { Icon } from './Icon';
-import { EscClose } from './Dismiss';
 import { PriceInput } from './PriceInput';
 
-export function ItemMenu({ item, where, storeName, categoryId, categories, looks, lists, currentList, onCategory, onChangePlace, onWhere, onNotAvailable, onRemove, onMoveTo, onCopyTo, onCancel, pinned, onPin, onAmount }: {
+/** An item's options, shown in the main menu's ITEM section (tap an item's name to pick it). */
+export function ItemMenuBody({ item, where, storeName, categoryId, categories, looks, lists, currentList, onCategory, onChangePlace, onWhere, onNotAvailable, onRemove, onMoveTo, onCopyTo, pinned, onPin, onAmount }: {
   item: ListItem;
   /** Changes how many, unit, price, note, or the display name. */
   onAmount: (patch: Partial<Pick<ListItem, 'qty' | 'note' | 'name' | 'unit' | 'price'>>) => void;
@@ -27,7 +27,6 @@ export function ItemMenu({ item, where, storeName, categoryId, categories, looks
   onRemove: () => void;
   onMoveTo: (listId: string) => void;
   onCopyTo: (listId: string) => void;
-  onCancel: () => void;
   /** Pulsing circle on the map for this item. */
   pinned: boolean;
   onPin: () => void;
@@ -40,16 +39,24 @@ export function ItemMenu({ item, where, storeName, categoryId, categories, looks
     const clean = note.trim();
     if (clean !== (item.note ?? '')) onAmount({ note: clean || undefined });
   };
-  const close = () => { saveNote(); onCancel(); };
+  // Closing the menu with a note half typed still keeps it.
+  const pending = useRef<() => void>(() => {});
+  pending.current = saveNote;
+  useEffect(() => () => pending.current(), []);
   const setUnit = (unit: ItemUnit | '') => {
     onAmount({ unit: unit || undefined });
   };
   return (
-    <div className="sheet-backdrop" onClick={close}>
-      <div className="sheet" role="dialog" aria-label={`Options for ${item.name}`} onClick={(e) => e.stopPropagation()}>
-        <EscClose onClose={close} />
-        <h2>{item.name}</h2>
+    <div className="item-menu" role="group" aria-label={`Options for ${item.name}`}>
         <p className="muted small">{where}</p>
+        <input
+          className="note-input"
+          defaultValue={item.name}
+          key={item.id}
+          aria-label={`Name of ${item.name}`}
+          onBlur={(e) => { const n = e.target.value.trim().replace(/\s+/g, ' '); if (n && n !== item.name) onAmount({ name: n }); else e.target.value = item.name; }}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+        />
         <div className="amount-row">
           <div className="qty-stepper" role="group" aria-label="How many">
             <button className="icon" onClick={() => onAmount({ qty: qty - 1 > 1 ? qty - 1 : undefined })} disabled={qty <= 1} aria-label="One fewer"><Icon name="minus" /></button>
@@ -113,8 +120,8 @@ export function ItemMenu({ item, where, storeName, categoryId, categories, looks
         <button className="pick" onClick={onNotAvailable}><Icon name="ban" />Not sold at {storeName}</button>
         {others.length > 0 && !transfer && (
           <>
-            <button className="pick" onClick={() => setTransfer('move')}><Icon name="arrow-up-right" />Move to another list…</button>
-            <button className="pick" onClick={() => setTransfer('copy')}><Icon name="copy" />Copy to another list…</button>
+            <button className="pick" data-keep onClick={() => setTransfer('move')}><Icon name="arrow-up-right" />Move to another list…</button>
+            <button className="pick" data-keep onClick={() => setTransfer('copy')}><Icon name="copy" />Copy to another list…</button>
           </>
         )}
         {transfer && (
@@ -125,14 +132,10 @@ export function ItemMenu({ item, where, storeName, categoryId, categories, looks
                 {l.name}
               </button>
             ))}
-            <button className="pick" onClick={() => setTransfer(undefined)}>Cancel</button>
+            <button className="pick" data-keep onClick={() => setTransfer(undefined)}>Cancel</button>
           </div>
         )}
         <button className="pick danger" onClick={onRemove}><Icon name="trash-2" />Remove from list</button>
-        <div className="dialog-foot">
-          <button type="button" className="btn primary" onClick={close}>Done</button>
-        </div>
-      </div>
     </div>
   );
 }

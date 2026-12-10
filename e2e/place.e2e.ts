@@ -1,13 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fresh, goTab, noPageErrors, saved } from './helpers';
+import { fresh, goTab, noPageErrors, saved, openNewStore } from './helpers';
 
 const corner = async (page: Page) => (await saved<any[]>(page, 'layouts')).find((l) => l.name === 'Corner');
 
 test('Change place puts the item in a section of its kind, with Undo', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page);
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.getByRole('button', { name: 'Add a store' }).click();
+  await openNewStore(page);
   await page.getByLabel('New store name').fill('Corner');
   await page.getByRole('button', { name: 'Create typical store' }).click();
   const skip = page.getByRole('button', { name: 'Skip for now' });
@@ -21,7 +20,7 @@ test('Change place puts the item in a section of its kind, with Undo', async ({ 
   expect(was).not.toContain('breakfast_cereal');
   await page.getByLabel('Item to add').first().fill('Cheerios');
   await page.getByLabel('Item to add').first().press('Enter');
-  await page.getByRole('button', { name: /More options for Cheerios/ }).first().click();
+  await page.getByRole('button', { name: /Options for Cheerios/ }).first().click();
   await page.getByRole('button', { name: /Change place on the map/ }).click();
   const dialog = page.getByRole('dialog', { name: /Where is Cheerios/ });
   const tap = async (t: number) => {
@@ -55,8 +54,7 @@ test('Change place puts the item in a section of its kind, with Undo', async ({ 
 test('the Items tab picker offers the same: make that section the item’s kind, with Undo', async ({ page }) => {
   const ok = noPageErrors(page);
   await fresh(page);
-  await page.getByRole('button', { name: /Change store/ }).click();
-  await page.getByRole('button', { name: 'Add a store' }).click();
+  await openNewStore(page);
   await page.getByLabel('New store name').fill('Corner');
   await page.getByRole('button', { name: 'Create typical store' }).click();
   const skip = page.getByRole('button', { name: 'Skip for now' });

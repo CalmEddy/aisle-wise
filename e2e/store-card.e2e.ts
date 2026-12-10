@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fresh, goTab, noPageErrors, saved } from './helpers';
+import { fresh, goTab, menuAction, menuSection, closeMenu, noPageErrors, saved } from './helpers';
 
 const two = () => ({
   layouts: [
@@ -45,16 +45,17 @@ test('store card: delete asks first, can be undone, and the last store can’t b
   const ok = noPageErrors(page);
   await fresh(page, two());
   await goTab(page, 'Stores');
-  const card = page.getByRole('region', { name: 'Store details' });
-  await card.getByRole('button', { name: 'Delete…' }).click();
-  await expect(card.getByRole('group', { name: 'Delete Corner Market?' })).toBeVisible();
-  await card.getByRole('button', { name: 'Keep it' }).click();
+  await menuAction(page, 'Store', 'Delete store…');
+  await expect(page.getByText('Delete “Corner Market”?')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep it' }).click();
   expect(await saved<any[]>(page, 'layouts')).toHaveLength(2);
 
-  await card.getByRole('button', { name: 'Delete…' }).click();
-  await card.getByRole('group', { name: 'Delete Corner Market?' }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete store…' }).click();
+  await page.getByRole('button', { name: 'Delete store', exact: true }).click();
   await expect.poll(async () => (await saved<any[]>(page, 'layouts')).map((x) => x.name)).toEqual(['Other Store']);
-  await expect(page.getByRole('region', { name: 'Store details' }).getByRole('button', { name: 'Delete…' })).toBeDisabled();
+  await menuSection(page, 'Store');
+  await expect(page.getByRole('button', { name: 'Delete store…' })).toBeDisabled();
+  await closeMenu(page);
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await saved<any[]>(page, 'layouts')).length).toBe(2);
   ok();
@@ -63,8 +64,8 @@ test('store card: delete asks first, can be undone, and the last store can’t b
 test('store card: copy makes another store, and the address shows in the store picker', async ({ page }) => {
   await fresh(page, { ...two(), layouts: [{ ...two().layouts[0], address: '12 Elm St' }, two().layouts[1]] });
   await goTab(page, 'Stores');
-  await page.getByRole('region', { name: 'Store details' }).getByRole('button', { name: 'Copy' }).click();
+  await menuAction(page, 'Store', 'Copy store');
   await expect.poll(async () => (await saved<any[]>(page, 'layouts')).length).toBe(3);
-  await page.getByRole('button', { name: 'Change store' }).first().click();
-  await expect(page.getByRole('dialog', { name: 'Stores' })).toContainText('12 Elm St');
+  await menuSection(page, 'Store');
+  await expect(page.getByRole('radiogroup', { name: 'Active store' })).toContainText('12 Elm St');
 });

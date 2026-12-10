@@ -75,7 +75,7 @@ export function ListsSheet({ lists, onCombined, onClose }: {
       <div className="sheet lists-sheet" role="dialog" aria-label="Choose list" onClick={(e) => e.stopPropagation()}>
         <EscClose onClose={onClose} />
         <h2>Choose list</h2>
-        <p className="muted small">Select the list for this trip. Include more lists from the List options button (sliders) in the header.</p>
+        <p className="muted small">Select the list for this trip. To shop more lists at once, tick them under List in the menu.</p>
 
         <section className="lists-section">
           <h3>Lists</h3>
