@@ -61,6 +61,8 @@ export interface Display {
   viewSubcategories?: boolean;
   /** Items tab: tapping an item name also puts it on the list. */
   itemsAlsoList?: boolean;
+  /** Each tab's own View choices (the keys in `PER_TAB_KEYS`), layered over the ones above. */
+  tabView?: Partial<Record<'shop' | 'lists' | 'items' | 'stores', Partial<Display>>>;
   /** Build the store map from where you pick things up. */
   buildMode: boolean;
   /** In build mode, what picking up on open floor makes. */
@@ -84,6 +86,31 @@ export interface Display {
 }
 
 export const defaultDisplay: Display = { mapColors: true, mapIcons: true, listColors: true, listIcons: true, buildMode: false };
+
+/** View choices each tab remembers for itself. */
+export const PER_TAB_KEYS = [
+  'viewStore', 'viewListName', 'viewSearch', 'viewBuyAgain', 'viewSortBar', 'viewProgress', 'viewSubcategories',
+  'listCategories', 'listQty', 'listPrice', 'listLocation', 'listGroupByCategory', 'listColors', 'listIcons',
+  'mapColors', 'mapIcons', 'mapView', 'itemsAlsoList',
+] as const satisfies readonly (keyof Display)[];
+
+/** The display as one tab sees it: the shared choices with that tab's own View choices on top. */
+export function displayFor(d: Display, tab: 'shop' | 'lists' | 'items' | 'stores'): Display {
+  const own = d.tabView?.[tab];
+  return own ? { ...d, ...own } : d;
+}
+
+/** Applies a change made on one tab: View choices that changed go to that tab only; the rest are shared. */
+export function applyOnTab(prev: Display, tab: 'shop' | 'lists' | 'items' | 'stores', next: Display): Display {
+  const cur = displayFor(prev, tab);
+  const own: Record<string, unknown> = { ...(prev.tabView?.[tab] ?? {}) };
+  const top: Record<string, unknown> = { ...next };
+  for (const k of PER_TAB_KEYS) {
+    if (next[k] !== cur[k]) own[k] = next[k];
+    if (prev[k] === undefined) delete top[k]; else top[k] = prev[k];
+  }
+  return { ...(top as unknown as Display), tabView: { ...prev.tabView, [tab]: own as Partial<Display> } };
+}
 
 export type MapView = 'strip' | 'full' | 'off';
 

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Icon } from './Icon';
 import { MAIN_LIST } from '../core/types';
 import type { ListItem, StoreLayout } from '../core/types';
 import type { Catalog } from '../core/catalog';
@@ -110,6 +109,18 @@ export function ListsManageView({ onImportItems, lists, catalog, layout, layouts
   }, [waiting, sort, catalog, walkLayout]);
 
   const showCatHeads = sort === 'category';
+  /** Under each name: its category (not when category headings already say it). */
+  const catLine = (item: ListItem) => {
+    if (showCatHeads || !(display.listCategories ?? true)) return undefined;
+    const cat = productFor(item, catalog)?.categoryId;
+    const c = cat ? catalog.categoryById.get(cat) : undefined;
+    return c?.name;
+  };
+  const tintOf = (item: ListItem) => {
+    if (!display.listColors) return undefined;
+    const id = productFor(item, catalog)?.categoryId;
+    return id ? looks.get(id)?.color : undefined;
+  };
   const subs = panelShown(display, 'viewSubcategories');
   const catsOf = useMemo(() => {
     if (!showCatHeads) return undefined;
@@ -139,17 +150,13 @@ export function ListsManageView({ onImportItems, lists, catalog, layout, layouts
   }
 
   const iconOf = (item: ListItem) => {
-    if (!display.listIcons) return undefined;
+    if (!(display.listIcons ?? true)) return undefined;
     const p = productFor(item, catalog);
     return p?.categoryId ? looks.get(p.categoryId)?.icon : undefined;
   };
 
   return (
     <div className="lists-manage">
-      <div className="lists-manage-pick">
-        <h2 className="lists-current">{current.name}{current.shared && <Icon name="users" className="shared-mark" title="Shared with household" />}</h2>
-      </div>
-
       {renaming && (
         <form className="rename-list" onSubmit={(e) => {
           e.preventDefault();
@@ -217,7 +224,6 @@ export function ListsManageView({ onImportItems, lists, catalog, layout, layouts
             ) : (
               <section className="card flat-list">
                 <div className="stop-head">
-                  <h3>{current.name}</h3>
                   <span className="muted small count-pill">{sorted.length} item{sorted.length === 1 ? '' : 's'}</span>
                 </div>
                 <ItemRows
@@ -230,7 +236,9 @@ export function ListsManageView({ onImportItems, lists, catalog, layout, layouts
                   onPatch={patchItem}
                   showQty={display.listQty ?? true}
                   showPrice={display.listPrice ?? false}
-                  showLocation={false}
+                  showLocation
+                  subOf={catLine}
+                  tintOf={tintOf}
                   iconOf={iconOf}
                   headingOf={catsOf}
                 />

@@ -18,7 +18,7 @@ async function selectSetupList(page: import('@playwright/test').Page, name: stri
 async function createListInSetup(page: import('@playwright/test').Page, name: string) {
   await createList(page, name);
   await goTabLists(page);
-  await expect(page.locator('.lists-current')).toContainText(name);
+  await expect(page.locator('.appbar-title')).toContainText(name);
 }
 
 async function addInlineOnSetup(page: import('@playwright/test').Page, ...ns: string[]) {
@@ -83,7 +83,7 @@ test('several lists: make, switch, combine into one (with undo), rename, delete'
     /Taco Tuesday/,
   ]);
   await selectSetupList(page, 'Taco Tuesday');
-  await expect(page.locator('.lists-current')).toHaveText('Taco Tuesday');
+  await expect(page.locator('.appbar-title')).toHaveText('Taco Tuesday');
   const lists = await saved<{ name: string }[]>(page, 'lists');
   expect(lists.map((l) => l.name)).toContain('Taco Tuesday');
   expect(lists.map((l) => l.name)).not.toContain('Weekly staples');
@@ -260,6 +260,7 @@ test('Lists screen: no title or lead line; ⋯ holds Share, Import and Delete; W
     ],
   });
   await goTabLists(page);
+  await setView(page, 'Categories', false);
   await expect(page.getByText('Build lists here')).toHaveCount(0);
   for (const name of ['Share', 'Import', 'Delete']) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^More for / })).toHaveCount(0);

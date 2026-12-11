@@ -21,7 +21,7 @@ import { moveOnto, swapAlong } from './core/swap';
 import { endKey, extended, extensionsDue, withReach, type Extension } from './core/extend';
 import { buildHere, hereOptions, type HereOption } from './core/here';
 import { storeFromTemplate, storeModel, type FromTemplateOpts } from './core/templates';
-import { defaultDisplay, type Display, type SectionLook } from './display';
+import { applyOnTab, defaultDisplay, displayFor, type Display, type SectionLook } from './display';
 import { demoLayout } from './core/demoLayout';
 import { Floor } from './core/floor';
 import { hasOldAisles, migrateToShelves } from './core/migrate';
@@ -147,7 +147,14 @@ export default function App() {
   );
   const [products, setProducts] = usePersistentState<Product[]>('aw.products', defaultProducts);
   const [categories, setCategories] = usePersistentState<Category[]>('aw.categories', defaultCategories);
-  const [display, setDisplay] = usePersistentState<Display>('aw.display', defaultDisplay);
+  const [rawDisplay, setRawDisplay] = usePersistentState<Display>('aw.display', defaultDisplay);
+  // Each tab remembers its own View choices.
+  const tabNow: NavTab = view === 'list' ? 'shop' : setupTab;
+  const display = useMemo(() => displayFor(rawDisplay, tabNow), [rawDisplay, tabNow]);
+  const setDisplay = useCallback<React.Dispatch<React.SetStateAction<Display>>>((u) => setRawDisplay((prev) => {
+    const next = typeof u === 'function' ? u(displayFor(prev, tabNow)) : u;
+    return applyOnTab(prev, tabNow, next);
+  }), [setRawDisplay, tabNow]);
   const [pos, setPos] = usePersistentState<{ layoutId: string; point: Point } | null>('aw.position.v2', null);
   useEffect(() => {
     if (savedView === 'layout') {
@@ -1828,8 +1835,10 @@ export default function App() {
         <div className="appbar-ctx">
           <h1 className="appbar-title">
             {navTab === 'lists' ? listName : navTab === 'shop' && panelShown(display, 'viewListName') ? `List: ${listName}` : TAB_NAMES[navTab]}
+            {(navTab === 'lists' || navTab === 'shop') && lists.find((l) => l.id === listId)?.shared && <Icon name="users" className="shared-mark" title="Shared with household" />}
           </h1>
           {(navTab === 'shop' || navTab === 'stores') && panelShown(display, 'viewStore') && <span className="appbar-store">Store: {layout.name}</span>}
+          {navTab === 'items' && display.itemsAlsoList && <span className="appbar-adds" title="New items you tap are also added to the shopping list"><Icon name="plus" /> Also adding to {listName}</span>}
         </div>
         <MainMenu
           tab={navTab}

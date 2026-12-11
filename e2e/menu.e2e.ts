@@ -95,3 +95,35 @@ test('long-pressing an item on Shop opens its options', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Menu' })).toBeVisible();
   await expect(page.getByLabel('Name of Milk')).toBeVisible();
 });
+
+test('View choices are remembered per tab', async ({ page }) => {
+  await fresh(page);
+  await addItems(page, 'milk');
+  await setView(page, 'Sort bar', false);
+  await expect(page.getByRole('radiogroup', { name: 'Sort' })).toHaveCount(0);
+  await goTab(page, 'Lists');
+  await expect(page.getByRole('radiogroup', { name: 'Sort' })).toBeVisible();
+  await goTab(page, 'Shop');
+  await expect(page.getByRole('radiogroup', { name: 'Sort' })).toHaveCount(0);
+});
+
+test('headers are centred; Lists shows the list name once; Items shows a cue when it also adds to the list', async ({ page }) => {
+  await fresh(page);
+  await addItems(page, 'milk');
+  const centred = async () => {
+    const t = (await page.locator('.appbar-title').boundingBox())!;
+    expect(Math.abs(t.x + t.width / 2 - 187.5)).toBeLessThan(4);
+  };
+  await centred();
+  await goTab(page, 'Lists');
+  await centred();
+  await expect(page.getByText('Shopping list', { exact: true })).toHaveCount(1);
+  await menuSection(page, 'View');
+  await expect(page.getByRole('region', { name: 'Menu' }).getByLabel('Categories', { exact: true })).toBeEnabled();
+  await expect(page.getByRole('region', { name: 'Menu' }).getByLabel('Colors', { exact: true })).toBeEnabled();
+  await closeMenu(page);
+  await goTab(page, 'Items');
+  await expect(page.locator('.appbar-adds')).toHaveCount(0);
+  await setView(page, 'Also add new items to “Shopping list”', true);
+  await expect(page.locator('.appbar-adds')).toBeVisible();
+});

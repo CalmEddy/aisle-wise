@@ -3,7 +3,7 @@ import { createList, fresh, menuSection, noPageErrors, saved, goTab, setView, to
 
 /** The row options live in Shop's List options (Items shares them). */
 async function setRowOption(page: import('@playwright/test').Page, name: 'Quantity stepper' | 'Prices', on: boolean) {
-  await goTab(page, 'Shop');
+  await goTab(page, 'Items');
   await setView(page, name, on);
 }
 
@@ -85,8 +85,8 @@ test('Items tab: qty stepper and price toggle match Shop, prices are line totals
 
   const items = await saved<{ name: string; qty?: number; price?: number }[]>(page, 'items');
   expect(items.find((i) => i.name === 'Milk')).toMatchObject({ qty: 2, price: 3.49 });
-  const display = await saved<{ listPrice?: boolean; listQty?: boolean }>(page, 'display');
-  expect(display.listPrice).toBe(true);
+  const display = await saved<{ tabView?: { items?: { listPrice?: boolean } } }>(page, 'display');
+  expect(display.tabView?.items?.listPrice).toBe(true);
   ok();
 });
 
